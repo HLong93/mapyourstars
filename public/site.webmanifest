@@ -1,0 +1,16 @@
+{
+  "name": "MapYourStars",
+  "short_name": "MapYourStars",
+  "description": "Draw a planetary map, compare two cities across five themes and save a portrait poster without signing up.",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#071e32",
+  "theme_color": "#071e32",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any"
+    }
+  ]
+}

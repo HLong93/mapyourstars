@@ -1,0 +1,47 @@
+{
+  "title": "MapYourStars Privacy Policy",
+  "description": "How MapYourStars handles birth details, requests for map data, purchases and support messages, and how to ask for deletion.",
+  "h1": "MapYourStars privacy policy",
+  "heroText": "You can explore the map without an account. Try a preset if you prefer not to enter personal birth details.",
+  "ctas": [],
+  "sections": [
+    {
+      "id": "map",
+      "title": "Birth details and maps",
+      "body": "Your browser uses the birth details you enter to calculate the free map and city scores. When it loads map tiles, the map provider can see your IP address and the area requested.",
+      "items": [
+        {
+          "title": "Sharing a poster",
+          "body": "Check the exported image before posting it. Anyone who receives a copy can save or forward it."
+        }
+      ]
+    },
+    {
+      "id": "records",
+      "title": "Purchases and messages",
+      "body": "The checkout provider processes payment details. MapYourStars uses the order reference and payment status to verify access and resolve billing issues, and stores form messages for the owner to respond to requests."
+    },
+    {
+      "id": "rights",
+      "title": "Your data choices",
+      "body": "[Contact the owner](/contact/) to request access, correction or deletion of records linked to you. Some transaction records may need to be kept by law; see [cookie choices](/cookies/) for browser settings."
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "MapYourStars",
+        "item": "https://mapyourstars.com/"
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": "Privacy"
+      }
+    ]
+  }
+}

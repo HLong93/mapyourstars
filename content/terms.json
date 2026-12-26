@@ -1,0 +1,41 @@
+{
+  "title": "MapYourStars Terms of Use",
+  "description": "Read the terms for using birth profiles, sharing map posters and buying a MapYourStars city report.",
+  "h1": "MapYourStars terms of use",
+  "heroText": "These terms apply when you use the map, share a poster or order a city report on mapyourstars.com.",
+  "ctas": [],
+  "sections": [
+    {
+      "id": "permission",
+      "title": "Using another person’s details",
+      "body": "Get permission before entering a partner’s birth details or sharing results that identify them. Keep the map credits visible when you share a poster."
+    },
+    {
+      "id": "decisions",
+      "title": "Relocation decisions",
+      "body": "The rankings use symbolic interpretations for personal reflection and do not predict outcomes. Verify practical requirements such as visas, housing costs and work permits independently before committing to a move."
+    },
+    {
+      "id": "orders",
+      "title": "Ordering a report",
+      "body": "Check your inputs and the report scope on the [pricing page](/pricing/) before confirming payment. A purchase covers the selected report for the submitted profiles; the [refund policy](/refunds/) applies if something goes wrong."
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "MapYourStars",
+        "item": "https://mapyourstars.com/"
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": "Terms"
+      }
+    ]
+  }
+}

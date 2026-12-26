@@ -1,0 +1,35 @@
+{
+  "title": "MapYourStars Refund Request | City Reports",
+  "description": "Request a refund for a MapYourStars report. Find the order details to include and see how to describe a problem without sharing private birth information.",
+  "h1": "Request a refund",
+  "heroText": "Use the [MapYourStars contact form](/contact/) to request a refund for a one-time report purchase. For eligibility, see the [refund policy](/refunds/).",
+  "ctas": [],
+  "sections": [
+    {
+      "id": "order",
+      "title": "Identify your purchase",
+      "body": "Include the order reference and purchase date from your receipt. Say whether you bought the Personal City Report or the Couples Relocation Bundle, and leave out your card details."
+    },
+    {
+      "id": "issue",
+      "title": "Describe what went wrong",
+      "body": "Explain what you expected and what happened instead. Leave out both partners’ personal details, including each person’s birth city and birth time.",
+      "items": [
+        {
+          "title": "Report still locked",
+          "body": "If the top 10 cities stayed blurred after payment, quote any error message you saw."
+        },
+        {
+          "title": "Unexpected city scores",
+          "body": "Name the destination and scoring theme. If you compared lines on the [free astrocartography calculator](/), include the exact map label, such as Venus Ascendant or Venus Imum Coeli."
+        }
+      ]
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": "Request a refund",
+    "url": "https://mapyourstars.com/refund/"
+  }
+}
