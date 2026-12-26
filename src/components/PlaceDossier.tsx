@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react';
+import { memo, useId, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeftRight,
   Bookmark,
+  CalendarClock,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -26,6 +28,8 @@ import {
 import type {
   Angle,
   BirthInput,
+  CautionCityResult,
+  ChartSignature,
   CityComparisonResult,
   CityLocation,
   CityScoreResult,
@@ -35,10 +39,12 @@ import type {
   Planet,
   PlanetaryLine,
   RelocatedChartResult,
+  TimingHighlight,
   TransitActivation,
 } from '../engine/types';
 import {
   DIMENSIONS,
+  buildMysteryTeaser,
   computeRelocatedChart,
   distanceToLineKm,
   findParansForLatitude,
@@ -51,6 +57,7 @@ import {
   ANGLE_STYLES,
   PARCHMENT_PLANET_COLORS,
   PLANET_COLORS,
+  PLANET_GLYPHS,
   getCityAnswerSummary,
   getLineInterpretation,
   getParanNarrative,
@@ -118,11 +125,14 @@ interface PlaceDossierProps {
   detailView: FolioDetail | null;
   onCloseDetail: () => void;
 
-  // Destinies filters & list
+  // Destinies filters, cosmic signature, ranked power cities & caution zones
   continentFilter: ContinentFilter;
   onChangeContinentFilter: (c: ContinentFilter) => void;
   focusDim: FocusDimension;
   onChangeFocusDim: (d: FocusDimension) => void;
+  chartSignature: ChartSignature | null;
+  cautionCities: CautionCityResult[];
+  timingHighlights: TimingHighlight[];
   birthplaceScore: CityScoreResult | null;
   rankedCities: CityScoreResult[];
   allCities: CityLocation[];
@@ -131,6 +141,8 @@ interface PlaceDossierProps {
   activePlaceScore: CityScoreResult | null;
   effectiveUtcDate: Date;
   primaryLines: PlanetaryLine[];
+  visiblePlanets: ReadonlySet<Planet>;
+  visibleAngles: ReadonlySet<Angle>;
   parans: ParanCrossing[];
   transitLines: PlanetaryLine[];
   showParans: boolean;
@@ -203,6 +215,22 @@ const TABS: { id: DossierTab; label: string }[] = [
   { id: 'together', label: 'Together' },
 ];
 
+/**
+ * Spoiler-free realistic typographic silhouettes blurred behind glass
+ * so DOM inspection never leaks locked destination names while visual blur looks authentic.
+ */
+const BLUR_SILHOUETTES = [
+  'Valenora',
+  'Solmaris',
+  'Aurelia',
+  'Caelmont',
+  'Marisole',
+  'Veridian',
+  'Lumenia',
+  'Corvella',
+  'Terenia',
+];
+
 function getPlanetColor(planet: Planet, theme: StudioTheme): string {
   return theme === 'parchment'
     ? PARCHMENT_PLANET_COLORS[planet]
@@ -221,6 +249,109 @@ function formatSignedLon(lon: number): string {
 function formatSignedLat(lat: number): string {
   const dir = lat >= 0 ? 'N' : 'S';
   return `${Math.abs(lat).toFixed(1)}° ${dir}`;
+}
+
+/**
+ * Reusable Brushed-Gold / Antique-Bronze Radial Match Ring SVG.
+ * Renders crisp horological micro-bezel + gradient progress arc around tabular score.
+ */
+function ScoreRing({
+  score,
+  size = 'md',
+  tone = 'gold',
+  label,
+}: {
+  score: number;
+  size?: 'sm' | 'md' | 'lg';
+  tone?: 'gold' | 'caution' | 'accentB';
+  label?: string;
+}) {
+  const gradId = useId();
+  const px = size === 'lg' ? 54 : size === 'md' ? 46 : 38;
+  const stroke = size === 'lg' ? 2.8 : size === 'md' ? 2.5 : 2.2;
+  const outerPad = size === 'sm' ? 2 : 4;
+  const r = (px - stroke * 2 - outerPad) / 2;
+  const circ = 2 * Math.PI * r;
+  const clamped = Math.max(0, Math.min(100, Math.round(score)));
+  const dashOffset = circ * (1 - clamped / 100);
+
+  const trackColor =
+    tone === 'caution'
+      ? 'var(--ring-caution-track)'
+      : tone === 'accentB'
+        ? 'var(--ring-b-track)'
+        : 'var(--ring-track)';
+
+  return (
+    <div className={`score-ring score-ring--${size} score-ring--${tone}`}>
+      <div className="score-ring__dial" style={{ width: px, height: px }}>
+        <svg
+          width={px}
+          height={px}
+          viewBox={`0 0 ${px} ${px}`}
+          className="score-ring__svg"
+          aria-hidden="true"
+        >
+          <defs>
+            {tone === 'caution' ? (
+              <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="var(--ring-caution-start)" />
+                <stop offset="100%" stopColor="var(--ring-caution-end)" />
+              </linearGradient>
+            ) : tone === 'accentB' ? (
+              <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="var(--ring-b-start)" />
+                <stop offset="100%" stopColor="var(--ring-b-end)" />
+              </linearGradient>
+            ) : (
+              <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="var(--ring-grad-start)" />
+                <stop offset="52%" stopColor="var(--ring-grad-mid)" />
+                <stop offset="100%" stopColor="var(--ring-grad-end)" />
+              </linearGradient>
+            )}
+          </defs>
+
+          {size !== 'sm' && (
+            <circle
+              cx={px / 2}
+              cy={px / 2}
+              r={r + 2.6}
+              fill="none"
+              stroke={trackColor}
+              strokeWidth="0.7"
+              strokeDasharray="1.3 2.8"
+            />
+          )}
+
+          <circle
+            cx={px / 2}
+            cy={px / 2}
+            r={r}
+            fill="none"
+            stroke={trackColor}
+            strokeWidth={stroke}
+          />
+
+          <circle
+            cx={px / 2}
+            cy={px / 2}
+            r={r}
+            fill="none"
+            stroke={`url(#${gradId})`}
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={circ}
+            strokeDashoffset={dashOffset}
+            transform={`rotate(-90 ${px / 2} ${px / 2})`}
+            className="score-ring__arc"
+          />
+        </svg>
+        <span className="score-ring__value tabular">{clamped}</span>
+      </div>
+      {label && <span className="score-ring__label">{label}</span>}
+    </div>
+  );
 }
 
 function ConstellationRadar({
@@ -365,7 +496,7 @@ function ConstellationRadar({
   );
 }
 
-export function PlaceDossier({
+export const PlaceDossier = memo(function PlaceDossier({
   open,
   onToggleOpen,
   theme,
@@ -377,12 +508,17 @@ export function PlaceDossier({
   onChangeContinentFilter,
   focusDim,
   onChangeFocusDim,
+  chartSignature,
+  cautionCities,
+  timingHighlights,
   birthplaceScore,
   rankedCities,
   allCities,
   activePlaceScore,
   effectiveUtcDate,
   primaryLines,
+  visiblePlanets,
+  visibleAngles,
   parans,
   transitLines,
   showParans,
@@ -434,7 +570,19 @@ export function PlaceDossier({
 
   const visibleCount = isUnlocked ? 20 : 3;
   const displayedCities = rankedCities.slice(0, visibleCount);
-  const lockedPreviewCities = rankedCities.slice(3, 6);
+  const lockedPreviewCities = useMemo(() => rankedCities.slice(3, 10), [rankedCities]);
+
+  // Precompute deterministic non-spoiling mystery teasers for locked #04–#10
+  const lockedTeasers = useMemo(
+    () =>
+      lockedPreviewCities.map((item, idx) => ({
+        item,
+        rank: idx + 4,
+        teaser: buildMysteryTeaser(item),
+        silhouette: BLUR_SILHOUETTES[idx % BLUR_SILHOUETTES.length],
+      })),
+    [lockedPreviewCities],
+  );
 
   const pricing = useMemo(() => {
     const cfg = getCheckoutConfig();
@@ -455,6 +603,11 @@ export function PlaceDossier({
 
   // Active Place Story data
   const placeTarget = activePlaceScore ?? rankedCities[0] ?? null;
+
+  const activePlaceCaution = useMemo(() => {
+    if (!placeTarget) return null;
+    return cautionCities.find((c) => c.city.id === placeTarget.city.id) ?? null;
+  }, [cautionCities, placeTarget]);
 
   const placeActiveInfluences = useMemo(() => {
     if (!placeTarget) return [];
@@ -530,7 +683,6 @@ export function PlaceDossier({
     const meta = PLANET_COLORS[planet];
     const angleMeta = ANGLE_STYLES[angle];
 
-    // Find up to 3 curated cities closest to this line
     let resonantCities: { city: CityLocation; distanceKm: number }[] = [];
     if (matchedLine) {
       const curated = allCities.filter((c) => c.tier !== 'unfiltered');
@@ -663,6 +815,11 @@ export function PlaceDossier({
         ? `${placeTarget.city.name} · ${placeTarget.overallScore}`
         : 'Open Atlas Folio';
 
+  const freeCaution = cautionCities[0] ?? null;
+  const lockedCautions = cautionCities.slice(1, 3);
+  const leadScore = rankedCities[0]?.overallScore ?? 81;
+  const leadTiming = timingHighlights[0] ?? null;
+
   return (
     <div className={`dossier-wrap ${open ? 'dossier-wrap--open' : 'dossier-wrap--collapsed'}`}>
       {/* Desktop collapsed handle */}
@@ -786,15 +943,14 @@ export function PlaceDossier({
                         )}
                       </div>
                     </div>
-                    <div className="place-hero__score">
-                      <span className="place-hero__num tabular">
-                        {placeTarget.overallScore}
-                      </span>
-                      <span className="place-hero__label">Resonance</span>
-                    </div>
+                    <ScoreRing
+                      score={placeTarget.overallScore}
+                      size="lg"
+                      label="Resonance"
+                    />
                   </div>
 
-                  {/* Secondary Actions Live Cleanly Here — Never Crammed on List Rows */}
+                  {/* Secondary Actions Live Cleanly Here */}
                   <div className="place-hero__actions">
                     <button
                       type="button"
@@ -847,6 +1003,24 @@ export function PlaceDossier({
                   </div>
                 </header>
 
+                {/* Shadow & Caution Guidance if this city is an active intensity zone */}
+                {activePlaceCaution && (
+                  <section className="place-caution-callout" aria-label="Shadow and caution reflection">
+                    <div className="place-caution-callout__head">
+                      <AlertTriangle size={14} aria-hidden="true" />
+                      <span>
+                        {activePlaceCaution.headline} ·{' '}
+                        {PLANET_GLYPHS[activePlaceCaution.dominantLine.planet]}{' '}
+                        {activePlaceCaution.dominantLine.planet}{' '}
+                        {activePlaceCaution.dominantLine.angle}
+                      </span>
+                    </div>
+                    <p className="place-caution-callout__body">
+                      {activePlaceCaution.cautionNote}
+                    </p>
+                  </section>
+                )}
+
                 {/* Plain-English Verdict */}
                 <section className="place-section place-verdict">
                   <div className="place-verdict__tag">{placeAnswer.vibeTag}</div>
@@ -878,7 +1052,7 @@ export function PlaceDossier({
                                   aria-hidden="true"
                                 />
                                 <span>
-                                  {inf.planet} {inf.angle}
+                                  {PLANET_GLYPHS[inf.planet]} {inf.planet} {inf.angle}
                                 </span>
                               </button>
                               <span className="orb-item__dist mono tabular">
@@ -1154,7 +1328,7 @@ export function PlaceDossier({
             )}
 
             {/* =================================================================
-                TAB 1: DESTINIES (ONE Sleek Filter Bar + Gallery-Calm City Entries)
+                TAB 1: DESTINIES — Cosmic Signature + Radial Rings + Frosted Teasers + Caution Zones
                ================================================================= */}
             {!detailView && activeTab === 'destinies' && (
               <div className="dossier-view">
@@ -1199,36 +1373,84 @@ export function PlaceDossier({
                   </div>
                 </div>
 
-                {/* Quiet Clickable Birthplace Strip */}
+                {/* Personalized Cosmic Signature Card */}
+                {chartSignature && (
+                  <section className="signature-card" aria-label="Personalized cosmic signature">
+                    <span className="signature-card__watermark" aria-hidden="true">
+                      {PLANET_GLYPHS[chartSignature.dominantPlanet]}
+                    </span>
+                    <div className="signature-card__meta">
+                      <span
+                        className="line-dot"
+                        style={{
+                          backgroundColor: getPlanetColor(chartSignature.dominantPlanet, theme),
+                        }}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {PLANET_GLYPHS[chartSignature.dominantPlanet]}{' '}
+                        {chartSignature.dominantPlanet} {chartSignature.dominantAngle} ·{' '}
+                        {chartSignature.primaryCorridor}
+                      </span>
+                    </div>
+                    <h2 className="signature-card__headline">{chartSignature.headline}</h2>
+                    <p className="signature-card__subline">{chartSignature.subline}</p>
+                    <div className="signature-card__metrics">
+                      <div className="signature-metric">
+                        <strong className="signature-metric__num tabular">
+                          {chartSignature.powerCityCount}
+                        </strong>
+                        <span className="signature-metric__label">Power cities</span>
+                      </div>
+                      <div className="signature-metric">
+                        <strong className="signature-metric__num tabular">
+                          {chartSignature.paranCount}
+                        </strong>
+                        <span className="signature-metric__label">Parans</span>
+                      </div>
+                      <div className="signature-metric">
+                        <strong className="signature-metric__num tabular">
+                          {chartSignature.cautionCityCount}
+                        </strong>
+                        <span className="signature-metric__label">Caution zones</span>
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                {/* Quiet Clickable Birthplace Strip with Mini ScoreRing */}
                 {birthplaceScore && (
                   <button
                     type="button"
                     className="birthplace-strip"
                     onClick={() => onSelectPlaceForDeepRead(birthplaceScore.city)}
                   >
-                    <div>
+                    <div className="birthplace-strip__left">
                       <div className="birthplace-strip__meta">Your Birthplace</div>
                       <div className="birthplace-strip__city">{birthplaceScore.city.name}</div>
                       <div className="birthplace-strip__line">
                         {birthplaceScore.closestLine
-                          ? `${birthplaceScore.closestLine.planet} ${birthplaceScore.closestLine.angle} · ${Math.round(
+                          ? `${PLANET_GLYPHS[birthplaceScore.closestLine.planet]} ${birthplaceScore.closestLine.planet} ${birthplaceScore.closestLine.angle} · ${Math.round(
                               birthplaceScore.closestLine.distanceKm,
                             )} km`
                           : 'Quiet horizon'}
                       </div>
                     </div>
                     <div className="birthplace-strip__right">
-                      <span className="birthplace-strip__score tabular">
-                        {focusDim === 'Overall'
-                          ? birthplaceScore.overallScore
-                          : birthplaceScore.scores[focusDim]}
-                      </span>
+                      <ScoreRing
+                        score={
+                          focusDim === 'Overall'
+                            ? birthplaceScore.overallScore
+                            : birthplaceScore.scores[focusDim]
+                        }
+                        size="sm"
+                      />
                       <ChevronRight size={15} className="accent-icon" aria-hidden="true" />
                     </div>
                   </button>
                 )}
 
-                {/* Gallery-Calm Ranked Destinies List */}
+                {/* #01–#03 Free Power Cities (or #01–#20 when unlocked) */}
                 {displayedCities.length === 0 ? (
                   <div className="empty-state">
                     <p>No curated destinations match this region.</p>
@@ -1249,9 +1471,22 @@ export function PlaceDossier({
                       const isSelected = placeTarget?.city.id === item.city.id;
                       const displayScore =
                         focusDim === 'Overall' ? item.overallScore : item.scores[focusDim];
-                      const leadInf = item.influences.find(
+                      const activeInfs = item.influences.filter(
                         (inf) => Math.round(inf.orbWeight * 100) > 0,
                       );
+                      const leadInf =
+                        activeInfs.find(
+                          (inf) =>
+                            inf.polarity === 'harmonious' &&
+                            visiblePlanets.has(inf.planet) &&
+                            visibleAngles.has(inf.angle),
+                        ) ??
+                        activeInfs.find((inf) => inf.polarity === 'harmonious') ??
+                        activeInfs.find(
+                          (inf) =>
+                            visiblePlanets.has(inf.planet) && visibleAngles.has(inf.angle),
+                        ) ??
+                        activeInfs[0];
 
                       return (
                         <button
@@ -1261,7 +1496,7 @@ export function PlaceDossier({
                           onClick={() => onSelectPlaceForDeepRead(item.city)}
                         >
                           <div className="city-entry__head">
-                            <div>
+                            <div className="city-entry__main">
                               <div className="city-entry__rank-row">
                                 <span className="city-entry__rank mono tabular">
                                   #{String(idx + 1).padStart(2, '0')}
@@ -1279,10 +1514,11 @@ export function PlaceDossier({
                               </div>
                             </div>
 
-                            <div className="city-entry__score-col">
-                              <div className="city-entry__score tabular">{displayScore}</div>
-                              <div className="city-entry__score-sub">{focusDim}</div>
-                            </div>
+                            <ScoreRing
+                              score={displayScore}
+                              size="md"
+                              label={focusDim}
+                            />
                           </div>
 
                           {item.city.tagline && (
@@ -1292,36 +1528,52 @@ export function PlaceDossier({
                           {leadInf ? (
                             <div className="city-entry__cue">
                               <span
-                                className="line-dot"
+                                className="planet-pill"
                                 style={{
-                                  backgroundColor: getPlanetColor(leadInf.planet, theme),
+                                  borderColor: `${getPlanetColor(leadInf.planet, theme)}44`,
                                 }}
-                                aria-hidden="true"
-                              />
-                              <span>
-                                {leadInf.planet} {leadInf.angle} ·{' '}
-                                <span className="mono tabular">
-                                  {Math.round(leadInf.distanceKm)} km
+                              >
+                                <span
+                                  className="line-dot"
+                                  style={{
+                                    backgroundColor: getPlanetColor(leadInf.planet, theme),
+                                  }}
+                                  aria-hidden="true"
+                                />
+                                <span
+                                  className="planet-pill__glyph"
+                                  style={{ color: getPlanetColor(leadInf.planet, theme) }}
+                                  aria-hidden="true"
+                                >
+                                  {PLANET_GLYPHS[leadInf.planet]}
                                 </span>
+                                <span>
+                                  {leadInf.planet} {leadInf.angle}
+                                </span>
+                              </span>
+                              <span className="mono tabular city-entry__km">
+                                {Math.round(leadInf.distanceKm)} km
                               </span>
                             </div>
                           ) : item.closestLine ? (
                             <div className="city-entry__cue">
-                              <span
-                                className="line-dot"
-                                style={{
-                                  backgroundColor: getPlanetColor(
-                                    item.closestLine.planet,
-                                    theme,
-                                  ),
-                                }}
-                                aria-hidden="true"
-                              />
-                              <span>
-                                Nearest {item.closestLine.planet} {item.closestLine.angle} ·{' '}
-                                <span className="mono tabular">
-                                  {Math.round(item.closestLine.distanceKm)} km
+                              <span className="planet-pill">
+                                <span
+                                  className="line-dot"
+                                  style={{
+                                    backgroundColor: getPlanetColor(
+                                      item.closestLine.planet,
+                                      theme,
+                                    ),
+                                  }}
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  Nearest {item.closestLine.planet} {item.closestLine.angle}
                                 </span>
+                              </span>
+                              <span className="mono tabular city-entry__km">
+                                {Math.round(item.closestLine.distanceKm)} km
                               </span>
                             </div>
                           ) : null}
@@ -1331,32 +1583,268 @@ export function PlaceDossier({
                   </div>
                 )}
 
-                {/* Honest Ranks #4-#20 Dossier Preview Gate */}
-                {!isUnlocked && lockedPreviewCities.length > 0 && (
-                  <section className="dossier-gate" aria-label="Full 20-city relocation dossier">
-                    <div className="dossier-gate__preview">
-                      {lockedPreviewCities.map((item, idx) => (
-                        <div key={item.city.id} className="dossier-gate__row">
-                          <span className="mono tabular">
-                            #{String(idx + 4).padStart(2, '0')}
-                          </span>
-                          <span className="dossier-gate__region">
-                            {item.city.continent || item.city.country} destination
-                          </span>
-                          <span className="mono tabular">
-                            {focusDim === 'Overall' ? item.overallScore : item.scores[focusDim]}
-                          </span>
-                        </div>
-                      ))}
+                {/* Tantalizing Frosted #04–#10 Power City Teasers */}
+                {!isUnlocked && lockedTeasers.length > 0 && (
+                  <section className="teaser-section" aria-label="Locked power city teasers">
+                    <div className="section-ledger-head">
+                      <h3 className="section-ledger-head__title">Hidden Power Cities · #04–#10</h3>
+                      <span className="section-ledger-head__meta">
+                        Click any row to unlock
+                      </span>
                     </div>
 
-                    <h3 className="dossier-gate__title">
-                      Ranks #4 to #20 · Full Relocation Dossier
-                    </h3>
-                    <p className="dossier-gate__copy">
-                      Unlock seventeen more ranked destinations, exact line orbs, and your 20-city
-                      birth-time stability ledger for {personalTier.priceDisplay} one-time.
+                    <div className="teaser-stack">
+                      {lockedTeasers.map(({ item, rank, teaser, silhouette }) => {
+                        const displayScore =
+                          focusDim === 'Overall' ? item.overallScore : item.scores[focusDim];
+                        return (
+                          <button
+                            key={item.city.id}
+                            type="button"
+                            className="teaser-card"
+                            onClick={onOpenUnlock}
+                          >
+                            <div className="teaser-card__top">
+                              <div className="teaser-card__identity">
+                                <div className="teaser-card__name-row">
+                                  <span className="city-entry__rank mono tabular">
+                                    #{String(rank).padStart(2, '0')}
+                                  </span>
+                                  <span
+                                    className="teaser-card__blurred-name"
+                                    aria-hidden="true"
+                                  >
+                                    {silhouette}
+                                  </span>
+                                  <span className="sr-only">
+                                    Locked rank {rank} destination in {teaser.regionLabel}
+                                  </span>
+                                  <span className="teaser-card__lock" aria-hidden="true">
+                                    <Lock size={11} />
+                                  </span>
+                                </div>
+                                <div className="teaser-card__region">
+                                  <span>{teaser.regionLabel}</span>
+                                  <span className="teaser-card__reveal-cue">Reveal in Dossier</span>
+                                </div>
+                              </div>
+
+                              <ScoreRing score={displayScore} size="sm" />
+                            </div>
+
+                            {teaser.planetBadges.length > 0 && (
+                              <div className="teaser-card__badges">
+                                {teaser.planetBadges.slice(0, 3).map((b) => {
+                                  const color = getPlanetColor(b.planet, theme);
+                                  return (
+                                    <span
+                                      key={`${b.planet}-${b.angle}`}
+                                      className="planet-pill planet-pill--glow"
+                                      style={{ borderColor: `${color}48` }}
+                                    >
+                                      <span
+                                        className="planet-pill__glyph"
+                                        style={{ color }}
+                                        aria-hidden="true"
+                                      >
+                                        {PLANET_GLYPHS[b.planet]}
+                                      </span>
+                                      <span>
+                                        {b.planet} {b.angle}
+                                      </span>
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            <p className="teaser-card__hook">{teaser.hook}</p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
+                {/* Shadow & Caution Zones (1 Free + 2 Locked) */}
+                {freeCaution && (
+                  <section className="caution-section" aria-label="Shadow and caution zones">
+                    <div className="section-ledger-head">
+                      <h3 className="section-ledger-head__title">Shadow &amp; Caution Zones</h3>
+                      <span className="section-ledger-head__meta">Saturn · Pluto · Mars</span>
+                    </div>
+
+                    {/* Free Revealed Caution City */}
+                    <button
+                      type="button"
+                      className="caution-card caution-card--revealed"
+                      onClick={() => onSelectPlaceForDeepRead(freeCaution.city)}
+                    >
+                      <div className="caution-card__top">
+                        <div className="caution-card__main">
+                          <div className="caution-card__name-row">
+                            <AlertTriangle size={13} className="caution-card__icon" aria-hidden="true" />
+                            <span className="caution-card__name">{freeCaution.city.name}</span>
+                            <span className="caution-card__country">{freeCaution.city.country}</span>
+                          </div>
+                          <div className="caution-card__headline">{freeCaution.headline}</div>
+                        </div>
+                        <ScoreRing
+                          score={freeCaution.frictionScore}
+                          size="sm"
+                          tone="caution"
+                          label="Intensity"
+                        />
+                      </div>
+
+                      <div className="caution-card__badge-row">
+                        <span className="planet-pill planet-pill--caution">
+                          <span aria-hidden="true">
+                            {PLANET_GLYPHS[freeCaution.dominantLine.planet]}
+                          </span>
+                          <span>
+                            {freeCaution.dominantLine.planet} {freeCaution.dominantLine.angle} ·{' '}
+                            <span className="mono tabular">
+                              {Math.round(freeCaution.dominantLine.distanceKm)} km
+                            </span>
+                          </span>
+                        </span>
+                      </div>
+
+                      <p className="caution-card__note">{freeCaution.cautionNote}</p>
+                    </button>
+
+                    {/* 2 Locked Caution Cities (or revealed if unlocked) */}
+                    {lockedCautions.length > 0 && (
+                      <div className="caution-locked-stack">
+                        {lockedCautions.map((item, idx) =>
+                          isUnlocked ? (
+                            <button
+                              key={item.city.id}
+                              type="button"
+                              className="caution-card caution-card--revealed"
+                              onClick={() => onSelectPlaceForDeepRead(item.city)}
+                            >
+                              <div className="caution-card__top">
+                                <div className="caution-card__main">
+                                  <div className="caution-card__name-row">
+                                    <AlertTriangle size={13} className="caution-card__icon" aria-hidden="true" />
+                                    <span className="caution-card__name">{item.city.name}</span>
+                                    <span className="caution-card__country">{item.city.country}</span>
+                                  </div>
+                                  <div className="caution-card__headline">{item.headline}</div>
+                                </div>
+                                <ScoreRing
+                                  score={item.frictionScore}
+                                  size="sm"
+                                  tone="caution"
+                                  label="Intensity"
+                                />
+                              </div>
+                              <p className="caution-card__note">{item.cautionNote}</p>
+                            </button>
+                          ) : (
+                            <button
+                              key={item.city.id}
+                              type="button"
+                              className="caution-card caution-card--locked"
+                              onClick={onOpenUnlock}
+                            >
+                              <div className="caution-card__top">
+                                <div className="caution-card__main">
+                                  <div className="caution-card__name-row">
+                                    <span
+                                      className="teaser-card__blurred-name"
+                                      aria-hidden="true"
+                                    >
+                                      {BLUR_SILHOUETTES[(idx + 7) % BLUR_SILHOUETTES.length]}
+                                    </span>
+                                    <span className="sr-only">
+                                      Locked caution city in {item.city.continent || 'your chart'}
+                                    </span>
+                                    <span className="teaser-card__lock" aria-hidden="true">
+                                      <Lock size={11} />
+                                    </span>
+                                    <span className="caution-card__country">
+                                      {item.city.continent || 'Global zone'}
+                                    </span>
+                                  </div>
+                                  <div className="caution-card__headline">{item.headline}</div>
+                                </div>
+                                <ScoreRing
+                                  score={item.frictionScore}
+                                  size="sm"
+                                  tone="caution"
+                                  label="Intensity"
+                                />
+                              </div>
+
+                              <div className="caution-card__badge-row">
+                                <span className="planet-pill planet-pill--caution">
+                                  <span aria-hidden="true">
+                                    {PLANET_GLYPHS[item.dominantLine.planet]}
+                                  </span>
+                                  <span>
+                                    {item.dominantLine.planet} {item.dominantLine.angle} ·{' '}
+                                    <span className="mono tabular">
+                                      {Math.round(item.dominantLine.distanceKm)} km
+                                    </span>
+                                  </span>
+                                </span>
+                              </div>
+                            </button>
+                          ),
+                        )}
+
+                        {!isUnlocked && (
+                          <p className="caution-locked-prompt">
+                            Where Saturn &amp; Pluto demand the most patience — unlock your full
+                            avoidance map.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {/* Tactile Personalized Monograph Showcase Card */}
+                {!isUnlocked && lockedPreviewCities.length > 0 && (
+                  <section
+                    className="monograph-folio-card"
+                    aria-label="Personalized 24-page monograph dossier"
+                  >
+                    <div className="monograph-mini-book" onClick={onOpenUnlock} role="presentation">
+                      <div className="monograph-mini-book__frame">
+                        <div className="monograph-mini-book__head">
+                          <span className="monograph-mini-book__tag">
+                            <FileText size={11} aria-hidden="true" />
+                            <span>24-Page Illustrated Monograph</span>
+                          </span>
+                          <ScoreRing score={leadScore} size="sm" />
+                        </div>
+                        <div className="monograph-mini-book__owner">{primaryLabel}</div>
+                        <div className="monograph-mini-book__sub">
+                          {chartSignature
+                            ? `${chartSignature.powerCityCount} power cities · ${chartSignature.paranCount} parans · ${chartSignature.primaryCorridor}`
+                            : 'Complete #01–#20 ranked destinations & avoidance map'}
+                        </div>
+                        {leadTiming && (
+                          <div className="monograph-mini-book__timing">
+                            <CalendarClock size={11} aria-hidden="true" />
+                            <span>
+                              {leadTiming.quarter}: {PLANET_GLYPHS[leadTiming.planet]}{' '}
+                              {leadTiming.planet} in {leadTiming.cityName}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="monograph-folio-card__copy">
+                      Reveal ranks #04–#20, your complete Shadow &amp; Caution avoidance map, and
+                      2026–2027 timing windows for {personalTier.priceDisplay} one-time.
                     </p>
+
                     <div className="dossier-gate__actions">
                       <button
                         type="button"
@@ -1364,16 +1852,21 @@ export function PlaceDossier({
                         onClick={onOpenUnlock}
                       >
                         <Lock size={13} aria-hidden="true" />
-                        <span>Unlock Full Dossier ({personalTier.priceDisplay})</span>
+                        <span>Unlock Your Monograph ({personalTier.priceDisplay})</span>
                       </button>
-                      <button
-                        type="button"
-                        className="btn btn--full btn--sm"
-                        onClick={onOpenSampleReport}
-                      >
-                        <FileText size={13} aria-hidden="true" />
-                        <span>Inspect Sample Report</span>
-                      </button>
+                      <div className="monograph-folio-card__foot">
+                        <button
+                          type="button"
+                          className="inline-action"
+                          onClick={onOpenSampleReport}
+                        >
+                          <FileText size={12} aria-hidden="true" />
+                          <span>Inspect Sample Report</span>
+                        </button>
+                        <span className="monograph-folio-card__guarantee">
+                          One-time · 7-day refund
+                        </span>
+                      </div>
                     </div>
                   </section>
                 )}
@@ -1584,7 +2077,7 @@ export function PlaceDossier({
             )}
 
             {/* =================================================================
-                TAB 3: COMPARE (Identical 42px Dropdowns + Constellation Radar)
+                TAB 3: COMPARE (Identical 42px Dropdowns + Radial Rings + Constellation Radar)
                ================================================================= */}
             {!detailView && activeTab === 'compare' && (
               <div className="dossier-view">
@@ -1672,28 +2165,28 @@ export function PlaceDossier({
 
                 <div className="compare-totals">
                   <div className="compare-total">
-                    <div className="compare-total__name">{compareCityA.name}</div>
-                    <div className="compare-total__score tabular">
-                      {comparison.cityA.overallScore}
+                    <ScoreRing score={comparison.cityA.overallScore} size="md" tone="gold" />
+                    <div className="compare-total__info">
+                      <div className="compare-total__name">{compareCityA.name}</div>
+                      {compareRelocated && (
+                        <div className="compare-total__reloc mono">
+                          ASC {compareRelocated.a.ascSign.slice(0, 3)} · MC{' '}
+                          {compareRelocated.a.mcSign.slice(0, 3)}
+                        </div>
+                      )}
                     </div>
-                    {compareRelocated && (
-                      <div className="compare-total__reloc mono">
-                        ASC {compareRelocated.a.ascSign.slice(0, 3)} · MC{' '}
-                        {compareRelocated.a.mcSign.slice(0, 3)}
-                      </div>
-                    )}
                   </div>
                   <div className="compare-total compare-total--b">
-                    <div className="compare-total__name">{compareCityB.name}</div>
-                    <div className="compare-total__score tabular">
-                      {comparison.cityB.overallScore}
+                    <ScoreRing score={comparison.cityB.overallScore} size="md" tone="accentB" />
+                    <div className="compare-total__info">
+                      <div className="compare-total__name">{compareCityB.name}</div>
+                      {compareRelocated && (
+                        <div className="compare-total__reloc mono">
+                          ASC {compareRelocated.b.ascSign.slice(0, 3)} · MC{' '}
+                          {compareRelocated.b.mcSign.slice(0, 3)}
+                        </div>
+                      )}
                     </div>
-                    {compareRelocated && (
-                      <div className="compare-total__reloc mono">
-                        ASC {compareRelocated.b.ascSign.slice(0, 3)} · MC{' '}
-                        {compareRelocated.b.mcSign.slice(0, 3)}
-                      </div>
-                    )}
                   </div>
                 </div>
 
@@ -1998,10 +2491,11 @@ export function PlaceDossier({
                               </div>
                               <div className="city-entry__sub">{item.city.country}</div>
                             </div>
-                            <div className="city-entry__score-col">
-                              <div className="city-entry__score tabular">{item.coupleScore}</div>
-                              <div className="city-entry__score-sub">Bal {item.balanceScore}</div>
-                            </div>
+                            <ScoreRing
+                              score={item.coupleScore}
+                              size="sm"
+                              label={`Bal ${item.balanceScore}`}
+                            />
                           </div>
 
                           <div className="couple-split mono tabular">
@@ -2037,10 +2531,11 @@ export function PlaceDossier({
                               </div>
                               <div className="city-entry__sub">{item.city.country}</div>
                             </div>
-                            <div className="city-entry__score-col">
-                              <div className="city-entry__score tabular">{item.groupScore}</div>
-                              <div className="city-entry__score-sub">Bal {item.balanceScore}</div>
-                            </div>
+                            <ScoreRing
+                              score={item.groupScore}
+                              size="sm"
+                              label={`Bal ${item.balanceScore}`}
+                            />
                           </div>
 
                           <div className="couple-split couple-split--wrap mono tabular">
@@ -2062,4 +2557,4 @@ export function PlaceDossier({
       )}
     </div>
   );
-}
+});

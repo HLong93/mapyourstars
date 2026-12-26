@@ -2,9 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import {
   CalendarClock,
   Download,
+  Globe,
   Menu,
-  Moon,
-  Sun,
   Volume2,
   VolumeX,
   X,
@@ -18,6 +17,7 @@ export type AppRoute =
   | '/methodology';
 
 export type StudioTheme = 'nocturne' | 'parchment';
+export type GlobeStyle = 'cosmos' | 'orbit' | 'atelier';
 export type AtlasMode = 'arrival' | 'studio';
 
 interface TopBarProps {
@@ -28,6 +28,8 @@ interface TopBarProps {
   onOpenPoster: () => void;
   theme: StudioTheme;
   onToggleTheme: () => void;
+  globeStyle?: GlobeStyle;
+  onChangeGlobeStyle?: (style: GlobeStyle) => void;
   audioEnabled: boolean;
   onToggleAudio: () => void;
   activeChartLabel: string;
@@ -40,6 +42,12 @@ const NAV_ITEMS: { route: AppRoute; label: string }[] = [
   { route: '/how-to-read-astrocartography-map', label: 'Guide' },
   { route: '/sample-report', label: 'Sample' },
   { route: '/methodology', label: 'Method' },
+];
+
+const GLOBE_STYLES: { id: GlobeStyle; label: string }[] = [
+  { id: 'cosmos', label: 'Cosmos' },
+  { id: 'orbit', label: 'Orbit' },
+  { id: 'atelier', label: 'Atelier' },
 ];
 
 const MONTHS_SHORT = [
@@ -64,6 +72,8 @@ export function TopBar({
   onOpenPoster,
   theme,
   onToggleTheme,
+  globeStyle,
+  onChangeGlobeStyle,
   audioEnabled,
   onToggleAudio,
   activeChartLabel,
@@ -73,6 +83,9 @@ export function TopBar({
 }: TopBarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const effectiveStyle: GlobeStyle =
+    globeStyle ?? (theme === 'parchment' ? 'atelier' : 'cosmos');
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -138,7 +151,7 @@ export function TopBar({
             strokeWidth="1.2"
             aria-hidden="true"
           >
-            <circle cx="14" cy="14" r="11.2" strokeOpacity="0.82" />
+            <circle cx="14" cy="14" r="11.2" strokeOpacity="0.86" />
             <circle cx="14" cy="14" r="6.8" strokeOpacity="0.45" strokeDasharray="2 2.4" />
             <ellipse
               cx="14"
@@ -146,7 +159,7 @@ export function TopBar({
               rx="11.2"
               ry="4.2"
               transform="rotate(-24 14 14)"
-              strokeOpacity="0.52"
+              strokeOpacity="0.54"
             />
             <path d="M14 1.8v4.2M14 22v4.2M1.8 14h4.2M22 14h4.2" />
             <circle cx="14" cy="14" r="2" fill="currentColor" stroke="none" />
@@ -256,17 +269,42 @@ export function TopBar({
             </a>
           ))}
 
-          <button
-            type="button"
-            className="mobile-nav-drawer__action"
-            onClick={() => {
-              onToggleTheme();
-              setMobileMenuOpen(false);
-            }}
-          >
-            {theme === 'nocturne' ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
-            <span>Atmosphere: {theme === 'nocturne' ? 'Night Cosmos' : 'Vellum Atlas'}</span>
-          </button>
+          {onChangeGlobeStyle ? (
+            <div className="mobile-nav-drawer__styles" role="group" aria-label="Globe style">
+              <span className="mobile-nav-drawer__styles-label">
+                <Globe size={14} aria-hidden="true" />
+                <span>Earth Style</span>
+              </span>
+              <div className="mobile-nav-drawer__styles-pills">
+                {GLOBE_STYLES.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    className={`chip-btn ${effectiveStyle === st.id ? 'chip-btn--active' : ''}`}
+                    aria-pressed={effectiveStyle === st.id}
+                    onClick={() => {
+                      onChangeGlobeStyle(st.id);
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="mobile-nav-drawer__action"
+              onClick={() => {
+                onToggleTheme();
+                setMobileMenuOpen(false);
+              }}
+            >
+              <Globe size={15} aria-hidden="true" />
+              <span>Atmosphere: {theme === 'nocturne' ? 'Night Cosmos' : 'Atelier Vellum'}</span>
+            </button>
+          )}
 
           <button
             type="button"

@@ -296,3 +296,35 @@ export interface TransitActivation {
   orbWeight: number;
   tone: 'harmonious' | 'dynamic' | 'nuanced';
 }
+
+export interface CautionCityResult {
+  city: CityLocation;
+  frictionScore: number;
+  dominantLine: LineInfluence;
+  headline: string;
+  cautionNote: string;
+}
+
+export interface ChartSignature {
+  headline: string;
+  subline: string;
+  dominantPlanet: Planet;
+  dominantAngle: Angle;
+  primaryCorridor: string;
+  powerCityCount: number;
+  cautionCityCount: number;
+  paranCount: number;
+}
+
+export interface TimingHighlight {
+  quarter: string;
+  planet: Planet;
+  cityName: string;
+  theme: string;
+}
+
+export interface MysteryTeaser {
+  regionLabel: string;
+  hook: string;
+  planetBadges: { planet: Planet; angle: Angle }[];
+}

@@ -1,38 +1,53 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FeatureCollection, MultiPolygon, Polygon } from 'geojson';
 import type {
+  Angle,
   CityLocation,
   LngLat,
-  Planet,
   PlanetaryLine,
 } from '../engine/types';
 import { computeGreatCircleArc } from '../engine';
 import {
   getLineInterpretation,
-  PARCHMENT_PLANET_COLORS,
-  PLANET_COLORS,
   PLANET_GLYPHS,
 } from '../data/interpretations';
 import worldLandRaw from '../data/worldLand.json';
-import type {
-  AtlasTheme,
-  CelestialGlobeProps,
+import worldLabelsRaw from '../data/worldLabels.json';
+import {
+  getSilkPlanetColor,
+  resolveGlobeStyle,
+  type CelestialGlobeProps,
+  type GlobeStyle,
 } from './CelestialGlobe';
 
-const WORLD_LAND_RINGS: LngLat[][] = (() => {
+interface WorldLabelCity {
+  name: string;
+  country: string;
+  lat: number;
+  lon: number;
+  rank: number;
+}
+
+const WORLD_CONTEXT_CITIES: WorldLabelCity[] = (() => {
+  const raw = worldLabelsRaw as unknown as { cities?: WorldLabelCity[] };
+  return (raw.cities ?? []).filter((c) => c.rank <= 2);
+})();
+
+const WORLD_LAND_POLYGONS: LngLat[][][] = (() => {
   const fc = worldLandRaw as unknown as FeatureCollection<Polygon | MultiPolygon>;
-  const rings: LngLat[][] = [];
+  const polys: LngLat[][][] = [];
   for (const feat of fc.features) {
     const geom = feat.geometry;
     if (!geom) continue;
-    const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
-    for (const poly of polys) {
-      for (const ring of poly) {
-        if (ring.length >= 3) rings.push(ring as LngLat[]);
+    if (geom.type === 'Polygon') {
+      polys.push(geom.coordinates as LngLat[][]);
+    } else if (geom.type === 'MultiPolygon') {
+      for (const poly of geom.coordinates) {
+        polys.push(poly as LngLat[][]);
       }
     }
   }
-  return rings;
+  return polys;
 })();
 
 export interface Atlas2DCanvasProps
@@ -46,6 +61,7 @@ interface TextureBundle {
   night: HTMLImageElement | null;
   topo: HTMLImageElement | null;
   water: HTMLImageElement | null;
+  clouds: HTMLImageElement | null;
   ready: boolean;
 }
 
@@ -68,7 +84,6 @@ interface ScreenBox {
 interface Camera2D {
   centerLon: number;
   centerLat: number;
-  /** Scale factor: 1.0 fits full 360° width comfortably in available viewport */
   zoom: number;
 }
 
@@ -91,6 +106,7 @@ const TEXTURE_URLS = {
   night: '/textures/earth-night.jpg',
   topo: '/textures/earth-topology.png',
   water: '/textures/earth-water.png',
+  clouds: '/textures/earth-clouds.png',
 } as const;
 
 let sharedBundlePromise: Promise<TextureBundle> | null = null;
@@ -115,12 +131,14 @@ function getSharedTextures(): Promise<TextureBundle> {
       loadImage(TEXTURE_URLS.night),
       loadImage(TEXTURE_URLS.topo),
       loadImage(TEXTURE_URLS.water),
-    ]).then(([day, night, topo, water]) => {
+      loadImage(TEXTURE_URLS.clouds),
+    ]).then(([day, night, topo, water, clouds]) => {
       const bundle: TextureBundle = {
         day,
         night,
         topo,
         water,
+        clouds,
         ready: Boolean(day && water),
       };
       sharedBundleCache = bundle;
@@ -140,27 +158,18 @@ function wrapLon(lon: number): number {
 }
 
 function shortestLonDelta(from: number, to: number): number {
-  let d = ((to - from) % 360 + 540) % 360 - 180;
+  let d = (((to - from) % 360) + 540) % 360 - 180;
   if (d < -180) d += 360;
   return d;
 }
 
-function getPlanetInk(planet: Planet, theme: AtlasTheme): string {
-  return theme === 'parchment'
-    ? PARCHMENT_PLANET_COLORS[planet]
-    : PLANET_COLORS[planet].color;
-}
-
-function brightenHexTowardIvory(hex: string, mixAmt = 0.45): string {
+function hexToRgba(hex: string, alpha: number): string {
   const clean = hex.replace('#', '');
-  if (clean.length !== 6) return hex;
+  if (clean.length !== 6) return `rgba(244, 200, 106, ${alpha})`;
   const r = parseInt(clean.slice(0, 2), 16);
   const g = parseInt(clean.slice(2, 4), 16);
   const b = parseInt(clean.slice(4, 6), 16);
-  const nr = Math.round(r + (255 - r) * mixAmt);
-  const ng = Math.round(g + (247 - g) * mixAmt);
-  const nb = Math.round(b + (230 - b) * mixAmt);
-  return `rgb(${nr}, ${ng}, ${nb})`;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 function prefersReducedMotion(): boolean {
@@ -188,17 +197,16 @@ function formatCoord(lat: number, lon: number): string {
 }
 
 /**
- * Builds and caches an art-directed 1600×800 equirectangular plate from the bundled
- * NASA Blue Marble, Black Marble, Topology, and Water masks so 2D panning & zooming
- * runs at a locked 60fps with zero external network calls.
+ * Builds and caches an art-directed 1600×800 equirectangular plate matching
+ * all 3 V4 globe styles (`cosmos`, `orbit`, `atelier`) with zero external network calls.
  */
 function buildGradedPlate(
   bundle: TextureBundle,
-  theme: AtlasTheme,
+  style: GlobeStyle,
   showNightLights: boolean,
 ): HTMLCanvasElement | null {
   if (!bundle.ready || !bundle.day || !bundle.water) return null;
-  const key = `${theme}:${showNightLights ? 'nl1' : 'nl0'}`;
+  const key = `v4:${style}:${showNightLights ? 'nl1' : 'nl0'}:${bundle.clouds ? 'c1' : 'c0'}`;
   const cached = gradedPlateCache.get(key);
   if (cached) return cached;
 
@@ -230,91 +238,101 @@ function buildGradedPlate(
 
   const outImg = outCtx.createImageData(W, H);
   const dst = outImg.data;
-  const isParchment = theme === 'parchment';
 
   for (let y = 0; y < H; y++) {
     const rowOff = y * W;
     const yUp = Math.max(0, y - 1) * W;
     const yDn = Math.min(H - 1, y + 1) * W;
-    // Subtle latitudinal paper/ocean warmth gradient
     const latNorm = Math.abs(y / (H - 1) - 0.5) * 2;
 
     for (let x = 0; x < W; x++) {
       const idx = (rowOff + x) * 4;
-      const wVal = waterPx[idx] / 255; // 1 = ocean, 0 = land
+      const wVal = waterPx[idx] / 255;
       const land = 1 - wVal;
 
-      const xL = (x === 0 ? W - 1 : x - 1);
-      const xR = (x === W - 1 ? 0 : x + 1);
+      const xL = x === 0 ? W - 1 : x - 1;
+      const xR = x === W - 1 ? 0 : x + 1;
 
       const elev = topoPx ? topoPx[idx] / 255 : 0.12;
-      // Gentle northwest hillshade from topology
       let shade = 0;
       if (topoPx) {
         const eL = topoPx[(rowOff + xL) * 4] / 255;
         const eR = topoPx[(rowOff + xR) * 4] / 255;
         const eU = topoPx[(yUp + x) * 4] / 255;
         const eD = topoPx[(yDn + x) * 4] / 255;
-        shade = clamp((eL - eR) * 2.1 + (eU - eD) * 2.1, -0.35, 0.35);
+        shade = clamp((eL - eR) * 2.2 + (eU - eD) * 2.2, -0.35, 0.35);
       }
 
-      if (isParchment) {
-        // Warm archival vellum: #E8DEC8 sunlit ocean, #F7F1E5 sculpted linen land
-        // (Crisp vector Natural Earth sepia coastlines are stroked live on canvas!)
-        const oceanBath = 1 - elev * 0.12 - latNorm * 0.03;
-        const ocR = 231 * oceanBath;
-        const ocG = 221 * oceanBath;
-        const ocB = 200 * oceanBath;
+      if (style === 'atelier') {
+        // Warm hand-pressed ivory linen: #E6DCC8 ocean, #F5EFE4 land (vector coastlines drawn live!)
+        const oceanTone = 1 - latNorm * 0.035;
+        const ocR = 230 * oceanTone;
+        const ocG = 220 * oceanTone;
+        const ocB = 200 * oceanTone;
 
-        // Subtle linen terrain relief on warm ivory
-        const relief = clamp(elev * 0.42, 0, 0.32);
-        const lR = 247 - relief * 26 + shade * 18;
-        const lG = 241 - relief * 30 + shade * 16;
-        const lB = 229 - relief * 38 + shade * 13;
+        const relief = clamp(elev * 0.34, 0, 0.24);
+        const lR = 245 - relief * 20 + shade * 14;
+        const lG = 239 - relief * 23 + shade * 12;
+        const lB = 228 - relief * 30 + shade * 10;
 
-        const r = ocR * wVal + lR * land;
-        const g = ocG * wVal + lG * land;
-        const b = ocB * wVal + lB * land;
-
-        dst[idx] = clamp(r, 0, 255);
-        dst[idx + 1] = clamp(g, 0, 255);
-        dst[idx + 2] = clamp(b, 0, 255);
+        dst[idx] = clamp(ocR * wVal + lR * land, 0, 255);
+        dst[idx + 1] = clamp(ocG * wVal + lG * land, 0, 255);
+        dst[idx + 2] = clamp(ocB * wVal + lB * land, 0, 255);
         dst[idx + 3] = 255;
-      } else {
-        // Nocturne Celestial: deep royal midnight-sapphire ocean + sculpted velvet-slate & bronze land
+      } else if (style === 'orbit') {
+        // Living vivid NASA Blue Marble (emerald/cobalt/ochre + relief)
         const dr = dayPx[idx] / 255;
         const dg = dayPx[idx + 1] / 255;
         const db = dayPx[idx + 2] / 255;
         const luma = dr * 0.299 + dg * 0.587 + db * 0.114;
 
-        // Ocean: deep midnight sapphire with faint bathymetry nuance
-        const ocLum = clamp(db * 0.55 + luma * 0.25, 0, 1);
-        const ocR = 7 + ocLum * 14;
-        const ocG = 16 + ocLum * 27;
-        const ocB = 34 + ocLum * 48;
+        const satR = clamp(luma + (dr - luma) * 1.24, 0, 1);
+        const satG = clamp(luma + (dg - luma) * 1.24, 0, 1);
+        const satB = clamp(luma + (db - luma) * 1.24, 0, 1);
+        const reliefBoost = 0.94 + elev * 0.26 + shade * 0.34;
+        const lR = satR * 250 * reliefBoost;
+        const lG = satG * 250 * reliefBoost;
+        const lB = satB * 246 * reliefBoost;
 
-        // Continents: luxury cinema desaturated velvet-slate & warm bronze highlands
-        const desatR = dr * 0.52 + luma * 0.48;
-        const desatG = dg * 0.48 + luma * 0.52;
-        const desatB = db * 0.46 + luma * 0.54;
-        const reliefBoost = 0.88 + elev * 0.42 + shade * 0.55;
-        const lR = (20 + desatR * 52) * reliefBoost;
-        const lG = (28 + desatG * 48) * reliefBoost;
-        const lB = (44 + desatB * 46) * reliefBoost;
+        const shallow = clamp(dg * 1.15 + db * 0.95, 0, 1);
+        const ocR = 14 + shallow * 26;
+        const ocG = 46 + shallow * 64;
+        const ocB = 104 + shallow * 82;
+
+        dst[idx] = clamp(ocR * wVal + lR * land, 0, 255);
+        dst[idx + 1] = clamp(ocG * wVal + lG * land, 0, 255);
+        dst[idx + 2] = clamp(ocB * wVal + lB * land, 0, 255);
+        dst[idx + 3] = 255;
+      } else {
+        // Cosmos: velvety midnight-sapphire ocean (#040D20 -> #0B2042) + dark charcoal-indigo land
+        // ZERO daytime beige Sahara! Glistening organic golden NASA Black Marble city lights!
+        const dr = dayPx[idx] / 255;
+        const dg = dayPx[idx + 1] / 255;
+        const db = dayPx[idx + 2] / 255;
+        const luma = dr * 0.299 + dg * 0.587 + db * 0.114;
+
+        const ocDepth = clamp(db * 0.65 + luma * 0.25, 0, 1);
+        const ocR = 4 + ocDepth * 7;
+        const ocG = 13 + ocDepth * 19;
+        const ocB = 32 + ocDepth * 34;
+
+        const reliefBoost = 0.85 + elev * 0.45 + shade * 0.50;
+        const lR = (18 + elev * 16) * reliefBoost;
+        const lG = (24 + elev * 20) * reliefBoost;
+        const lB = (44 + elev * 28) * reliefBoost;
 
         let r = ocR * wVal + lR * land;
         let g = ocG * wVal + lG * land;
         let b = ocB * wVal + lB * land;
 
-        // Luminous warm amber-gold NASA Black Marble city lights (isolated cleanly from R channel!)
         if (showNightLights && nightPx) {
           const nr = nightPx[idx] / 255;
-          if (nr > 0.11) {
-            const cityGlow = clamp((nr - 0.11) / 0.58, 0, 1);
-            const boost = cityGlow * cityGlow * 0.85 + cityGlow * 0.35;
-            r += boost * 228;
-            g += boost * 176;
-            b += boost * 92;
+          if (nr > 0.08) {
+            const cityGlow = clamp((nr - 0.08) / 0.54, 0, 1);
+            const spark = cityGlow * cityGlow * 0.92 + cityGlow * 0.42;
+            r += spark * 242 * land;
+            g += spark * 188 * land;
+            b += spark * 96 * land;
           }
         }
 
@@ -327,8 +345,35 @@ function buildGradedPlate(
   }
 
   outCtx.putImageData(outImg, 0, 0);
+
+  // Subtle swirling NASA cloud veil over Cosmos (18%) and Orbit (42%) plates
+  if (bundle.clouds && style !== 'atelier') {
+    outCtx.save();
+    outCtx.globalAlpha = style === 'orbit' ? 0.42 : 0.16;
+    outCtx.drawImage(bundle.clouds, 0, 0, W, H);
+    outCtx.restore();
+  }
+
   gradedPlateCache.set(key, outCanvas);
   return outCanvas;
+}
+
+function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const rad = Math.min(r, w * 0.5, h * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
 }
 
 function drawFourPointStar(
@@ -361,6 +406,41 @@ function drawFourPointStar(
   ctx.restore();
 }
 
+function drawCautionDiamond(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  isAtelier: boolean,
+): void {
+  ctx.save();
+  const halo = ctx.createRadialGradient(x, y, 0.5, x, y, radius * 2.2);
+  halo.addColorStop(0, isAtelier ? 'rgba(176, 59, 40, 0.34)' : 'rgba(232, 108, 86, 0.52)');
+  halo.addColorStop(1, 'rgba(232, 108, 86, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(x, y, radius * 2.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(x, y - radius);
+  ctx.lineTo(x + radius * 0.88, y);
+  ctx.lineTo(x, y + radius);
+  ctx.lineTo(x - radius * 0.88, y);
+  ctx.closePath();
+  ctx.fillStyle = isAtelier ? '#A83226' : '#E56D58';
+  ctx.fill();
+  ctx.strokeStyle = isAtelier ? '#FAF4E8' : '#FFE0C4';
+  ctx.lineWidth = 1.05;
+  ctx.stroke();
+
+  ctx.fillStyle = isAtelier ? '#FFF6EC' : '#FFF1DF';
+  ctx.beginPath();
+  ctx.arc(x, y, 1.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawBorderlessText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -370,7 +450,7 @@ function drawBorderlessText(
   haloColor: string,
   align: CanvasTextAlign = 'left',
   baseline: CanvasTextBaseline = 'middle',
-  haloWidth = 3.0,
+  haloWidth = 2.8,
 ): void {
   ctx.save();
   ctx.textAlign = align;
@@ -384,6 +464,71 @@ function drawBorderlessText(
   ctx.restore();
 }
 
+function drawFrostedLineBadge(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  glyph: string,
+  angleText: string,
+  planetColor: string,
+  isAtelier: boolean,
+  isFocused: boolean,
+  alpha: number,
+): void {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  const glyphFont = '600 11px "Hanken Grotesk", system-ui, sans-serif';
+  const codeFont = '600 9.5px "Hanken Grotesk", system-ui, sans-serif';
+  ctx.font = glyphFont;
+  const gw = ctx.measureText(glyph).width;
+  ctx.font = codeFont;
+  const cw = ctx.measureText(angleText).width;
+
+  const padX = 6.5;
+  const gap = 3.5;
+  const w = Math.ceil(padX * 2 + gw + gap + cw);
+  const h = 18;
+  const bx = Math.round(x - w * 0.5) + 0.5;
+  const by = Math.round(y - h * 0.5) + 0.5;
+
+  drawRoundedRectPath(ctx, bx, by, w, h, 9);
+  ctx.fillStyle = isAtelier
+    ? isFocused
+      ? 'rgba(252, 247, 238, 0.97)'
+      : 'rgba(248, 242, 232, 0.90)'
+    : isFocused
+      ? 'rgba(10, 17, 34, 0.94)'
+      : 'rgba(6, 12, 26, 0.80)';
+  ctx.fill();
+
+  ctx.strokeStyle = isFocused
+    ? planetColor
+    : hexToRgba(planetColor, isAtelier ? 0.48 : 0.54);
+  ctx.lineWidth = isFocused ? 1.25 : 0.85;
+  ctx.stroke();
+
+  if (!isAtelier) {
+    ctx.beginPath();
+    ctx.moveTo(bx + 7, by + 1);
+    ctx.lineTo(bx + w - 7, by + 1);
+    ctx.strokeStyle = 'rgba(255, 248, 232, 0.14)';
+    ctx.lineWidth = 0.75;
+    ctx.stroke();
+  }
+
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.font = glyphFont;
+  ctx.fillStyle = planetColor;
+  ctx.fillText(glyph, bx + padX, y + 0.3);
+
+  ctx.font = codeFont;
+  ctx.fillStyle = isAtelier ? '#231B12' : '#F6F1E7';
+  ctx.fillText(angleText, bx + padX + gw + gap, y + 0.4);
+  ctx.restore();
+}
+
 export function Atlas2DCanvas({
   lines,
   partnerLines = null,
@@ -393,6 +538,7 @@ export function Atlas2DCanvas({
   visiblePlanets,
   visibleAngles,
   topCities,
+  cautionCities = [],
   birthplace,
   selectedCity,
   compareCityA = null,
@@ -405,6 +551,7 @@ export function Atlas2DCanvas({
   focusCommand = null,
   onCursorMove,
   theme = 'nocturne',
+  globeStyle,
   mode = 'studio',
   spinNonce = 0,
   spinTarget = null,
@@ -424,6 +571,9 @@ export function Atlas2DCanvas({
   active = true,
   className = '',
 }: Atlas2DCanvasProps) {
+  const resolvedStyle = resolveGlobeStyle(globeStyle, theme);
+  const isAtelier = resolvedStyle === 'atelier';
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -455,9 +605,7 @@ export function Atlas2DCanvas({
 
   const lastFocusNonceRef = useRef<number>(-1);
   const lastSpinNonceRef = useRef<number>(spinNonce);
-  const renderTickRef = useRef<number>(0);
 
-  // Load shared local NASA textures once
   useEffect(() => {
     let mounted = true;
     getSharedTextures().then((b) => {
@@ -468,13 +616,11 @@ export function Atlas2DCanvas({
     };
   }, []);
 
-  // Build cached graded plate whenever theme or night-lights toggles
   const plateCanvas = useMemo(() => {
     if (!bundle) return null;
-    return buildGradedPlate(bundle, theme, showNightLights);
-  }, [bundle, theme, showNightLights]);
+    return buildGradedPlate(bundle, resolvedStyle, showNightLights);
+  }, [bundle, resolvedStyle, showNightLights]);
 
-  // Measure container cleanly
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -490,12 +636,10 @@ export function Atlas2DCanvas({
     return () => ro.disconnect();
   }, []);
 
-  // Cancel stale spin bloom when selection changes
   useEffect(() => {
     bloomRef.current = null;
   }, [selectedCity?.id, clickedPin?.lat, clickedPin?.lon]);
 
-  // Projection helpers matching equirectangular 2:1 aspect ratio
   const getMetrics = useCallback(
     (cam: Camera2D) => {
       const usableW = Math.max(240, size.w - (mode === 'studio' ? rightInsetPx : 0));
@@ -534,7 +678,6 @@ export function Atlas2DCanvas({
     [getMetrics],
   );
 
-  // Smooth camera animation trigger for focusCommand
   useEffect(() => {
     if (!focusCommand || focusCommand.nonce === lastFocusNonceRef.current) return;
     lastFocusNonceRef.current = focusCommand.nonce;
@@ -573,15 +716,13 @@ export function Atlas2DCanvas({
     } else {
       animRef.current = {
         startTime: performance.now(),
-        durationMs: 780,
+        durationMs: 760,
         from,
         to,
       };
     }
-    renderTickRef.current += 1;
   }, [focusCommand]);
 
-  // Smooth fly for Surprise Me spinTarget
   useEffect(() => {
     if (spinNonce === lastSpinNonceRef.current || !spinTarget) return;
     lastSpinNonceRef.current = spinNonce;
@@ -597,7 +738,7 @@ export function Atlas2DCanvas({
     } else {
       animRef.current = {
         startTime: performance.now(),
-        durationMs: 1100,
+        durationMs: 1080,
         from,
         to,
       };
@@ -610,7 +751,6 @@ export function Atlas2DCanvas({
     };
   }, [spinNonce, spinTarget]);
 
-  // Keep latest render props in a ref for clean RAF drawing
   const propsRef = useRef({
     lines,
     partnerLines,
@@ -620,6 +760,7 @@ export function Atlas2DCanvas({
     visiblePlanets,
     visibleAngles,
     topCities,
+    cautionCities,
     birthplace,
     selectedCity,
     compareCityA,
@@ -627,7 +768,7 @@ export function Atlas2DCanvas({
     showCompare,
     inspectedLineId,
     hoveredLineId,
-    theme,
+    resolvedStyle,
     mode,
     solarTerminator,
     showTerminator,
@@ -653,6 +794,7 @@ export function Atlas2DCanvas({
     visiblePlanets,
     visibleAngles,
     topCities,
+    cautionCities,
     birthplace,
     selectedCity,
     compareCityA,
@@ -660,7 +802,7 @@ export function Atlas2DCanvas({
     showCompare,
     inspectedLineId,
     hoveredLineId,
-    theme,
+    resolvedStyle,
     mode,
     solarTerminator,
     showTerminator,
@@ -677,7 +819,6 @@ export function Atlas2DCanvas({
     plateCanvas,
   };
 
-  // Precomputed great circle arcs for journey & compare
   const computedJourneyArcs = useMemo(() => {
     return (journeyArcs ?? []).map((arc) => ({
       arc,
@@ -703,7 +844,7 @@ export function Atlas2DCanvas({
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
       const targetW = Math.max(1, Math.round(size.w * dpr));
       const targetH = Math.max(1, Math.round(size.h * dpr));
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -714,21 +855,19 @@ export function Atlas2DCanvas({
 
       const p = propsRef.current;
       const cam = camRef.current;
-      const isParchment = p.theme === 'parchment';
-      const { worldW, worldH, originX, originY } = getMetrics(cam);
+      const styleAtelier = p.resolvedStyle === 'atelier';
+      const styleCosmos = p.resolvedStyle === 'cosmos';
+      const { worldW, worldH, originX, originY, usableW } = getMetrics(cam);
 
       // 1. Backdrop fill
-      ctx.fillStyle = isParchment ? '#EFE6D7' : '#050A15';
+      ctx.fillStyle = styleAtelier ? '#EFE6D7' : '#040916';
       ctx.fillRect(0, 0, size.w, size.h);
 
-      // Map top/bottom pixel bounds
       const mapTop = originY - ((90 - cam.centerLat) / 180) * worldH;
       const mapLeftCenter = originX - ((cam.centerLon + 180) / 360) * worldW;
-
-      // Determine horizontal wrap copies visible inside viewport
       const wraps = [-2, -1, 0, 1, 2];
 
-      // 2. Textured NASA World Atlas Plate (or graceful procedural ocean while decoding)
+      // 2. Art-directed 3-style World Atlas Plate
       if (p.plateCanvas) {
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
@@ -739,48 +878,53 @@ export function Atlas2DCanvas({
         }
       } else {
         const grad = ctx.createLinearGradient(0, mapTop, 0, mapTop + worldH);
-        if (isParchment) {
-          grad.addColorStop(0, '#E4D8C1');
+        if (styleAtelier) {
+          grad.addColorStop(0, '#E2D6BF');
           grad.addColorStop(0.5, '#EAE0CC');
-          grad.addColorStop(1, '#E4D8C1');
+          grad.addColorStop(1, '#E2D6BF');
         } else {
-          grad.addColorStop(0, '#071225');
-          grad.addColorStop(0.5, '#0C1E3B');
-          grad.addColorStop(1, '#071225');
+          grad.addColorStop(0, '#040D20');
+          grad.addColorStop(0.5, '#0B2042');
+          grad.addColorStop(1, '#040D20');
         }
         ctx.fillStyle = grad;
         ctx.fillRect(0, Math.max(0, mapTop), size.w, Math.min(size.h, worldH));
       }
 
-      // 3. Subtle Museum Graticule & Crisp Vector Natural Earth Coastlines (Vellum only)
+      // 3. Crisp Vector Natural Earth Coastlines & Subtle Graticule
       ctx.save();
       ctx.beginPath();
-      ctx.rect(0, Math.max(0, mapTop), size.w, Math.min(size.h, mapTop + worldH) - Math.max(0, mapTop));
+      ctx.rect(
+        0,
+        Math.max(0, mapTop),
+        size.w,
+        Math.min(size.h, mapTop + worldH) - Math.max(0, mapTop),
+      );
       ctx.clip();
 
-      if (isParchment) {
+      // Vector coastlines: razor-sharp sepia in Atelier, whisper-delicate indigo-slate in Cosmos
+      if (styleAtelier || styleCosmos) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(138, 110, 78, 0.72)';
-        ctx.lineWidth = 0.75;
+        ctx.strokeStyle = styleAtelier
+          ? 'rgba(123, 98, 68, 0.85)'
+          : 'rgba(128, 162, 224, 0.22)';
+        ctx.lineWidth = styleAtelier ? 0.85 : 0.65;
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
         for (const wOff of wraps) {
           const baseX = mapLeftCenter + wOff * worldW;
           if (baseX + worldW < -20 || baseX > size.w + 20) continue;
           ctx.beginPath();
-          for (const ring of WORLD_LAND_RINGS) {
-            let prevLon = ring[0][0];
-            const first = project2D(ring[0][0], ring[0][1], cam, wOff);
-            ctx.moveTo(first.x, first.y);
-            for (let i = 1; i < ring.length; i++) {
-              const [lon, lat] = ring[i];
-              const pt = project2D(lon, lat, cam, wOff);
-              if (Math.abs(lon - prevLon) > 180) {
-                ctx.moveTo(pt.x, pt.y);
-              } else {
+          for (const poly of WORLD_LAND_POLYGONS) {
+            for (const ring of poly) {
+              if (ring.length < 3) continue;
+              const first = project2D(ring[0][0], ring[0][1], cam, wOff);
+              ctx.moveTo(first.x, first.y);
+              for (let i = 1; i < ring.length; i++) {
+                const pt = project2D(ring[i][0], ring[i][1], cam, wOff);
                 ctx.lineTo(pt.x, pt.y);
               }
-              prevLon = lon;
+              ctx.closePath();
             }
           }
           ctx.stroke();
@@ -788,21 +932,23 @@ export function Atlas2DCanvas({
         ctx.restore();
       }
 
-      for (let lat = -60; lat <= 60; lat += 30) {
+      // Subtle 15°/30° graticule
+      const latStep = styleAtelier ? 15 : 30;
+      for (let lat = -75; lat <= 75; lat += latStep) {
         const py = originY - ((lat - cam.centerLat) / 180) * worldH;
         if (py < -2 || py > size.h + 2) continue;
         ctx.beginPath();
         ctx.moveTo(0, py);
         ctx.lineTo(size.w, py);
         const isEq = lat === 0;
-        ctx.strokeStyle = isParchment
+        ctx.strokeStyle = styleAtelier
           ? isEq
-            ? 'rgba(117, 90, 59, 0.28)'
-            : 'rgba(130, 106, 77, 0.13)'
+            ? 'rgba(123, 98, 68, 0.28)'
+            : 'rgba(123, 98, 68, 0.11)'
           : isEq
-            ? 'rgba(212, 174, 106, 0.17)'
-            : 'rgba(212, 174, 106, 0.065)';
-        ctx.lineWidth = isEq ? 0.9 : 0.6;
+            ? 'rgba(218, 186, 122, 0.16)'
+            : 'rgba(218, 186, 122, 0.06)';
+        ctx.lineWidth = isEq ? 0.85 : 0.55;
         ctx.stroke();
       }
       for (const tropic of [-23.436, 23.436]) {
@@ -811,34 +957,34 @@ export function Atlas2DCanvas({
         ctx.setLineDash([4, 5]);
         ctx.moveTo(0, py);
         ctx.lineTo(size.w, py);
-        ctx.strokeStyle = isParchment
-          ? 'rgba(130, 106, 77, 0.18)'
-          : 'rgba(212, 174, 106, 0.09)';
-        ctx.lineWidth = 0.65;
+        ctx.strokeStyle = styleAtelier
+          ? 'rgba(123, 98, 68, 0.17)'
+          : 'rgba(218, 186, 122, 0.08)';
+        ctx.lineWidth = 0.6;
         ctx.stroke();
         ctx.setLineDash([]);
       }
+      const lonStep = styleAtelier ? 15 : 30;
       for (const wOff of wraps) {
-        for (let lon = -180; lon < 180; lon += 30) {
+        for (let lon = -180; lon < 180; lon += lonStep) {
           const px = originX + ((lon - cam.centerLon + wOff * 360) / 360) * worldW;
           if (px < -2 || px > size.w + 2) continue;
           ctx.beginPath();
           ctx.moveTo(px, Math.max(0, mapTop));
           ctx.lineTo(px, Math.min(size.h, mapTop + worldH));
           const isPrime = lon === 0;
-          ctx.strokeStyle = isParchment
+          ctx.strokeStyle = styleAtelier
             ? isPrime
-              ? 'rgba(117, 90, 59, 0.26)'
-              : 'rgba(130, 106, 77, 0.12)'
+              ? 'rgba(123, 98, 68, 0.26)'
+              : 'rgba(123, 98, 68, 0.10)'
             : isPrime
-              ? 'rgba(212, 174, 106, 0.16)'
-              : 'rgba(212, 174, 106, 0.06)';
-          ctx.lineWidth = isPrime ? 0.9 : 0.55;
+              ? 'rgba(218, 186, 122, 0.15)'
+              : 'rgba(218, 186, 122, 0.055)';
+          ctx.lineWidth = isPrime ? 0.85 : 0.5;
           ctx.stroke();
         }
       }
 
-      // Helper to stroke multi-segment geo curves cleanly across wraps
       const strokeSegments = (
         segments: LngLat[][],
         color: string,
@@ -860,6 +1006,7 @@ export function Atlas2DCanvas({
             ctx.lineWidth = glowWidth;
             ctx.lineCap = 'round';
             ctx.lineJoin = 'round';
+            if (dash && dash.length > 0) ctx.setLineDash(dash);
             ctx.beginPath();
             for (const seg of segments) {
               if (seg.length < 2) continue;
@@ -894,14 +1041,14 @@ export function Atlas2DCanvas({
         }
       };
 
-      // 4. Solar Terminator Shadow & Dawn/Dusk Ribbon
+      // 4. Whisper-thin Pearlescent-Gold Hairline Solar Terminator (ZERO muddy orange band!)
       if (p.showTerminator && p.solarTerminator) {
         const rings = p.solarTerminator.nightPolygon;
         if (rings.length > 0) {
           ctx.save();
-          ctx.fillStyle = isParchment
-            ? 'rgba(122, 92, 54, 0.14)'
-            : 'rgba(2, 5, 14, 0.42)';
+          ctx.fillStyle = styleAtelier
+            ? 'rgba(116, 90, 56, 0.11)'
+            : 'rgba(2, 6, 16, 0.24)';
           for (const wOff of wraps) {
             const baseX = mapLeftCenter + wOff * worldW;
             if (baseX + worldW < -40 || baseX > size.w + 40) continue;
@@ -921,35 +1068,32 @@ export function Atlas2DCanvas({
         }
         strokeSegments(
           p.solarTerminator.terminatorLine,
-          isParchment ? '#9E6E22' : '#F0BE6E',
-          1.15,
-          isParchment ? 0.56 : 0.72,
-          [4, 4],
-          6.5,
-          isParchment ? 0.14 : 0.22,
+          styleAtelier ? '#9E7834' : '#E8D5A6',
+          0.85,
+          styleAtelier ? 0.28 : 0.24,
         );
       }
 
-      // 5. Birth-Time Uncertainty Bands (only when enabled)
+      // 5. Birth-Time Uncertainty Bands
       if (p.showSensitivityBands && p.sensitivity && p.sensitivity.deltaMinutes !== 0) {
         const shifted = p.sensitivity.samples.filter((s) => s.offsetMinutes !== 0);
         for (const sample of shifted) {
           for (const line of sample.lines) {
             if (!p.visiblePlanets.has(line.planet) || !p.visibleAngles.has(line.angle)) continue;
-            const ink = getPlanetInk(line.planet, p.theme);
-            strokeSegments(line.segments, ink, 1.0, isParchment ? 0.22 : 0.28, [2, 3]);
+            const ink = getSilkPlanetColor(line.planet, p.resolvedStyle);
+            strokeSegments(line.segments, ink, 0.95, styleAtelier ? 0.22 : 0.28, [2, 3]);
           }
         }
       }
 
-      // 6. Paran Latitude Band (only when Parans enabled + city selected)
+      // 6. Paran Latitude Band
       if (p.showParans && p.selectedCity) {
         const py = originY - ((p.selectedCity.lat - cam.centerLat) / 180) * worldH;
         ctx.save();
-        ctx.strokeStyle = isParchment
+        ctx.strokeStyle = styleAtelier
           ? 'rgba(156, 107, 20, 0.48)'
           : 'rgba(232, 198, 128, 0.48)';
-        ctx.lineWidth = 1.1;
+        ctx.lineWidth = 1.05;
         ctx.setLineDash([5, 5]);
         ctx.beginPath();
         ctx.moveTo(0, py);
@@ -962,121 +1106,98 @@ export function Atlas2DCanvas({
       if (p.showLocalSpace && p.localSpaceRays.length > 0) {
         for (const ray of p.localSpaceRays) {
           if (!p.visiblePlanets.has(ray.planet)) continue;
-          const ink = getPlanetInk(ray.planet, p.theme);
-          strokeSegments(ray.segments, ink, 1.15, 0.72, [3, 3], 4, 0.14);
+          const ink = getSilkPlanetColor(ray.planet, p.resolvedStyle);
+          strokeSegments(ray.segments, ink, 1.1, 0.72, [3, 3]);
         }
       }
 
-      // 8. 2027 Live Sky Transits
+      // 8. Live Sky Transits
       if (p.showTransits && p.transitLines.length > 0) {
-        const silver = isParchment ? '#635378' : '#DCE6F5';
+        const silver = styleAtelier ? '#635378' : '#DCE6F5';
         for (const line of p.transitLines) {
           if (!p.visibleAngles.has(line.angle)) continue;
-          strokeSegments(line.segments, silver, 1.25, isParchment ? 0.65 : 0.76, [2.5, 4], 4.5, 0.16);
+          strokeSegments(line.segments, silver, 1.2, styleAtelier ? 0.65 : 0.74, [3, 4]);
         }
       }
 
-      // 9. Partner / Group Lines (strictly cleared when null/empty!)
+      // 9. Partner / Group Lines
       if (p.partnerLines && p.partnerLines.length > 0) {
-        const pColor = isParchment ? '#2A6B74' : '#82D4DF';
+        const pColor = styleAtelier ? '#236C75' : '#7ADBE8';
         for (const line of p.partnerLines) {
           if (!p.visiblePlanets.has(line.planet) || !p.visibleAngles.has(line.angle)) continue;
-          strokeSegments(line.segments, pColor, 1.5, 0.78, [5, 4]);
+          strokeSegments(line.segments, pColor, 1.35, 0.78, [5, 4]);
         }
       }
       if (p.groupLines && p.groupLines.length > 0) {
-        const fallbackGroup = isParchment
-          ? ['#2A6B74', '#7B465A', '#4B5B82', '#6A5B4B']
-          : ['#82D4DF', '#DF9CB0', '#A8BAEA', '#D4C8A6'];
+        const fallbackGroup = styleAtelier
+          ? ['#236C75', '#87425B', '#48598A', '#6A5B4B']
+          : ['#7ADBE8', '#E89AB4', '#A2B8F2', '#DEC99A'];
         p.groupLines.forEach((grp, idx) => {
           const gColor = grp.color || fallbackGroup[idx % fallbackGroup.length];
           for (const line of grp.lines) {
             if (!p.visiblePlanets.has(line.planet) || !p.visibleAngles.has(line.angle)) continue;
-            strokeSegments(line.segments, gColor, 1.4, 0.74, [5, 4]);
+            strokeSegments(line.segments, gColor, 1.3, 0.74, [5, 4]);
           }
         });
       }
 
-      // 10. Primary Planetary Lines with Focus Spotlight (always include inspectedLineId!)
+      // 10. Primary Razor-Fine 1.5px Silk Planetary Lines
       const focusId = p.inspectedLineId ?? p.hoveredLineId;
       for (const line of p.lines) {
         const isInspected = p.inspectedLineId === line.id;
         if (!isInspected && (!p.visiblePlanets.has(line.planet) || !p.visibleAngles.has(line.angle))) {
           continue;
         }
-        const ink = getPlanetInk(line.planet, p.theme);
+        const ink = getSilkPlanetColor(line.planet, p.resolvedStyle);
         const isFocused = focusId === line.id;
         const isDimmed = Boolean(focusId) && !isFocused;
 
-        const baseWidth =
-          line.angle === 'MC'
-            ? 2.1
-            : line.angle === 'ASC'
-              ? 1.75
-              : line.angle === 'DSC'
-                ? 1.45
-                : 1.3;
-        const dash =
-          line.angle === 'IC'
-            ? [3, 3.5]
-            : line.angle === 'DSC'
-              ? [7, 3]
-              : undefined;
+        const isDashed = line.angle === 'DSC' || line.angle === 'IC';
+        const baseWidth = isDashed ? 1.35 : 1.65;
+        const dash = isDashed ? [5.5, 3.8] : undefined;
         const alpha = isFocused
           ? 1.0
           : isDimmed
-            ? 0.16
+            ? 0.17
             : line.angle === 'MC'
-              ? 0.94
+              ? 0.92
               : line.angle === 'ASC'
                 ? 0.88
-                : line.angle === 'DSC'
-                  ? 0.78
-                  : 0.72;
-        const glowW = isFocused ? 9.5 : 5.5;
-        const glowA = isFocused
-          ? isParchment
-            ? 0.28
-            : 0.42
-          : isDimmed
-            ? 0.03
-            : isParchment
-              ? 0.1
-              : 0.19;
+                : 0.79;
 
         strokeSegments(
           line.segments,
           ink,
-          isFocused ? baseWidth * 1.45 : baseWidth,
+          isFocused ? 2.65 : baseWidth,
           alpha,
           dash,
-          glowW,
-          glowA,
+          isFocused ? 7.5 : undefined,
+          isFocused ? (styleAtelier ? 0.22 : 0.28) : undefined,
         );
       }
 
-      // 11. Great-Circle Journey Arcs & Compare Arc
+      // 11. Great-Circle Journey & Compare Arcs
       for (const item of computedJourneyArcs) {
         const kind = item.arc.kind ?? 'lived';
-        const color = isParchment
+        const color = styleAtelier
           ? kind === 'dream'
             ? '#9A4358'
             : '#9B651A'
           : kind === 'dream'
-            ? '#E7B482'
-            : '#F1CE7E';
+            ? '#F08CA8'
+            : '#F4C86A';
         const dash = kind === 'visited' ? [5, 3] : kind === 'dream' ? [2.5, 3] : undefined;
-        strokeSegments(item.segments, color, 2.0, 0.92, dash, 6.2, isParchment ? 0.18 : 0.3);
+        strokeSegments(item.segments, color, 1.85, 0.92, dash, 5.5, styleAtelier ? 0.16 : 0.26);
       }
       if (computedCompareSegments.length > 0) {
         strokeSegments(
           computedCompareSegments,
-          isParchment ? '#8E3828' : '#F3DFB4',
-          1.75,
-          0.86,
+          styleAtelier ? '#8E3828' : '#F6E0B4',
+          1.65,
+          0.88,
           [5, 3.5],
-          5.8,
-          isParchment ? 0.16 : 0.28,
+          5.2,
+          styleAtelier ? 0.15 : 0.24,
         );
       }
 
@@ -1087,20 +1208,20 @@ export function Atlas2DCanvas({
             p.selectedCity !== null && Math.abs(paran.lat - p.selectedCity.lat) <= 1.5;
           const color =
             paran.tone === 'harmonious'
-              ? isParchment
+              ? styleAtelier
                 ? '#9C6B14'
-                : '#F1CE7E'
+                : '#F4C86A'
               : paran.tone === 'dynamic'
-                ? isParchment
+                ? styleAtelier
                   ? '#9C3526'
-                  : '#DF8B7B'
-                : isParchment
+                  : '#E87461'
+                : styleAtelier
                   ? '#1E4D7B'
-                  : '#98C4E4';
+                  : '#72D6E8';
           for (const wOff of wraps) {
             const pt = project2D(paran.lon, paran.lat, cam, wOff);
             if (pt.x < -12 || pt.x > size.w + 12 || pt.y < -12 || pt.y > size.h + 12) continue;
-            drawFourPointStar(ctx, pt.x, pt.y, isHl ? 6.2 : 4.2, isHl ? 2.1 : 1.4, color);
+            drawFourPointStar(ctx, pt.x, pt.y, isHl ? 6.0 : 4.0, isHl ? 2.0 : 1.35, color);
           }
         }
       }
@@ -1115,32 +1236,34 @@ export function Atlas2DCanvas({
             wOff,
           );
           if (pt.x < -20 || pt.x > size.w + 20) continue;
-          const rad = ctx.createRadialGradient(pt.x, pt.y, 1, pt.x, pt.y, 16);
-          rad.addColorStop(0, 'rgba(255, 224, 146, 0.92)');
-          rad.addColorStop(0.45, 'rgba(235, 178, 84, 0.34)');
+          const rad = ctx.createRadialGradient(pt.x, pt.y, 1, pt.x, pt.y, 15);
+          rad.addColorStop(0, 'rgba(255, 228, 154, 0.90)');
+          rad.addColorStop(0.45, 'rgba(235, 178, 84, 0.30)');
           rad.addColorStop(1, 'rgba(235, 178, 84, 0)');
           ctx.fillStyle = rad;
           ctx.beginPath();
-          ctx.arc(pt.x, pt.y, 16, 0, Math.PI * 2);
+          ctx.arc(pt.x, pt.y, 15, 0, Math.PI * 2);
           ctx.fill();
-          drawFourPointStar(ctx, pt.x, pt.y, 6.5, 2.3, '#FFF2C8', '#C68C2E');
+          drawFourPointStar(ctx, pt.x, pt.y, 6.2, 2.2, '#FFF2C8', '#C68C2E');
         }
       }
 
       ctx.restore();
 
-      // 14. Whisper-Clean Borderless Labels & Jewel Beacons (ZERO pill boxes, ZERO collisions!)
+      // 14. Beacons, Upright Frosted Micro-Badges & Geographic Context Labels
       const placed: ScreenBox[] = [];
       const beaconBoxes: ScreenBox[] = [];
       const labeledBeacons: { x: number; y: number }[] = [];
-      const textColor = isParchment ? '#241C14' : '#F4EFE4';
-      const subTextColor = isParchment ? '#5E4D3B' : '#C9D2E0';
-      const haloColor = isParchment ? 'rgba(247, 241, 229, 0.94)' : 'rgba(5, 10, 22, 0.90)';
-      const goldAccent = isParchment ? '#9A691B' : '#E8C57B';
-      const minTopY = p.mode === 'arrival' ? 96 : 62;
+      const claimedCityNames = new Set<string>();
+      const textColor = styleAtelier ? '#241C14' : '#F4EFE4';
+      const subTextColor = styleAtelier ? '#5E4D3B' : '#C9D2E0';
+      const haloColor = styleAtelier ? 'rgba(247, 241, 229, 0.94)' : 'rgba(5, 10, 22, 0.90)';
+      const goldAccent = styleAtelier ? '#9A691B' : '#EAC980';
+      const minTopY = p.mode === 'arrival' ? 92 : 62;
+      const maxRight = size.w - (p.mode === 'studio' ? p.rightInsetPx + 14 : 14);
 
-      const reserveBeaconBox = (bx: number, by: number) => {
-        beaconBoxes.push({ x0: bx - 7, y0: by - 7, x1: bx + 7, y1: by + 7 });
+      const reserveBeaconBox = (bx: number, by: number, half = 7) => {
+        beaconBoxes.push({ x0: bx - half, y0: by - half, x1: bx + half, y1: by + half });
       };
 
       const isNearLabeledBeacon = (bx: number, by: number, minDist = 22): boolean =>
@@ -1153,18 +1276,17 @@ export function Atlas2DCanvas({
         font: string,
         color: string,
         offsetX = 11,
-        offsetY = 0,
+        pad = 10,
       ): boolean => {
         ctx.font = font;
         const w = ctx.measureText(text).width;
         const h = 14;
         const candidates: { x: number; y: number; align: CanvasTextAlign }[] = [
-          { x: anchorX + offsetX, y: anchorY + offsetY, align: 'left' },
-          { x: anchorX - offsetX, y: anchorY + offsetY, align: 'right' },
+          { x: anchorX + offsetX, y: anchorY, align: 'left' },
+          { x: anchorX - offsetX, y: anchorY, align: 'right' },
           { x: anchorX, y: anchorY - 14, align: 'center' },
           { x: anchorX, y: anchorY + 15, align: 'center' },
         ];
-        const maxRight = size.w - (p.mode === 'studio' ? p.rightInsetPx + 14 : 14);
         for (const c of candidates) {
           const x0 =
             c.align === 'left' ? c.x : c.align === 'right' ? c.x - w : c.x - w * 0.5;
@@ -1177,7 +1299,7 @@ export function Atlas2DCanvas({
           if (box.x0 < 12 || box.x1 > maxRight || box.y0 < minTopY || box.y1 > size.h - 62) {
             continue;
           }
-          if (placed.some((b) => boxesOverlap(b, box, 12))) continue;
+          if (placed.some((b) => boxesOverlap(b, box, pad))) continue;
           if (beaconBoxes.some((b) => boxesOverlap(b, box, 3))) continue;
           placed.push(box);
           labeledBeacons.push({ x: anchorX, y: anchorY });
@@ -1188,7 +1310,7 @@ export function Atlas2DCanvas({
       };
 
       const projectBestVisible = (lon: number, lat: number): { x: number; y: number } | null => {
-        const usableCenter = (size.w - (p.mode === 'studio' ? p.rightInsetPx : 0)) * 0.5;
+        const usableCenter = usableW * 0.5;
         let best: { x: number; y: number; dist: number } | null = null;
         for (const wOff of wraps) {
           const pt = project2D(lon, lat, cam, wOff);
@@ -1205,7 +1327,7 @@ export function Atlas2DCanvas({
         if (p.compareCityB) compareIdSet.add(p.compareCityB.id);
       }
 
-      // Strictly ONE active focal astrolabe reticle (clickedPin takes priority over selectedCity)
+      // Strictly ONE active focal astrolabe reticle
       const activeFocal = p.clickedPin
         ? {
             lat: p.clickedPin.lat,
@@ -1221,9 +1343,9 @@ export function Atlas2DCanvas({
           : null;
 
       if (activeFocal) {
+        claimedCityNames.add(activeFocal.label.toLowerCase());
         const pt = projectBestVisible(activeFocal.lon, activeFocal.lat);
         if (pt) {
-          // Single delicate golden astrolabe ring reticle
           ctx.save();
           ctx.strokeStyle = goldAccent;
           ctx.lineWidth = 1.35;
@@ -1242,7 +1364,7 @@ export function Atlas2DCanvas({
           ctx.lineTo(pt.x, pt.y + 13);
           ctx.stroke();
 
-          ctx.fillStyle = isParchment ? '#9A691B' : '#FFF4D8';
+          ctx.fillStyle = styleAtelier ? '#9A691B' : '#FFF4D8';
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, 2.7, 0, Math.PI * 2);
           ctx.fill();
@@ -1256,11 +1378,10 @@ export function Atlas2DCanvas({
             textColor,
             16,
           );
-          reserveBeaconBox(pt.x, pt.y);
+          reserveBeaconBox(pt.x, pt.y, 9);
         }
       }
 
-      // Expanding golden spin reticle bloom (brief & single)
       if (bloomRef.current) {
         const elapsed = now - bloomRef.current.startTime;
         if (elapsed >= 0 && elapsed <= bloomRef.current.durationMs) {
@@ -1284,11 +1405,12 @@ export function Atlas2DCanvas({
       // Compare cities A & B
       if (p.showCompare) {
         const pair: { city: CityLocation | null; tag: string; color: string }[] = [
-          { city: p.compareCityA, tag: 'A', color: isParchment ? '#9C6B14' : '#E8C57B' },
-          { city: p.compareCityB, tag: 'B', color: isParchment ? '#1F6E75' : '#82BFC6' },
+          { city: p.compareCityA, tag: 'A', color: styleAtelier ? '#9C6B14' : '#EAC980' },
+          { city: p.compareCityB, tag: 'B', color: styleAtelier ? '#1F6E75' : '#82BFC6' },
         ];
         for (const entry of pair) {
           if (!entry.city) continue;
+          claimedCityNames.add(entry.city.name.toLowerCase());
           const pt = projectBestVisible(entry.city.lon, entry.city.lat);
           if (!pt) continue;
           ctx.save();
@@ -1296,7 +1418,7 @@ export function Atlas2DCanvas({
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, 4.4, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = isParchment ? '#F7F1E5' : '#050A15';
+          ctx.strokeStyle = styleAtelier ? '#F7F1E5' : '#050A15';
           ctx.lineWidth = 1.3;
           ctx.stroke();
           ctx.restore();
@@ -1312,41 +1434,71 @@ export function Atlas2DCanvas({
         }
       }
 
-      // Top Cities (jewel beacon + whisper-clean borderless label)
+      // Top Cities
       const cityLimit = p.mode === 'arrival' ? 3 : 5;
       for (const item of p.topCities.slice(0, cityLimit)) {
         if (compareIdSet.has(item.city.id)) continue;
+        claimedCityNames.add(item.city.name.toLowerCase());
         const isAlreadyFocal =
           activeFocal &&
           Math.abs(activeFocal.lat - item.city.lat) < 0.08 &&
           Math.abs(activeFocal.lon - item.city.lon) < 0.08;
         const pt = projectBestVisible(item.city.lon, item.city.lat);
-        if (!pt) continue;
+        if (!pt || isAlreadyFocal) continue;
 
-        if (!isAlreadyFocal) {
-          ctx.save();
-          const glow = ctx.createRadialGradient(pt.x, pt.y, 0.5, pt.x, pt.y, 8);
-          glow.addColorStop(0, isParchment ? 'rgba(154,105,27,0.42)' : 'rgba(241,206,126,0.55)');
-          glow.addColorStop(1, 'rgba(241,206,126,0)');
-          ctx.fillStyle = glow;
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, 8, 0, Math.PI * 2);
-          ctx.fill();
+        ctx.save();
+        const glow = ctx.createRadialGradient(pt.x, pt.y, 0.5, pt.x, pt.y, 8.5);
+        glow.addColorStop(
+          0,
+          styleAtelier ? 'rgba(154,105,27,0.44)' : 'rgba(246,214,134,0.68)',
+        );
+        glow.addColorStop(1, 'rgba(246,214,134,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 8.5, 0, Math.PI * 2);
+        ctx.fill();
 
-          ctx.fillStyle = isParchment ? '#9A691B' : '#F4E3B6';
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, 2.8, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+        ctx.fillStyle = styleAtelier ? '#9A691B' : '#FFF1CC';
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 2.9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
 
-          const tooClose = isNearLabeledBeacon(pt.x, pt.y, 22);
-          if (!tooClose) {
+        if (!isNearLabeledBeacon(pt.x, pt.y, 22)) {
+          tryPlaceLabel(
+            item.city.name,
+            pt.x,
+            pt.y,
+            '600 13px "EB Garamond", Georgia, serif',
+            textColor,
+            11,
+          );
+        }
+        reserveBeaconBox(pt.x, pt.y);
+      }
+
+      // Optional Caution Cities (amber-crimson diamond pins)
+      if (p.mode === 'studio' && p.cautionCities && p.cautionCities.length > 0) {
+        for (const entry of p.cautionCities.slice(0, 5)) {
+          const city = entry.city;
+          if (!city || compareIdSet.has(city.id)) continue;
+          claimedCityNames.add(city.name.toLowerCase());
+          const isAlreadyFocal =
+            activeFocal &&
+            Math.abs(activeFocal.lat - city.lat) < 0.08 &&
+            Math.abs(activeFocal.lon - city.lon) < 0.08;
+          if (isAlreadyFocal) continue;
+          const pt = projectBestVisible(city.lon, city.lat);
+          if (!pt) continue;
+
+          drawCautionDiamond(ctx, pt.x, pt.y, 4.3, styleAtelier);
+          if (!isNearLabeledBeacon(pt.x, pt.y, 22)) {
             tryPlaceLabel(
-              item.city.name,
+              entry.label || city.name,
               pt.x,
               pt.y,
-              '500 13px "EB Garamond", Georgia, serif',
-              textColor,
+              '500 12px "EB Garamond", Georgia, serif',
+              styleAtelier ? '#8F2D22' : '#F3C2B4',
               11,
             );
           }
@@ -1354,20 +1506,20 @@ export function Atlas2DCanvas({
         }
       }
 
-      // Birthplace subtle diamond
+      // Birthplace star
       if (p.birthplace) {
+        claimedCityNames.add(p.birthplace.name.toLowerCase());
         const pt = projectBestVisible(p.birthplace.lon, p.birthplace.lat);
         if (pt) {
-          const tooClose = isNearLabeledBeacon(pt.x, pt.y, 22);
           drawFourPointStar(
             ctx,
             pt.x,
             pt.y,
-            5,
-            1.8,
-            isParchment ? '#7A541C' : '#E8DFC8',
+            4.8,
+            1.7,
+            styleAtelier ? '#7A541C' : '#EFE3C6',
           );
-          if (!tooClose) {
+          if (!isNearLabeledBeacon(pt.x, pt.y, 22)) {
             tryPlaceLabel(
               p.birthplace.name,
               pt.x,
@@ -1383,22 +1535,22 @@ export function Atlas2DCanvas({
 
       // Life Map pins
       for (const pin of p.lifeMapPins) {
+        claimedCityNames.add(pin.name.toLowerCase());
         const pt = projectBestVisible(pin.lon, pin.lat);
         if (!pt) continue;
         const pinCol =
           pin.kind === 'lived'
-            ? '#E8C57B'
+            ? '#EAC980'
             : pin.kind === 'visited'
-              ? '#7FB2B8'
-              : '#C98A95';
+              ? '#72D6E8'
+              : '#F08CA8';
         ctx.save();
         ctx.fillStyle = pinCol;
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 3.4, 0, Math.PI * 2);
+        ctx.arc(pt.x, pt.y, 3.3, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
-        const tooClose = isNearLabeledBeacon(pt.x, pt.y, 22);
-        if (!tooClose) {
+        if (!isNearLabeledBeacon(pt.x, pt.y, 22)) {
           tryPlaceLabel(
             pin.name,
             pt.x,
@@ -1411,113 +1563,146 @@ export function Atlas2DCanvas({
         reserveBeaconBox(pt.x, pt.y);
       }
 
-      // Quiet inline borderless planetary line labels (STRICTLY max 1 per curve!)
-      const usableW = Math.max(240, size.w - (p.mode === 'studio' ? p.rightInsetPx : 0));
+      // UPRIGHT HORIZONTAL FROSTED-GLASS LINE MICRO-BADGES (max 1 per visible curve!)
       const drawnLineLabels = new Set<string>();
       const visibleLines = p.lines.filter(
         (l) =>
           l.id === p.inspectedLineId ||
           (p.visiblePlanets.has(l.planet) && p.visibleAngles.has(l.angle)),
       );
-      // Prioritize focused line first
       visibleLines.sort((a, b) => {
         if (a.id === focusId) return -1;
         if (b.id === focusId) return 1;
-        return 0;
+        const rankAngle = (ang: Angle) => (ang === 'MC' ? 0 : ang === 'ASC' ? 1 : ang === 'DSC' ? 2 : 3);
+        return rankAngle(a.angle) - rankAngle(b.angle);
       });
-      const maxLineLabels = 12;
+      const maxLineBadges = visibleLines.length > 20 ? 15 : 12;
+      const badgeHalfH = 9.5;
 
       for (const line of visibleLines) {
-        if (drawnLineLabels.size >= maxLineLabels && line.id !== focusId) break;
+        if (drawnLineLabels.size >= maxLineBadges && line.id !== focusId) break;
         if (drawnLineLabels.has(line.id)) continue;
 
-        let bestCand: { x: number; y: number; angleRad: number; score: number } | null = null;
+        const glyph = PLANET_GLYPHS[line.planet];
+        const angleText = line.angle;
+        ctx.font = '600 11px "Hanken Grotesk", system-ui, sans-serif';
+        const gw = ctx.measureText(glyph).width;
+        ctx.font = '600 9.5px "Hanken Grotesk", system-ui, sans-serif';
+        const cw = ctx.measureText(angleText).width;
+        const badgeHalfW = Math.ceil(13 + gw + 3.5 + cw) * 0.5;
+
+        let chosen: { x: number; y: number; box: ScreenBox; score: number } | null = null;
         for (const wOff of wraps) {
           for (const seg of line.segments) {
             if (seg.length < 3) continue;
-            const step = Math.max(1, Math.floor(seg.length / 8));
+            const step = Math.max(1, Math.floor(seg.length / 10));
             for (let i = 1; i < seg.length - 1; i += step) {
               const [lon, lat] = seg[i];
               if (Math.abs(lat) > 68) continue;
               const pt = project2D(lon, lat, cam, wOff);
               if (
-                pt.x < 48 ||
-                pt.x > usableW - 48 ||
-                pt.y < 86 ||
-                pt.y > size.h - 86
+                pt.x - badgeHalfW < 18 ||
+                pt.x + badgeHalfW > maxRight - 10 ||
+                pt.y < minTopY + 12 ||
+                pt.y > size.h - 72
               ) {
                 continue;
               }
-              const prev = project2D(seg[i - 1][0], seg[i - 1][1], cam, wOff);
-              const next = project2D(seg[i + 1][0], seg[i + 1][1], cam, wOff);
-              let ang = Math.atan2(next.y - prev.y, next.x - prev.x);
-              if (ang > Math.PI * 0.5) ang -= Math.PI;
-              if (ang < -Math.PI * 0.5) ang += Math.PI;
+              const box: ScreenBox = {
+                x0: pt.x - badgeHalfW,
+                y0: pt.y - badgeHalfH,
+                x1: pt.x + badgeHalfW,
+                y1: pt.y + badgeHalfH,
+              };
+              if (
+                line.id !== focusId &&
+                (placed.some((b) => boxesOverlap(b, box, 9)) ||
+                  beaconBoxes.some((b) => boxesOverlap(b, box, 6)))
+              ) {
+                continue;
+              }
               const centerDist = Math.hypot(
                 (pt.x - usableW * 0.5) / usableW,
                 (pt.y - size.h * 0.5) / size.h,
               );
               const score = 1 - centerDist;
-              if (!bestCand || score > bestCand.score) {
-                bestCand = { x: pt.x, y: pt.y, angleRad: ang, score };
+              if (!chosen || score > chosen.score) {
+                chosen = { x: pt.x, y: pt.y, box, score };
               }
             }
           }
         }
 
-        if (!bestCand) continue;
-        const labelText = `${PLANET_GLYPHS[line.planet]} ${line.planet} · ${line.angle}`;
-        ctx.font = '600 11px "Hanken Grotesk", system-ui, sans-serif';
-        const tw = ctx.measureText(labelText).width;
-        const halfW = tw * 0.5 + 4;
-        const halfH = 8;
-        const cosA = Math.abs(Math.cos(bestCand.angleRad));
-        const sinA = Math.abs(Math.sin(bestCand.angleRad));
-        const extX = halfW * cosA + halfH * sinA;
-        const extY = halfW * sinA + halfH * cosA;
-        const box: ScreenBox = {
-          x0: bestCand.x - extX,
-          y0: bestCand.y - extY,
-          x1: bestCand.x + extX,
-          y1: bestCand.y + extY,
-        };
+        if (!chosen) continue;
+        placed.push(chosen.box);
+        drawnLineLabels.add(line.id);
+
+        const ink = getSilkPlanetColor(line.planet, p.resolvedStyle);
+        const isFocused = line.id === focusId;
+        drawFrostedLineBadge(
+          ctx,
+          chosen.x,
+          chosen.y,
+          glyph,
+          angleText,
+          ink,
+          styleAtelier,
+          isFocused,
+          focusId && !isFocused ? 0.26 : 0.96,
+        );
+      }
+
+      // Quiet subordinate world city context markers (lowest priority)
+      const showRank2 = cam.zoom >= 1.8;
+      const maxContext = showRank2 ? 20 : 14;
+      let contextDrawn = 0;
+      const contextDotColor = styleAtelier
+        ? 'rgba(84, 66, 46, 0.52)'
+        : 'rgba(235, 238, 246, 0.58)';
+      const contextTextColor = styleAtelier
+        ? 'rgba(74, 58, 40, 0.72)'
+        : 'rgba(222, 230, 244, 0.66)';
+
+      for (const wc of WORLD_CONTEXT_CITIES) {
+        if (contextDrawn >= maxContext) break;
+        if (wc.rank > 1 && !showRank2) continue;
+        if (claimedCityNames.has(wc.name.toLowerCase())) continue;
+
+        const pt = projectBestVisible(wc.lon, wc.lat);
+        if (!pt) continue;
+        if (pt.x < 18 || pt.x > maxRight - 18 || pt.y < minTopY + 4 || pt.y > size.h - 62) {
+          continue;
+        }
+        const dotBox: ScreenBox = { x0: pt.x - 4, y0: pt.y - 4, x1: pt.x + 4, y1: pt.y + 4 };
         if (
-          line.id !== focusId &&
-          (placed.some((b) => boxesOverlap(b, box, 11)) ||
-            beaconBoxes.some((b) => boxesOverlap(b, box, 4)))
+          placed.some((b) => boxesOverlap(b, dotBox, 5)) ||
+          beaconBoxes.some((b) => boxesOverlap(b, dotBox, 10))
         ) {
           continue;
         }
-        placed.push(box);
-        drawnLineLabels.add(line.id);
-
-        const rawInk = getPlanetInk(line.planet, p.theme);
-        const labelInk = isParchment ? rawInk : brightenHexTowardIvory(rawInk, 0.45);
-        const lineHalo = isParchment
-          ? 'rgba(247, 241, 229, 0.96)'
-          : 'rgba(4, 8, 18, 0.94)';
-        ctx.save();
-        ctx.translate(bestCand.x, bestCand.y);
-        ctx.rotate(bestCand.angleRad);
-        ctx.globalAlpha = focusId && line.id !== focusId ? 0.24 : 0.96;
-        drawBorderlessText(
-          ctx,
-          labelText,
-          0,
-          -7,
-          labelInk,
-          lineHalo,
-          'center',
-          'bottom',
-          isParchment ? 2.4 : 2.6,
+        const ok = tryPlaceLabel(
+          wc.name,
+          pt.x,
+          pt.y,
+          '500 10.5px "Hanken Grotesk", system-ui, sans-serif',
+          contextTextColor,
+          6,
+          9,
         );
-        ctx.restore();
+        if (ok) {
+          ctx.save();
+          ctx.fillStyle = contextDotColor;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          contextDrawn += 1;
+        }
       }
     },
     [size.w, size.h, getMetrics, project2D, computedJourneyArcs, computedCompareSegments],
   );
 
-  // Main render loop (runs smoothly during animations, idles cleanly when static)
   useEffect(() => {
     if (!active) return;
     let rafId = 0;
@@ -1563,6 +1748,7 @@ export function Atlas2DCanvas({
     visiblePlanets,
     visibleAngles,
     topCities,
+    cautionCities,
     birthplace,
     selectedCity,
     compareCityA,
@@ -1570,7 +1756,7 @@ export function Atlas2DCanvas({
     showCompare,
     inspectedLineId,
     hoveredLineId,
-    theme,
+    resolvedStyle,
     mode,
     solarTerminator,
     showTerminator,
@@ -1589,33 +1775,35 @@ export function Atlas2DCanvas({
     spinNonce,
   ]);
 
-  // Hit-testing helper for cities & planetary lines
   const hitTestAt = useCallback(
     (px: number, py: number) => {
       const p = propsRef.current;
       const cam = camRef.current;
       const wraps = [-1, 0, 1];
 
-      // 1. Check top cities + compare cities + selected city
-      const candidateCities: CityLocation[] = [];
-      for (const item of p.topCities.slice(0, 8)) candidateCities.push(item.city);
-      if (p.selectedCity) candidateCities.push(p.selectedCity);
-      if (p.showCompare && p.compareCityA) candidateCities.push(p.compareCityA);
-      if (p.showCompare && p.compareCityB) candidateCities.push(p.compareCityB);
+      const candidateCities: { city: CityLocation; isCaution: boolean }[] = [];
+      for (const item of p.topCities.slice(0, 8)) candidateCities.push({ city: item.city, isCaution: false });
+      if (p.selectedCity) candidateCities.push({ city: p.selectedCity, isCaution: false });
+      if (p.showCompare && p.compareCityA) candidateCities.push({ city: p.compareCityA, isCaution: false });
+      if (p.showCompare && p.compareCityB) candidateCities.push({ city: p.compareCityB, isCaution: false });
+      if (p.cautionCities) {
+        for (const item of p.cautionCities.slice(0, 5)) {
+          candidateCities.push({ city: item.city, isCaution: true });
+        }
+      }
 
-      let hitCity: { city: CityLocation; dist: number } | null = null;
-      for (const city of candidateCities) {
+      let hitCity: { city: CityLocation; isCaution: boolean; dist: number } | null = null;
+      for (const cand of candidateCities) {
         for (const wOff of wraps) {
-          const pt = project2D(city.lon, city.lat, cam, wOff);
+          const pt = project2D(cand.city.lon, cand.city.lat, cam, wOff);
           const d = Math.hypot(px - pt.x, py - pt.y);
           if (d <= 12 && (!hitCity || d < hitCity.dist)) {
-            hitCity = { city, dist: d };
+            hitCity = { city: cand.city, isCaution: cand.isCaution, dist: d };
           }
         }
       }
-      if (hitCity) return { kind: 'city' as const, city: hitCity.city };
+      if (hitCity) return { kind: 'city' as const, city: hitCity.city, isCaution: hitCity.isCaution };
 
-      // 2. Check visible planetary lines (point-to-segment distance <= 9px)
       let hitLine: { line: PlanetaryLine; dist: number } | null = null;
       for (const line of p.lines) {
         if (
@@ -1654,13 +1842,12 @@ export function Atlas2DCanvas({
     [project2D],
   );
 
-  // Wheel zoom in Studio mode ONLY (NEVER hijacks page scroll in Arrival mode!)
   useEffect(() => {
     const el = canvasRef.current;
     if (!el || !active) return;
 
     const onWheel = (e: WheelEvent) => {
-      if (propsRef.current.mode === 'arrival') return; // Let page scroll naturally!
+      if (propsRef.current.mode === 'arrival') return;
       e.preventDefault();
       animRef.current = null;
       const rect = el.getBoundingClientRect();
@@ -1739,9 +1926,15 @@ export function Atlas2DCanvas({
         x: px,
         y: py,
         title: hit.city.name,
-        subtitle: hit.city.country,
+        subtitle: hit.isCaution ? `${hit.city.country} · High-intensity zone` : hit.city.country,
         hint: 'Click to open dossier',
-        accent: theme === 'parchment' ? '#9A691B' : '#E8C57B',
+        accent: hit.isCaution
+          ? isAtelier
+            ? '#A83226'
+            : '#E87461'
+          : isAtelier
+            ? '#9A691B'
+            : '#F4C86A',
       });
     } else if (hit?.kind === 'line') {
       setHoveredLineId(hit.line.id);
@@ -1752,7 +1945,7 @@ export function Atlas2DCanvas({
         title: `${PLANET_GLYPHS[hit.line.planet]} ${hit.line.planet} · ${hit.line.angle}`,
         subtitle: interp.theme,
         hint: 'Click to read',
-        accent: getPlanetInk(hit.line.planet, theme),
+        accent: getSilkPlanetColor(hit.line.planet, resolvedStyle),
       });
     } else {
       setHoveredLineId(null);
@@ -1796,8 +1989,6 @@ export function Atlas2DCanvas({
     setHoverCard(null);
     onCursorMove?.(null);
   };
-
-  const isParchment = theme === 'parchment';
 
   return (
     <div
@@ -1843,17 +2034,17 @@ export function Atlas2DCanvas({
             borderRadius: 6,
             backdropFilter: 'blur(12px)',
             WebkitBackdropFilter: 'blur(12px)',
-            background: isParchment
+            background: isAtelier
               ? 'rgba(248, 242, 232, 0.94)'
-              : 'rgba(8, 13, 26, 0.88)',
-            border: isParchment
+              : 'rgba(8, 13, 26, 0.90)',
+            border: isAtelier
               ? '1px solid rgba(138, 107, 65, 0.28)'
-              : '1px solid rgba(218, 184, 116, 0.24)',
-            boxShadow: isParchment
+              : '1px solid rgba(218, 184, 116, 0.26)',
+            boxShadow: isAtelier
               ? '0 10px 28px rgba(45, 32, 16, 0.12)'
-              : '0 12px 32px rgba(0, 0, 0, 0.45)',
-            color: isParchment ? '#221A12' : '#F3EEE3',
-            maxWidth: 230,
+              : '0 12px 32px rgba(0, 0, 0, 0.48)',
+            color: isAtelier ? '#221A12' : '#F3EEE3',
+            maxWidth: 232,
             zIndex: 12,
           }}
         >
@@ -1883,7 +2074,7 @@ export function Atlas2DCanvas({
             style={{
               marginTop: 2,
               fontSize: 12,
-              opacity: 0.78,
+              opacity: 0.82,
               fontFamily: 'var(--font-serif, "EB Garamond", Georgia, serif)',
             }}
           >

@@ -6,8 +6,11 @@ import {
   ORB_MAX_KM,
   PLANETS,
   ZODIAC_SIGNS,
+  buildMysteryTeaser,
   compareCities,
+  computeCautionCities,
   computeChartFromBirthInput,
+  computeChartSignature,
   computeGreatCircleArc,
   computeLocalSpaceLines,
   computeParanCrossings,
@@ -15,6 +18,7 @@ import {
   computeRelocatedChart,
   computeSolarTerminator,
   computeTimeSensitivity,
+  computeTimingHighlights,
   computeTransitLines,
   distanceToLineKm,
   findParansForLatitude,
@@ -844,5 +848,218 @@ describe('engine performance', () => {
     console.info(`[perf] scoreCouples (${allCities.length} cities): ${elapsedMs.toFixed(2)}ms`);
     expect(res).toHaveLength(allCities.length);
     expect(elapsedMs).toBeLessThan(80);
+  });
+});
+
+describe('conversion astro-intelligence (caution, signature, timing, teaser)', () => {
+  const birthDate = new Date('1992-06-21T14:30:00.000Z');
+  const lines = computePlanetaryLines(birthDate);
+  const allCities = relocationCities as CityLocation[];
+  const rankedCities = scoreCities(lines, allCities).sort(
+    (a, b) => b.overallScore - a.overallScore,
+  );
+  const parans = computeParanCrossings(lines);
+  const transitLines = computeTransitLines(new Date('2026-12-26T08:00:00.000Z'));
+
+  const FORBIDDEN_TERMS = [
+    'paddle',
+    'lemon squeezy',
+    'astroclick',
+    'astro*carto*graphy',
+    'swiss ephemeris',
+    'psychic',
+    'fortune-telling',
+    'guaranteed prediction',
+  ];
+
+  it('finds curated caution cities within 260 km of Saturn/Pluto/Mars with empowering copy', () => {
+    const caution = computeCautionCities(lines, allCities, 3);
+    expect(caution).toHaveLength(3);
+
+    for (let i = 0; i < caution.length; i++) {
+      const item = caution[i];
+      expect(item.city.tier).not.toBe('unfiltered');
+      expect(['Saturn', 'Pluto', 'Mars']).toContain(item.dominantLine.planet);
+      expect(item.dominantLine.distanceKm).toBeLessThanOrEqual(260);
+      expect(item.frictionScore).toBeGreaterThanOrEqual(1);
+      expect(item.frictionScore).toBeLessThanOrEqual(100);
+      expect(item.headline.length).toBeGreaterThan(5);
+      expect(item.cautionNote.length).toBeGreaterThan(20);
+      if (i > 0) {
+        expect(caution[i - 1].frictionScore).toBeGreaterThanOrEqual(item.frictionScore);
+      }
+      const combined = `${item.headline} ${item.cautionNote}`.toLowerCase();
+      for (const term of FORBIDDEN_TERMS) {
+        expect(combined).not.toContain(term);
+      }
+      expect(combined).not.toMatch(/\b(cursed|doomed|fatal|disaster)\b/);
+    }
+
+    // Explicitly verify tier: 'unfiltered' cities directly on Pluto-MC are excluded.
+    const plutoMc = lines.find((l) => l.id === 'Pluto-MC')!;
+    const [lon, lat] = plutoMc.segments[0][Math.floor(plutoMc.segments[0].length / 2)];
+    const filteredOut = computeCautionCities(lines, [
+      { id: 'raw-unfiltered', name: 'Hidden Raw', country: 'Test', lat, lon, tier: 'unfiltered' },
+    ]);
+    expect(filteredOut).toHaveLength(0);
+
+    // Determinism check.
+    expect(computeCautionCities(lines, allCities, 3)).toEqual(caution);
+
+    // Distinct planet-angle pairs across top 3 caution cities.
+    const distinctLineIds = new Set(caution.map((c) => c.dominantLine.lineId));
+    expect(distinctLineIds.size).toBe(3);
+
+    // Never duplicates high-resonance power cities (overallScore >= 72) or excluded IDs.
+    const powerIds = new Set(
+      rankedCities.filter((c) => c.overallScore >= 72).map((c) => c.city.id),
+    );
+    for (const item of caution) {
+      expect(powerIds.has(item.city.id)).toBe(false);
+    }
+    const excluded = new Set([caution[0].city.id, caution[1].city.id]);
+    const afterExclude = computeCautionCities(lines, allCities, 3, excluded);
+    for (const item of afterExclude) {
+      expect(excluded.has(item.city.id)).toBe(false);
+    }
+  });
+
+  it('synthesizes a deterministic ChartSignature with real counts from ranked cities & parans', () => {
+    const sig = computeChartSignature(lines, rankedCities, parans);
+    expect(PLANETS).toContain(sig.dominantPlanet);
+    expect(ANGLES).toContain(sig.dominantAngle);
+    expect(sig.headline.length).toBeGreaterThan(5);
+    expect(sig.subline.length).toBeGreaterThan(20);
+    expect(sig.primaryCorridor.length).toBeGreaterThan(4);
+    expect(sig.powerCityCount).toBe(
+      rankedCities.filter((c) => c.overallScore >= 72).length,
+    );
+    // Core caution count uses <= 125 km orb & overallScore < 68 (far tighter than broad 260 km scan).
+    const broad260Count = computeCautionCities(
+      lines,
+      rankedCities.map((c) => c.city),
+      rankedCities.length,
+    ).length;
+    expect(sig.cautionCityCount).toBeGreaterThanOrEqual(0);
+    expect(sig.cautionCityCount).toBeLessThanOrEqual(broad260Count);
+    expect(sig.paranCount).toBe(parans.length);
+
+    const combined = `${sig.headline} ${sig.subline}`.toLowerCase();
+    for (const term of FORBIDDEN_TERMS) {
+      expect(combined).not.toContain(term);
+    }
+
+    expect(computeChartSignature(lines, rankedCities, parans)).toEqual(sig);
+  });
+
+  it('computes 3 concrete 2026-2027 outer-planet timing highlights matching top cities', () => {
+    const topCities = rankedCities.slice(0, 12);
+    const highlights = computeTimingHighlights(transitLines, topCities);
+    expect(highlights).toHaveLength(3);
+
+    const validOuter = new Set(['Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto']);
+    const topNames = new Set(topCities.map((c) => c.city.name));
+    const quarters = new Set<string>();
+    const planets = new Set<string>();
+    const themes = new Set<string>();
+
+    for (const h of highlights) {
+      expect(h.quarter).toMatch(/^Q[1-4] 202[67]$/);
+      expect(validOuter.has(h.planet)).toBe(true);
+      expect(topNames.has(h.cityName)).toBe(true);
+      expect(h.theme).toMatch(/\d+\s*km/);
+      quarters.add(h.quarter);
+      planets.add(h.planet);
+      themes.add(h.theme);
+
+      const lower = h.theme.toLowerCase();
+      for (const term of FORBIDDEN_TERMS) {
+        expect(lower).not.toContain(term);
+      }
+    }
+    expect(quarters.size).toBe(3);
+    expect(planets.size).toBe(3);
+    expect(themes.size).toBe(3);
+
+    // Determinism & empty-input safety.
+    expect(computeTimingHighlights(transitLines, topCities)).toEqual(highlights);
+    expect(computeTimingHighlights([], topCities)).toEqual([]);
+    expect(computeTimingHighlights(transitLines, [])).toEqual([]);
+  });
+
+  it('builds a real proximity-backed timing highlight when a top city sits directly on Jupiter-MC', () => {
+    const jupMc = transitLines.find((l) => l.id === 'Jupiter-MC')!;
+    const [lon, lat] = jupMc.segments[0][Math.floor(jupMc.segments[0].length / 2)];
+    const exactScore = scoreCity(lines, {
+      id: 'jup-hub',
+      name: 'Meridian City',
+      country: 'Testland',
+      lat,
+      lon,
+    });
+    const highlights = computeTimingHighlights(transitLines, [exactScore]);
+    expect(highlights.length).toBeGreaterThanOrEqual(1);
+    const jupHit = highlights.find(
+      (h) => h.cityName === 'Meridian City' && h.planet === 'Jupiter',
+    );
+    expect(jupHit).toBeDefined();
+    expect(jupHit!.theme).toMatch(/Jupiter MC within [01] km/);
+  });
+
+  it('builds mystery teasers for locked #4-#10 cities without leaking the city name', () => {
+    const lockedSlice = rankedCities.slice(3, 10);
+    expect(lockedSlice).toHaveLength(7);
+
+    for (const entry of lockedSlice) {
+      const teaser = buildMysteryTeaser(entry);
+      expect(teaser.regionLabel.length).toBeGreaterThan(2);
+      expect(teaser.hook.length).toBeGreaterThan(15);
+      expect(teaser.planetBadges.length).toBeGreaterThanOrEqual(1);
+      expect(teaser.planetBadges.length).toBeLessThanOrEqual(3);
+
+      const cityNameLower = entry.city.name.toLowerCase();
+      expect(teaser.regionLabel.toLowerCase()).not.toContain(cityNameLower);
+      expect(teaser.hook.toLowerCase()).not.toContain(cityNameLower);
+
+      if (entry.closestLine) {
+        expect(teaser.hook).toMatch(/\d+\s*km/);
+      }
+      for (const badge of teaser.planetBadges) {
+        expect(PLANETS).toContain(badge.planet);
+        expect(ANGLES).toContain(badge.angle);
+      }
+    }
+  });
+
+  it('scrubs city name even if vibe or climate contains the city name directly', () => {
+    const leakyCity = scoreCity(lines, {
+      id: 'kyoto-test',
+      name: 'Kyoto',
+      country: 'Japan',
+      lat: 35.0116,
+      lon: 135.7681,
+      continent: 'Asia',
+      vibe: 'Kyoto temple calm',
+      climate: 'Four crisp Japan seasons',
+    });
+    const teaser = buildMysteryTeaser(leakyCity);
+    expect(teaser.regionLabel).toBe('Asia');
+    expect(teaser.hook.toLowerCase()).not.toContain('kyoto');
+    expect(teaser.hook.toLowerCase()).not.toContain('japan');
+
+    // Preserves proper-noun casing in vibe and climate.
+    const properCity = scoreCity(lines, {
+      id: 'galway-test',
+      name: 'Galway',
+      country: 'Ireland',
+      lat: 53.2707,
+      lon: -9.0568,
+      continent: 'Europe',
+      vibe: 'Wild Atlantic Fiddle',
+      climate: 'Dry sunny Mediterranean',
+    });
+    const properTeaser = buildMysteryTeaser(properCity);
+    expect(properTeaser.hook).toContain('Wild Atlantic Fiddle');
+    expect(properTeaser.hook).toContain('dry sunny Mediterranean');
   });
 });

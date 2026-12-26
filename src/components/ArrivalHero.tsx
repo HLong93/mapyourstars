@@ -131,7 +131,7 @@ export function ArrivalHero({
         {/* Mobile transparent viewing window exposing the persistent 3D Earth above the headline */}
         <div className="arrival-hero__mobile-window" aria-hidden="true" />
 
-        {/* Floating editorial column on left while photorealistic 3D Earth dominates right 65%+ */}
+        {/* Floating editorial column on left while cloud-veiled 3D Earth + astrolabe ring dominate right 65%+ */}
         <div className="arrival-hero__foreground">
           <div className="arrival-hero__column">
             <h1 className="arrival-hero__headline">
@@ -301,7 +301,7 @@ export function ArrivalHero({
         </div>
       </section>
 
-      {/* Below-the-Fold Monograph over solid Cosmos / Vellum backdrop */}
+      {/* Below-the-Fold Monograph over solid Cosmos / Atelier backdrop */}
       <div id="arrival-story" className="arrival-editorial-backdrop">
         <div className="arrival-editorial">
           {/* Section 1: Four Angles Visual Guide */}
@@ -484,16 +484,17 @@ export function ArrivalHero({
             </div>
           </section>
 
-          {/* Section 3: Transparent Free vs Full Dossier Comparison */}
+          {/* Section 3: Transparent Free vs Full Monograph Dossier Comparison */}
           <section className="editorial-band" aria-labelledby="story-pricing-heading">
             <div className="editorial-band__head">
               <h2 id="story-pricing-heading" className="editorial-h2">
-                Generous free observatory. One honest upgrade.
+                Generous free observatory. One honest monograph.
               </h2>
               <p className="editorial-p editorial-p--narrow">
                 No recurring subscriptions, no email traps, and zero server uploads of your birth
-                time. Explore the living 3D Earth studio freely; unlock the full 20-city ranked
-                dossier only if you want deeper shortlists.
+                time. Explore the living 3D Earth studio across Cosmos, Orbit, and Atelier styles
+                freely; commission your personalized 24-page monograph only when you want the full
+                shortlist and avoidance map.
               </p>
             </div>
 
@@ -507,12 +508,12 @@ export function ArrivalHero({
                   </div>
                 </div>
                 <ul className="pricing-ledger__list">
-                  <li>Photorealistic 3D Earth (Night Cosmos &amp; Vellum Atlas) + 2D World Atlas</li>
-                  <li>All 40 planetary lines, silk Life Lenses, and clean borderless labels</li>
+                  <li>Three live 3D Earth styles (Cosmos, Orbit &amp; Atelier) + 2D World Atlas</li>
+                  <li>All 40 razor-fine planetary lines, silk Life Lenses &amp; upright badges</li>
                   <li>Click any city or spot on Earth for instant plain-English readings</li>
                   <li>Live Relocated Nativity Wheel, Paran Crossings, Local Space &amp; 2027 Transits</li>
-                  <li>Top 3 curated global cities + complete Birthplace Reading</li>
-                  <li>My Life Map tracker, 2-city Constellation Radar compare, and 2–4 traveler Together sync</li>
+                  <li>Top 3 power cities, 1 Shadow/Caution city &amp; complete Birthplace Reading</li>
+                  <li>My Life Map tracker, 2-city Constellation Radar &amp; 2–4 traveler Together sync</li>
                   <li>Export three collectible 1080×1920 posters (Nocturne, Engraved Atlas, Boarding Pass)</li>
                 </ul>
                 <button type="button" className="btn btn--brass" onClick={onEnterStudio}>
@@ -523,26 +524,26 @@ export function ArrivalHero({
 
               <div className="pricing-ledger__col pricing-ledger__col--featured">
                 <div className="pricing-ledger__top">
-                  <h3 className="pricing-ledger__title">Full 20-City Relocation Dossier</h3>
+                  <h3 className="pricing-ledger__title">24-Page Illustrated Relocation Monograph</h3>
                   <div className="pricing-ledger__price-row">
                     <span className="pricing-ledger__amount tabular">
                       {personalTier.priceDisplay}
                     </span>
                     <span className="pricing-ledger__cadence">
-                      one-time · Couples {couplesTier.priceDisplay}
+                      one-time · Couples {couplesTier.priceDisplay} · 7-day refund guarantee
                     </span>
                   </div>
                 </div>
                 <ul className="pricing-ledger__list">
-                  <li>Unlocks complete ranks #4 through #20 across 291 curated world cities</li>
-                  <li>Full 5-dimension orb breakdown and active line ledger for every shortlisted city</li>
-                  <li>Expanded 20-city birth-time stability verification table</li>
-                  <li>Optional Couples Relocation Dossier with top 20 shared sweet spots &amp; echo planets</li>
-                  <li>Print-ready dossier layout ready for travel planning or personal archives</li>
+                  <li>Reveals all hidden power cities from rank #4 through #20 across 291 destinations</li>
+                  <li>Complete Shadow &amp; Caution avoidance map (Saturn, Pluto &amp; Mars zones)</li>
+                  <li>Personalized 2026–2027 outer-planet timing windows mapped to your top cities</li>
+                  <li>Full 5-dimension orb breakdown &amp; 20-city birth-time stability verification</li>
+                  <li>Optional Couples &amp; Shared Horizons Edition with top 20 joint destinations</li>
                 </ul>
                 <div className="pricing-ledger__actions">
                   <button type="button" className="btn btn--brass" onClick={onOpenUnlock}>
-                    <span>Preview Dossier Options</span>
+                    <span>Preview Monograph Edition</span>
                   </button>
                   <button
                     type="button"

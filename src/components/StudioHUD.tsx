@@ -7,7 +7,7 @@ import {
   Globe,
   Layers,
   Map as MapIcon,
-  Moon,
+  MapPin,
   Orbit,
   RotateCcw,
   Search,
@@ -24,15 +24,17 @@ import {
   PLANET_ORDER,
 } from '../data/interpretations';
 import type { AtlasProjection } from './CelestialGlobe';
-import type { StudioTheme } from './TopBar';
+import type { GlobeStyle, StudioTheme } from './TopBar';
 
 export type LifeLensId = (typeof LIFE_LENS_PRESETS)[number]['id'];
 
 interface StudioHUDProps {
   theme: StudioTheme;
-  onChangeTheme: (theme: StudioTheme) => void;
+  globeStyle: GlobeStyle;
+  onChangeGlobeStyle: (style: GlobeStyle) => void;
   allCities: CityLocation[];
   onVerifyCity: (city: CityLocation) => void;
+  onOpenLifeMap: () => void;
   onSpinGlobe: () => void;
   activeLensId: LifeLensId | 'custom';
   onSelectLens: (lensId: LifeLensId) => void;
@@ -61,13 +63,19 @@ interface StudioHUDProps {
 }
 
 const LENS_LABELS: Record<LifeLensId, string> = {
-  highlights: 'Highlights',
+  highlights: 'Best Fit',
   love: 'Love',
   career: 'Career',
   luck: 'Abundance',
-  peace: 'Sanctuary',
+  peace: 'Peace',
   all: 'All 40',
 };
+
+const GLOBE_STYLE_OPTIONS: { id: GlobeStyle; label: string; hint: string }[] = [
+  { id: 'cosmos', label: 'Cosmos', hint: 'Midnight obsidian Earth with golden city lights' },
+  { id: 'orbit', label: 'Orbit', hint: 'Cloud-swirled Blue Marble orbital Earth' },
+  { id: 'atelier', label: 'Atelier', hint: 'Engraved archival ivory vellum & antique bronze' },
+];
 
 function formatSignedMinutes(offset: number): string {
   if (offset === 0) return 'Exact';
@@ -81,9 +89,11 @@ function formatSignedMinutes(offset: number): string {
 
 export function StudioHUD({
   theme,
-  onChangeTheme,
+  globeStyle,
+  onChangeGlobeStyle,
   allCities,
   onVerifyCity,
+  onOpenLifeMap,
   onSpinGlobe,
   activeLensId,
   onSelectLens,
@@ -112,17 +122,20 @@ export function StudioHUD({
 }: StudioHUDProps) {
   const [cityQuery, setCityQuery] = useState('');
   const [cityMenuOpen, setCityMenuOpen] = useState(false);
+  const [pastCityMode, setPastCityMode] = useState(false);
   const [cityActiveIdx, setCityActiveIdx] = useState(0);
   const [layersOpen, setLayersOpen] = useState(false);
   const [customGridOpen, setCustomGridOpen] = useState(false);
 
   const searchRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const layersRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
       if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
         setCityMenuOpen(false);
+        setPastCityMode(false);
       }
       if (layersRef.current && !layersRef.current.contains(e.target as Node)) {
         setLayersOpen(false);
@@ -131,6 +144,7 @@ export function StudioHUD({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setCityMenuOpen(false);
+        setPastCityMode(false);
         setLayersOpen(false);
       }
     };
@@ -163,6 +177,14 @@ export function StudioHUD({
     onVerifyCity(city);
     setCityQuery('');
     setCityMenuOpen(false);
+    setPastCityMode(false);
+  };
+
+  const handlePastCityClick = () => {
+    setPastCityMode(true);
+    setCityMenuOpen(true);
+    setCityActiveIdx(0);
+    searchInputRef.current?.focus();
   };
 
   const rangeLimit = sweep24h ? 720 : 30;
@@ -179,104 +201,183 @@ export function StudioHUD({
       className={`studio-hud ${dossierOpen ? 'studio-hud--dossier-open' : ''}`}
       aria-label="Observatory studio controls"
     >
-      {/* Top Row: Element 1 (Unified Search + Surprise Me) & Element 2 (Silk Lens Strip) */}
+      {/* Top Row: Left Stack (Search + Past City + Floating Earth Style/Projection Dock) & Center Silk Lens Strip */}
       <div className="studio-hud__top">
-        {/* Element 1: Unified Search Capsule with nested Surprise Me */}
-        <div className="hud-search-wrap" ref={searchRef}>
-          <div className="hud-search-capsule">
-            <div className="hud-search-capsule__field">
-              <Search size={14} className="hud-search-capsule__icon" aria-hidden="true" />
-              <input
-                type="text"
-                className="hud-search-capsule__input"
-                placeholder="Search any city…"
-                value={cityQuery}
-                aria-label="Search any city on the globe"
-                aria-expanded={cityMenuOpen}
-                onFocus={() => {
-                  setCityMenuOpen(true);
-                  setCityActiveIdx(0);
-                }}
-                onChange={(e) => {
-                  setCityQuery(e.target.value);
-                  setCityMenuOpen(true);
-                  setCityActiveIdx(0);
-                }}
-                onKeyDown={(e) => {
-                  if (!cityMenuOpen) return;
-                  if (e.key === 'ArrowDown') {
-                    e.preventDefault();
-                    setCityActiveIdx((prev) =>
-                      Math.min(prev + 1, Math.max(0, cityMatches.length - 1)),
-                    );
-                  } else if (e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    setCityActiveIdx((prev) => Math.max(0, prev - 1));
-                  } else if (e.key === 'Enter' && cityMatches[cityActiveIdx]) {
-                    e.preventDefault();
-                    handleChooseCity(cityMatches[cityActiveIdx]);
-                  } else if (e.key === 'Escape') {
-                    setCityMenuOpen(false);
-                  }
-                }}
-              />
-              {cityQuery && (
-                <button
-                  type="button"
-                  className="hud-search-capsule__clear"
-                  aria-label="Clear city search"
-                  onClick={() => setCityQuery('')}
-                >
-                  <X size={13} aria-hidden="true" />
-                </button>
-              )}
-            </div>
+        <div className="hud-left-stack">
+          <div className="hud-search-row" ref={searchRef}>
+            <div className={`hud-search-capsule ${pastCityMode ? 'hud-search-capsule--past' : ''}`}>
+              <div className="hud-search-capsule__field">
+                <Search size={14} className="hud-search-capsule__icon" aria-hidden="true" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  className="hud-search-capsule__input"
+                  placeholder={pastCityMode ? 'City you lived in…' : 'Search any city…'}
+                  value={cityQuery}
+                  aria-label="Search any city on the globe"
+                  aria-expanded={cityMenuOpen}
+                  onFocus={() => {
+                    setCityMenuOpen(true);
+                    setCityActiveIdx(0);
+                  }}
+                  onChange={(e) => {
+                    setCityQuery(e.target.value);
+                    setCityMenuOpen(true);
+                    setCityActiveIdx(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (!cityMenuOpen) return;
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setCityActiveIdx((prev) =>
+                        Math.min(prev + 1, Math.max(0, cityMatches.length - 1)),
+                      );
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setCityActiveIdx((prev) => Math.max(0, prev - 1));
+                    } else if (e.key === 'Enter' && cityMatches[cityActiveIdx]) {
+                      e.preventDefault();
+                      handleChooseCity(cityMatches[cityActiveIdx]);
+                    } else if (e.key === 'Escape') {
+                      setCityMenuOpen(false);
+                      setPastCityMode(false);
+                    }
+                  }}
+                />
+                {cityQuery && (
+                  <button
+                    type="button"
+                    className="hud-search-capsule__clear"
+                    aria-label="Clear city search"
+                    onClick={() => setCityQuery('')}
+                  >
+                    <X size={13} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
 
-            <span className="hud-search-capsule__sep" aria-hidden="true" />
+              <span className="hud-search-capsule__sep" aria-hidden="true" />
+
+              <button
+                type="button"
+                className="hud-surprise-btn"
+                onClick={onSpinGlobe}
+                aria-label="Surprise Me — Spin the Globe"
+                title="Surprise Me — Spin the Globe to a resonant city"
+              >
+                <Compass size={14} aria-hidden="true" />
+                <span className="hud-surprise-btn__text">Surprise</span>
+              </button>
+            </div>
 
             <button
               type="button"
-              className="hud-surprise-btn"
-              onClick={onSpinGlobe}
-              aria-label="Surprise Me — Spin the Globe"
-              title="Surprise Me — Spin the Globe to a resonant city"
+              className={`hud-past-city-chip ${pastCityMode ? 'hud-past-city-chip--active' : ''}`}
+              onClick={handlePastCityClick}
+              title="Test a city you lived in"
+              aria-label="Past City — Test a city you lived in"
             >
-              <Compass size={14} aria-hidden="true" />
-              <span className="hud-surprise-btn__text">Surprise Me</span>
+              <MapPin size={13} aria-hidden="true" />
+              <span>Past City</span>
             </button>
+
+            {cityMenuOpen && (
+              <div className="hud-city-dropdown folio-scroll" role="listbox">
+                {pastCityMode && (
+                  <div className="hud-past-banner">
+                    <span>Test a city you lived in — verify what lines shaped your story.</span>
+                    <button
+                      type="button"
+                      className="inline-action"
+                      onClick={() => {
+                        setCityMenuOpen(false);
+                        setPastCityMode(false);
+                        onOpenLifeMap();
+                      }}
+                    >
+                      Open Life Map
+                    </button>
+                  </div>
+                )}
+
+                {cityMatches.length === 0 ? (
+                  <div className="search-empty">
+                    No matching city found. Click anywhere on the Earth to inspect coordinates.
+                  </div>
+                ) : (
+                  cityMatches.map((city, idx) => (
+                    <button
+                      key={city.id}
+                      type="button"
+                      role="option"
+                      aria-selected={idx === cityActiveIdx}
+                      className={`search-option ${idx === cityActiveIdx ? 'search-option--active' : ''}`}
+                      onMouseEnter={() => setCityActiveIdx(idx)}
+                      onClick={() => handleChooseCity(city)}
+                    >
+                      <span className="search-option__primary">
+                        {city.name}, {city.country}
+                      </span>
+                      <span className="search-option__secondary">
+                        {city.vibe || city.continent || 'Global destination'}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
           </div>
 
-          {cityMenuOpen && (
-            <div className="hud-city-dropdown folio-scroll" role="listbox">
-              {cityMatches.length === 0 ? (
-                <div className="search-empty">
-                  No matching city found. Click anywhere on the Earth to inspect coordinates.
-                </div>
-              ) : (
-                cityMatches.map((city, idx) => (
+          {/* Whisper-Refined Floating Globe Style (Cosmos | Orbit | Atelier) + 3D | 2D Dock */}
+          <div className="hud-stage-dock" aria-label="Earth visual style and projection">
+            <div className="stage-seg-group" role="group" aria-label="Globe style">
+              {GLOBE_STYLE_OPTIONS.map((opt) => {
+                const active = globeStyle === opt.id;
+                return (
                   <button
-                    key={city.id}
+                    key={opt.id}
                     type="button"
-                    role="option"
-                    aria-selected={idx === cityActiveIdx}
-                    className={`search-option ${idx === cityActiveIdx ? 'search-option--active' : ''}`}
-                    onMouseEnter={() => setCityActiveIdx(idx)}
-                    onClick={() => handleChooseCity(city)}
+                    className={`stage-seg-btn ${active ? 'stage-seg-btn--active' : ''}`}
+                    aria-pressed={active}
+                    onClick={() => onChangeGlobeStyle(opt.id)}
+                    title={opt.hint}
                   >
-                    <span className="search-option__primary">
-                      {city.name}, {city.country}
-                    </span>
-                    <span className="search-option__secondary">
-                      {city.vibe || city.continent || 'Global destination'}
-                    </span>
+                    {opt.label}
                   </button>
-                ))
-              )}
+                );
+              })}
             </div>
-          )}
+
+            <span className="stage-dock-sep" aria-hidden="true" />
+
+            <div className="stage-seg-group" role="group" aria-label="Map projection">
+              <button
+                type="button"
+                className={`stage-seg-btn stage-seg-btn--proj mono ${
+                  projection === 'globe' ? 'stage-seg-btn--active' : ''
+                }`}
+                aria-pressed={projection === 'globe'}
+                onClick={() => onChangeProjection('globe')}
+                title="Photorealistic 3D Earth"
+              >
+                3D
+              </button>
+              <button
+                type="button"
+                className={`stage-seg-btn stage-seg-btn--proj mono ${
+                  projection === 'mercator' ? 'stage-seg-btn--active' : ''
+                }`}
+                aria-pressed={projection === 'mercator'}
+                onClick={() => onChangeProjection('mercator')}
+                title="2D World Atlas"
+              >
+                2D
+              </button>
+            </div>
+          </div>
         </div>
 
-        {/* Element 2: Top-Center Silk Lens Strip (Whisper-light underline bar) */}
+        {/* Top-Center Silk Lens Strip (Resonant Life Goals with Gold Underline) */}
         <div className="hud-lens-strip" role="group" aria-label="Planetary line lenses">
           {LIFE_LENS_PRESETS.map((lens) => {
             const active = activeLensId === lens.id;
@@ -296,14 +397,14 @@ export function StudioHUD({
         </div>
       </div>
 
-      {/* Element 3: Bottom-Center Slim Single-Row Instrument Rail + Calm Upward Layers Menu */}
+      {/* Bottom-Center Slim Single-Row Horological Brass Rail + Calm Upward Layers Menu */}
       <div className="hud-bottom-anchor">
         <div className="hud-rail-wrap" ref={layersRef}>
           {layersOpen && (
             <div
               className="hud-layers-menu folio-scroll"
               role="dialog"
-              aria-label="Atlas view, atmosphere, and astronomical layers"
+              aria-label="Atlas view, earth style, and astronomical layers"
             >
               {/* View: 3D Earth / 2D Atlas */}
               <div className="layers-group">
@@ -330,28 +431,21 @@ export function StudioHUD({
                 </div>
               </div>
 
-              {/* Atmosphere: Night Cosmos / Vellum Atlas */}
+              {/* Earth Style: Cosmos / Orbit / Atelier */}
               <div className="layers-group">
-                <span className="layers-group__label">Atmosphere</span>
-                <div className="layers-segmented" role="group" aria-label="Color atmosphere">
-                  <button
-                    type="button"
-                    className={`layers-seg-btn ${theme === 'nocturne' ? 'layers-seg-btn--active' : ''}`}
-                    aria-pressed={theme === 'nocturne'}
-                    onClick={() => onChangeTheme('nocturne')}
-                  >
-                    <Moon size={13} aria-hidden="true" />
-                    <span>Night Cosmos</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`layers-seg-btn ${theme === 'parchment' ? 'layers-seg-btn--active' : ''}`}
-                    aria-pressed={theme === 'parchment'}
-                    onClick={() => onChangeTheme('parchment')}
-                  >
-                    <Sun size={13} aria-hidden="true" />
-                    <span>Vellum Atlas</span>
-                  </button>
+                <span className="layers-group__label">Earth Style</span>
+                <div className="layers-segmented layers-segmented--three" role="group" aria-label="Earth visual style">
+                  {GLOBE_STYLE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`layers-seg-btn ${globeStyle === opt.id ? 'layers-seg-btn--active' : ''}`}
+                      aria-pressed={globeStyle === opt.id}
+                      onClick={() => onChangeGlobeStyle(opt.id)}
+                    >
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
 
