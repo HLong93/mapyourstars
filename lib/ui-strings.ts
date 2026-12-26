@@ -17,6 +17,8 @@
 
 /** Every string the site's code uses, in the primary language. */
 const primary = {
+emailField:"Reply email",messageField:"Message",sendMessage:"Send message",sendingMessage:"Sending…",storedMessage:"Message received.",failedMessage:"Could not save your message. Please try again.",pausedSales:"Report purchases are currently unavailable.",openMap:"Free astrocartography calculator",supportLink:"Contact support",
+  brand:"MapYourStars",skip:"Skip to content",menu:"Menu",date:"Birth date",time:"Local birth time",city:"Birth city",run:"Draw my map",need:"Add birth details",busy:"Drawing your map…",bad:"Check the date and local time.",unknown:"Choose a matching city from the list.",sample:"Try a sample",restore:"Restore my details",lines:"lines",cities:"cities",theme:"Theme",first:"First city",second:"Second city",line:"Planetary line",poster:"Download poster",error:"Could not create the poster. Try again.",map:"Planetary map",search:"Start typing a city",compare:"Score difference",credit:"Built with ShipSite",
   // toolStart: "Start",
   // toolErrorTooLarge: "This file is over {limit}. Trim it or pick a smaller one.",
 } satisfies Record<string, string>;

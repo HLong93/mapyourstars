@@ -66,9 +66,9 @@ import {
   toggleAudio,
 } from './lib/observatoryAudio';
 
-const HowToReadPage = lazy(() => import('./pages/HowToReadPage'));
-const SampleReportPage = lazy(() => import('./pages/SampleReportPage'));
-const MethodologyPage = lazy(() => import('./pages/MethodologyPage'));
+const HowToReadPage = lazy(() => import('./legacyViews/HowToReadPage'));
+const SampleReportPage = lazy(() => import('./legacyViews/SampleReportPage'));
+const MethodologyPage = lazy(() => import('./legacyViews/MethodologyPage'));
 
 const RELOCATION_CITIES = relocationCitiesRaw as unknown as CityLocation[];
 const DEFAULT_PRESET = CELEBRITY_PRESETS[0]; // Taylor Swift (post-1970, clean first load)

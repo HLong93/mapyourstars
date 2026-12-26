@@ -1,3 +1,5 @@
+import {handleShipsiteAuth} from "./lib/shipsite-auth.mjs";
+import {handleShipsiteRelay} from "./lib/shipsite-relay.mjs";
 // CSP script-src (CSP_SCRIPT_SRC wrangler var):
 //   unset / anything else -> no script-src of either kind (the default). The
 //                            enforced header still carries base-uri,
@@ -202,8 +204,10 @@ export default {
     if (secureUrl) return new Response(null, { status: httpsRedirectStatus(request.method), headers: { Location: secureUrl, "Cache-Control": "public, max-age=3600" } });
     const canonical = publicHostRedirect(request, env);
     if (canonical) return Response.redirect(canonical, 308);
+    if(new URL(request.url).pathname.startsWith("/api/")) return await handleShipsiteAuth(request,env) || await handleShipsiteRelay(request,env,{projectId:env.SHIPSITE_PROJECT_ID}) || siteApi(request,env);
     const response = await retainedStyle(request, await env.ASSETS.fetch(request), env, ctx);
     const headers = new Headers(response.headers);
+    if(env.SHIPSITE_ENVIRONMENT!=="production") headers.set("X-Robots-Tag","noindex, nofollow");
     const cacheControl = cacheControlFor(new URL(request.url).pathname, response.status);
     if (cacheControl) headers.set("Cache-Control", cacheControl);
     // The assets layer answers a miss (404) with no Content-Type header at
@@ -247,3 +251,31 @@ export default {
     return new Response(response.body, { status, statusText: status === response.status ? response.statusText : "Permanent Redirect", headers });
   },
 };
+async function siteApi(r,e){
+ const {pathname:p,origin}=new URL(r.url),json=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
+ if(p==="/api/auth/config")return json({sign_in_ready:false,unified_broker:true});
+ if(p==="/api/auth/me")return json({signedIn:false});
+ if(p==="/api/auth/logout"&&r.method==="POST")return json({ok:true});
+ if(p.startsWith("/api/auth/google/"))return Response.redirect(origin+"/?sign_in=not_configured",302);
+ if(p==='/api/pay/status')return json({keysBound:false,ready:false,mode:'setup',project:e.SHIPSITE_PROJECT_ID,products:[]});
+ if(p==='/api/pay/plan')return json({plan:'free',active:false});
+ if(p==='/api/pay/webhook')return json({error:'unverified'},401);
+ if(p.startsWith('/api/pay/'))return Response.redirect(origin+'/pricing/',303);
+ if(!['/api/_site/contact','/api/_site/events'].includes(p))return json({},404);
+ if(r.method!=='POST')return json({},405);
+ if(r.headers.get('origin')&&r.headers.get('origin')!==origin)return json({},403);
+ const b=await r.json().catch(()=>null);
+ if(!b||JSON.stringify(b).length>12000)return json({},400);
+ const path=String(b.path||'/').split(/[?#]/)[0],date=new Date().toISOString(),id=crypto.randomUUID().replaceAll('-','').slice(0,16);
+ if(p.endsWith('contact')){
+ const {name='',message,email}=b.payload||b;
+ if(!message?.trim?.()||!/^\S+@\S+\.\S+$/.test(email))return json({error:'invalid'},400);
+ await e.DB.prepare('INSERT INTO shipsite_contact_messages VALUES (?,?,?,?)').bind('msg_'+id,path,JSON.stringify({name,email,message}),date).run();
+ }else{
+ if(!/^[a-z][a-z0-9_]{1,39}$/.test(b.name)||['checkout_started','purchase','refund'].includes(b.name))return json({},400);
+ const props={...b.props};for(const k of ['sid','attempt_id','checkout_ref','checkout_id'])delete props[k];
+ if(r.headers.has('x-shipsite-probe')||r.headers.has('x-shipsite-qa-visit'))props.probe=1;
+ await e.DB.prepare('INSERT INTO shipsite_events(id,name,path,props,sid,occurred_at) VALUES (?,?,?,?,?,?)').bind('evt_'+id,b.name,path,JSON.stringify(props),'',date).run();
+ }
+ return json({ok:true});
+}
