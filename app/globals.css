@@ -54,5 +54,6 @@ button,summary{cursor:pointer}button,.primary{border:2px solid var(--line);paddi
 
 body .ss-faq,body .ss-faq-item{border:none}body .ss-faq-item{background:#123545;padding-inline:1rem;margin-block:.5rem}.reading.contact h1{font-size:clamp(32px,4vw,56px)}
 @media(max-width:550px){.compare{grid-template-columns:minmax(0,1fr)}.compare>div{min-width:0}}
-.reading.pricing{width:min(1200px,100% - 32px);max-width:none;padding-inline:0}.pricing>p{max-width:75ch}.pricing .ss-faq{margin-inline:0}
+.reading.pricing{width:100%;max-width:none;padding-inline:0}.pricing>p{max-width:75ch}.pricing .ss-faq{margin-inline:0}
 .compare{gap:8px}.compare :is(td,th){padding:4px;line-height:1.4}.compare summary{color:var(--accent);text-decoration:underline;min-height:24px;min-width:44px}.compare summary:hover{color:var(--gold)}.compare td:last-child{font-weight:bold}.answer{gap:10px}
+.skip{position:absolute;inset-inline-start:max(16px,50% - 600px);top:10px}.skip:focus{z-index:20;padding:12px;background:#092433;color:white}
