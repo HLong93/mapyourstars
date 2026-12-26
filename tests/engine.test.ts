@@ -8,14 +8,19 @@ import {
   ZODIAC_SIGNS,
   buildMysteryTeaser,
   compareCities,
+  computeBirthdayCities,
+  computeBodyEclipticLon,
   computeCautionCities,
   computeChartFromBirthInput,
   computeChartSignature,
   computeGreatCircleArc,
   computeLocalSpaceLines,
   computeParanCrossings,
+  computePersonalTransits,
   computePlanetaryLines,
   computeRelocatedChart,
+  computeRelocatedDiff,
+  computeSolarReturnUtc,
   computeSolarTerminator,
   computeTimeSensitivity,
   computeTimingHighlights,
@@ -31,6 +36,7 @@ import {
   scoreCityTransits,
   scoreCouples,
   splitAtAntimeridian,
+  type BirthInput,
   type CityLocation,
 } from '../src/engine';
 import relocationCities from '../src/data/relocationCities.json';
@@ -114,12 +120,12 @@ describe('timezone resolution (Intl.DateTimeFormat)', () => {
 });
 
 describe('astrocartography planetary lines', () => {
-  it('generates exactly 40 unique planetary lines (10 bodies x 4 angles)', () => {
+  it('generates exactly 48 unique planetary lines (12 bodies x 4 angles)', () => {
     const lines = computePlanetaryLines(new Date('1992-06-21T14:30:00.000Z'));
-    expect(lines).toHaveLength(40);
+    expect(lines).toHaveLength(48);
 
     const ids = new Set(lines.map((l) => l.id));
-    expect(ids.size).toBe(40);
+    expect(ids.size).toBe(48);
 
     for (const planet of PLANETS) {
       for (const angle of ANGLES) {
@@ -417,7 +423,7 @@ describe('birth-time sensitivity engine', () => {
   it('returns zero spread and high stability for deltaMinutes = 0', () => {
     const res = computeTimeSensitivity(birthInput, SAMPLE_CITIES, 0);
     expect(res.samples).toHaveLength(1);
-    expect(res.primaryLines).toHaveLength(40);
+    expect(res.primaryLines).toHaveLength(48);
     expect(res.summary.highCount).toBe(SAMPLE_CITIES.length);
     for (const c of res.cities) {
       expect(c.scoreSpread).toBe(0);
@@ -648,7 +654,7 @@ describe('relocated Whole-Sign chart (computeRelocatedChart)', () => {
   it('assigns exact Whole-Sign 12-house cusps and flags angular houses 1/4/7/10', () => {
     const chart = computeRelocatedChart(new Date('1994-08-18T11:20:00.000Z'), 40.7128, -74.006);
     expect(chart.houseCusps).toHaveLength(12);
-    expect(chart.planets).toHaveLength(10);
+    expect(chart.planets).toHaveLength(12);
 
     const ascSignIdx = ZODIAC_SIGNS.indexOf(chart.ascSign);
     expect(chart.houseCusps[0]).toBe(ascSignIdx * 30);
@@ -689,23 +695,23 @@ describe('relocated Whole-Sign chart (computeRelocatedChart)', () => {
     for (const c of [north, south]) {
       expect(Number.isFinite(c.ascLon)).toBe(true);
       expect(Number.isFinite(c.mcLon)).toBe(true);
-      expect(c.planets).toHaveLength(10);
+      expect(c.planets).toHaveLength(12);
       expect(c.houseCusps).toHaveLength(12);
     }
   });
 });
 
 describe('local space lines (computeLocalSpaceLines)', () => {
-  it('generates 10 azimuth rays originating at the birth coordinates', () => {
+  it('generates 12 azimuth rays originating at the birth coordinates', () => {
     const rays = computeLocalSpaceLines(
       new Date('1995-05-10T16:00:00.000Z'),
       35.6762,
       139.6503,
       12000,
     );
-    expect(rays).toHaveLength(10);
+    expect(rays).toHaveLength(12);
     const planets = new Set(rays.map((r) => r.planet));
-    expect(planets.size).toBe(10);
+    expect(planets.size).toBe(12);
 
     for (const ray of rays) {
       expect(ray.azimuthDeg).toBeGreaterThanOrEqual(0);
@@ -733,7 +739,7 @@ describe('local space lines (computeLocalSpaceLines)', () => {
 
   it('handles zero maxRangeKm cleanly', () => {
     const rays = computeLocalSpaceLines(new Date('2024-01-01T00:00:00Z'), 51.5, -0.1, 0);
-    expect(rays).toHaveLength(10);
+    expect(rays).toHaveLength(12);
     for (const ray of rays) {
       assertNoAntimeridianJump(ray.segments);
     }
@@ -815,7 +821,7 @@ describe('great-circle arcs & additive CityLocation fields', () => {
 });
 
 describe('engine performance', () => {
-  it('computes all 40 planetary lines in under 50ms', () => {
+  it('computes all 48 planetary lines in under 50ms', () => {
     const dates = Array.from(
       { length: 10 },
       (_, i) => new Date(Date.UTC(1990 + i, i % 12, 15, i * 2, 30, 0)),
@@ -826,10 +832,10 @@ describe('engine performance', () => {
     const t0 = performance.now();
     for (const d of dates) {
       const lines = computePlanetaryLines(d);
-      expect(lines).toHaveLength(40);
+      expect(lines).toHaveLength(48);
     }
     const avgMs = (performance.now() - t0) / dates.length;
-    console.info(`[perf] computePlanetaryLines avg: ${avgMs.toFixed(2)}ms`);
+    console.info(`[perf] computePlanetaryLines (48 lines) avg: ${avgMs.toFixed(2)}ms`);
     expect(avgMs).toBeLessThan(50);
   });
 
@@ -1061,5 +1067,624 @@ describe('conversion astro-intelligence (caution, signature, timing, teaser)', (
     const properTeaser = buildMysteryTeaser(properCity);
     expect(properTeaser.hook).toContain('Wild Atlantic Fiddle');
     expect(properTeaser.hook).toContain('dry sunny Mediterranean');
+  });
+});
+
+// ============================================================================
+// V5 Engine Test Suites (48 Lines, Crucible Fix, Personal Transits, Diff, Solar Return)
+// ============================================================================
+
+const TAYLOR_SWIFT_BIRTH: BirthInput = {
+  birthDate: '1989-12-13',
+  birthTime: '05:17',
+  tz: 'America/New_York',
+  lat: 40.3356,
+  lon: -75.9269,
+  city: 'Reading, PA',
+  country: 'United States',
+};
+
+const EINSTEIN_BIRTH: BirthInput = {
+  birthDate: '1879-03-14',
+  birthTime: '11:30',
+  tz: 'Europe/Berlin',
+  lat: 48.4011,
+  lon: 9.9876,
+  city: 'Ulm',
+  country: 'Germany',
+};
+
+const COMPLIANCE_FORBIDDEN = [
+  'paddle',
+  'lemon squeezy',
+  'astroclick',
+  'astro*carto*graphy',
+  'swiss ephemeris',
+  'psychic',
+  'fortune-telling',
+];
+
+describe('V5 48-line Chiron & NorthNode ephemeris', () => {
+  it('verifies Chiron tropical longitude for Taylor Swift (1989-12-13) in Cancer (~14°-16° Cancer)', () => {
+    const { timezone } = computeChartFromBirthInput(TAYLOR_SWIFT_BIRTH);
+    const chironLon = computeBodyEclipticLon('Chiron', timezone.utcDate);
+    // 14°–16° Cancer = 104°–106° tropical ecliptic longitude
+    expect(chironLon).toBeGreaterThanOrEqual(104.0);
+    expect(chironLon).toBeLessThanOrEqual(106.5);
+
+    const chart = computeRelocatedChart(timezone.utcDate, 40.3356, -75.9269);
+    const chiron = chart.planets.find((p) => p.planet === 'Chiron')!;
+    expect(chiron.sign).toBe('Cancer');
+    expect(chiron.degreeInSign).toBeGreaterThanOrEqual(14);
+    expect(chiron.degreeInSign).toBeLessThanOrEqual(16.5);
+  });
+
+  it('verifies Chiron tropical longitude on 2026-01-01 in Aries (~21°-24° Aries)', () => {
+    const lon2026 = computeBodyEclipticLon('Chiron', new Date('2026-01-01T00:00:00.000Z'));
+    expect(lon2026).toBeGreaterThanOrEqual(20.5);
+    expect(lon2026).toBeLessThanOrEqual(24.5);
+
+    const chart = computeRelocatedChart(new Date('2026-01-01T00:00:00.000Z'), 51.5, -0.1);
+    const chiron = chart.planets.find((p) => p.planet === 'Chiron')!;
+    expect(chiron.sign).toBe('Aries');
+  });
+
+  it('verifies True Lunar NorthNode for Taylor Swift (1989-12-13) in Aquarius (~18°-20° Aquarius)', () => {
+    const { timezone } = computeChartFromBirthInput(TAYLOR_SWIFT_BIRTH);
+    const nodeLon = computeBodyEclipticLon('NorthNode', timezone.utcDate);
+    // 18°–20° Aquarius = 318°–320° tropical ecliptic longitude
+    expect(nodeLon).toBeGreaterThanOrEqual(317.8);
+    expect(nodeLon).toBeLessThanOrEqual(320.2);
+
+    const chart = computeRelocatedChart(timezone.utcDate, 40.3356, -75.9269);
+    const node = chart.planets.find((p) => p.planet === 'NorthNode')!;
+    expect(node.sign).toBe('Aquarius');
+  });
+
+  it('verifies True Lunar NorthNode on 2026-06-15 in Pisces (~1°-4° Pisces)', () => {
+    const nodeLon = computeBodyEclipticLon('NorthNode', new Date('2026-06-15T00:00:00.000Z'));
+    // 1°–4° Pisces = 331°–334° tropical ecliptic longitude
+    expect(nodeLon).toBeGreaterThanOrEqual(331.0);
+    expect(nodeLon).toBeLessThanOrEqual(334.0);
+
+    const chart = computeRelocatedChart(new Date('2026-06-15T00:00:00.000Z'), 0, 0);
+    const node = chart.planets.find((p) => p.planet === 'NorthNode')!;
+    expect(node.sign).toBe('Pisces');
+  });
+
+  it('produces unbroken pole-to-pole MC/IC & crest-tangent ASC/DSC curves for Chiron and NorthNode', () => {
+    const lines = computePlanetaryLines(new Date('1989-12-13T10:17:00.000Z'));
+    const extraLines = lines.filter((l) => l.planet === 'Chiron' || l.planet === 'NorthNode');
+    expect(extraLines).toHaveLength(8);
+
+    for (const line of extraLines) {
+      assertNoAntimeridianJump(line.segments);
+      const pts = line.segments.flat();
+      const lats = pts.map((p) => p[1]);
+      const minLat = Math.min(...lats);
+      const maxLat = Math.max(...lats);
+
+      if (line.angle === 'MC' || line.angle === 'IC') {
+        expect(minLat).toBeLessThanOrEqual(-89);
+        expect(maxLat).toBeGreaterThanOrEqual(89);
+      } else {
+        const crestLat = 90 - Math.abs(line.decDeg);
+        expect(Math.abs(maxLat - crestLat)).toBeLessThanOrEqual(2);
+        expect(Math.abs(minLat + crestLat)).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+
+  it('includes Chiron and NorthNode in parans, local space rays, and scoring affinities', () => {
+    const utc = new Date('1989-12-13T10:17:00.000Z');
+    const lines = computePlanetaryLines(utc);
+    const parans = computeParanCrossings(lines);
+    expect(parans.some((p) => p.planetA === 'Chiron' || p.planetB === 'Chiron')).toBe(true);
+    expect(parans.some((p) => p.planetA === 'NorthNode' || p.planetB === 'NorthNode')).toBe(true);
+
+    const rays = computeLocalSpaceLines(utc, 40.3356, -75.9269);
+    expect(rays.some((r) => r.planet === 'Chiron')).toBe(true);
+    expect(rays.some((r) => r.planet === 'NorthNode')).toBe(true);
+
+    const chironIc = lines.find((l) => l.id === 'Chiron-IC')!;
+    const chironPt = chironIc.segments[0][Math.floor(chironIc.segments[0].length / 2)];
+    const chironScore = scoreCity(lines, {
+      id: 'chiron-pt',
+      name: 'Chiron Sanctuary',
+      country: 'Test',
+      lat: chironPt[1],
+      lon: chironPt[0],
+    });
+    const chironInf = chironScore.influences.find((i) => i.lineId === 'Chiron-IC')!;
+    expect(chironInf.polarity).toBe('nuanced');
+    expect(chironScore.scores.Peace).toBeGreaterThan(BASELINE_SCORE);
+
+    const nodeMc = lines.find((l) => l.id === 'NorthNode-MC')!;
+    const nodePt = nodeMc.segments[0][Math.floor(nodeMc.segments[0].length / 2)];
+    const nodeScore = scoreCity(lines, {
+      id: 'node-pt',
+      name: 'Node Peak',
+      country: 'Test',
+      lat: nodePt[1],
+      lon: nodePt[0],
+    });
+    const nodeInf = nodeScore.influences.find((i) => i.lineId === 'NorthNode-MC')!;
+    expect(nodeInf.polarity).toBe('harmonious');
+    expect(nodeScore.scores.Career).toBeGreaterThan(BASELINE_SCORE);
+  });
+
+  it('accepts all optional V5 lifestyle fields on CityLocation', () => {
+    const lifestyleCity: CityLocation = {
+      id: 'lisbon-v5',
+      name: 'Lisbon',
+      country: 'Portugal',
+      lat: 38.7223,
+      lon: -9.1393,
+      walkableSafe: true,
+      costTier: 'moderate',
+      climateGroup: 'warm',
+      terrain: 'coastal',
+      nomadFriendly: true,
+    };
+    const lines = computePlanetaryLines(new Date('1989-12-13T10:17:00.000Z'));
+    const res = scoreCity(lines, lifestyleCity);
+    expect(res.city.walkableSafe).toBe(true);
+    expect(res.city.costTier).toBe('moderate');
+    expect(res.city.climateGroup).toBe('warm');
+    expect(res.city.terrain).toBe('coastal');
+    expect(res.city.nomadFriendly).toBe(true);
+  });
+});
+
+describe('V5 malefic stacking paradox fix & crucible zones', () => {
+  const allCities = relocationCities as CityLocation[];
+  const { lines: taylorLines } = computeChartFromBirthInput(TAYLOR_SWIFT_BIRTH);
+  const taylorRanked = scoreCities(taylorLines, allCities);
+
+  it('prevents Taylor Swift Saturn-ASC Bergen (16 km) from ranking as #01 Power Sanctuary', () => {
+    const bergen = taylorRanked.find((c) => c.city.name === 'Bergen')!;
+    expect(bergen).toBeDefined();
+    // Saturn ASC must remain visible as the #1 tightest influence (never hidden!)
+    expect(bergen.influences[0].lineId).toBe('Saturn-ASC');
+    expect(bergen.influences[0].distanceKm).toBeLessThan(25);
+    // Strict orbWeight descending invariant
+    for (let i = 1; i < bergen.influences.length; i++) {
+      expect(bergen.influences[i - 1].orbWeight).toBeGreaterThanOrEqual(
+        bergen.influences[i].orbWeight,
+      );
+    }
+    // Crucible flagged & penalized cleanly below Power Sanctuary threshold
+    expect(bergen.isCrucible).toBe(true);
+    expect(bergen.overallScore).toBeLessThan(72);
+    expect(bergen.sanctuaryScore).toBeDefined();
+    expect(bergen.sanctuaryScore!).toBeLessThan(65);
+    expect(taylorRanked[0].city.name).not.toBe('Bergen');
+    expect(taylorRanked[0].isCrucible).toBe(false);
+  });
+
+  it('surfaces Bergen prominently in computeCautionCities and supports up to 12 ranked crucible zones', () => {
+    const crucibles = computeCautionCities(taylorLines, allCities, 12);
+    expect(crucibles.length).toBeGreaterThanOrEqual(8);
+    expect(crucibles.length).toBeLessThanOrEqual(12);
+    expect(crucibles.some((c) => c.city.name === 'Bergen')).toBe(true);
+
+    for (let i = 1; i < crucibles.length; i++) {
+      expect(crucibles[i - 1].frictionScore).toBeGreaterThanOrEqual(crucibles[i].frictionScore);
+    }
+    for (const item of crucibles) {
+      const lower = `${item.headline} ${item.cautionNote}`.toLowerCase();
+      for (const term of COMPLIANCE_FORBIDDEN) {
+        expect(lower).not.toContain(term);
+      }
+    }
+  });
+
+  it('applies friction penalty to unmitigated Saturn/Pluto/Mars hits and computes valid sanctuaryScore everywhere', () => {
+    for (const entry of taylorRanked) {
+      expect(entry.overallScore).toBeGreaterThanOrEqual(0);
+      expect(entry.overallScore).toBeLessThanOrEqual(100);
+      expect(entry.sanctuaryScore).toBeDefined();
+      expect(entry.sanctuaryScore!).toBeGreaterThanOrEqual(0);
+      expect(entry.sanctuaryScore!).toBeLessThanOrEqual(100);
+      expect(typeof entry.isCrucible).toBe('boolean');
+    }
+
+    // Synthetic city directly on Pluto-MC must be flagged as crucible
+    const plutoMc = taylorLines.find((l) => l.id === 'Pluto-MC')!;
+    const [pLon, pLat] = plutoMc.segments[0][Math.floor(plutoMc.segments[0].length / 2)];
+    const plutoScore = scoreCity(taylorLines, {
+      id: 'pluto-exact',
+      name: 'Pluto Exact',
+      country: 'Test',
+      lat: pLat,
+      lon: pLon,
+    });
+    expect(plutoScore.isCrucible).toBe(true);
+    expect(plutoScore.overallScore).toBeLessThan(72);
+
+    // Synthetic city directly on Venus-DSC should NOT be crucible and should have high sanctuaryScore
+    const venusDsc = taylorLines.find((l) => l.id === 'Venus-DSC')!;
+    const [vLon, vLat] = venusDsc.segments[0][Math.floor(venusDsc.segments[0].length / 2)];
+    const venusScore = scoreCity(taylorLines, {
+      id: 'venus-exact',
+      name: 'Venus Exact',
+      country: 'Test',
+      lat: vLat,
+      lon: vLon,
+    });
+    expect(venusScore.isCrucible).toBe(false);
+    expect(venusScore.sanctuaryScore!).toBeGreaterThan(plutoScore.sanctuaryScore!);
+  });
+});
+
+describe('V5 personal 2026-2027 transit engine (computePersonalTransits)', () => {
+  const allCities = relocationCities as CityLocation[];
+  const taylorLines = computeChartFromBirthInput(TAYLOR_SWIFT_BIRTH).lines;
+  const einsteinLines = computeChartFromBirthInput(EINSTEIN_BIRTH).lines;
+  const taylorTop = scoreCities(taylorLines, allCities).slice(0, 12);
+  const einsteinTop = scoreCities(einsteinLines, allCities).slice(0, 12);
+
+  it('computes 6-12 distinct real personal transit windows for Taylor Swift across 2026-2027', () => {
+    const windows = computePersonalTransits(TAYLOR_SWIFT_BIRTH, taylorTop, 2026, 2027);
+    expect(windows.length).toBeGreaterThanOrEqual(6);
+    expect(windows.length).toBeLessThanOrEqual(12);
+
+    const ids = new Set<string>();
+    const outerPlanets = new Set(['Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto']);
+    const validAspects = new Set(['conjunction', 'trine', 'square', 'opposition']);
+    const validTones = new Set(['harmonious', 'dynamic', 'nuanced']);
+
+    for (const w of windows) {
+      expect(ids.has(w.id)).toBe(false);
+      ids.add(w.id);
+      expect(outerPlanets.has(w.transitPlanet)).toBe(true);
+      expect(validAspects.has(w.aspect)).toBe(true);
+      expect(validTones.has(w.tone)).toBe(true);
+      expect(w.orbDeg).toBeGreaterThanOrEqual(0);
+      expect(w.orbDeg).toBeLessThanOrEqual(2.0);
+      expect(Date.parse(w.startIso)).toBeLessThanOrEqual(Date.parse(w.endIso));
+      expect(w.monthLabel).toMatch(/202[67]/);
+      expect(w.monthLabel).not.toMatch(/^Q[1-4]/);
+      expect(w.note).not.toMatch(/\d{3,}\s*km/);
+
+      if (w.targetType === 'relocated-angle') {
+        expect(w.cityId).toBeTruthy();
+        expect(w.cityName).toBeTruthy();
+      }
+
+      const lower = `${w.headline} ${w.note}`.toLowerCase();
+      for (const term of COMPLIANCE_FORBIDDEN) {
+        expect(lower).not.toContain(term);
+      }
+    }
+
+    // Should include at least one merged multi-month range (e.g. "May–Jul 2027")
+    expect(windows.some((w) => w.monthLabel.includes('–'))).toBe(true);
+    // Should include both natal-planet and relocated-angle activations
+    expect(windows.some((w) => w.targetType === 'natal-planet')).toBe(true);
+    expect(windows.some((w) => w.targetType === 'relocated-angle')).toBe(true);
+  });
+
+  it('produces completely different personal transit calendars for Taylor Swift vs Albert Einstein', () => {
+    const taylorWindows = computePersonalTransits(TAYLOR_SWIFT_BIRTH, taylorTop, 2026, 2027);
+    const einsteinWindows = computePersonalTransits(EINSTEIN_BIRTH, einsteinTop, 2026, 2027);
+
+    expect(einsteinWindows.length).toBeGreaterThanOrEqual(6);
+    expect(einsteinWindows.length).toBeLessThanOrEqual(12);
+
+    const taylorSigs = new Set(
+      taylorWindows.map((w) => `${w.transitPlanet}|${w.aspect}|${w.targetLabel}|${w.monthLabel}`),
+    );
+    const einsteinSigs = new Set(
+      einsteinWindows.map((w) => `${w.transitPlanet}|${w.aspect}|${w.targetLabel}|${w.monthLabel}`),
+    );
+    const overlap = [...taylorSigs].filter((s) => einsteinSigs.has(s));
+    expect(overlap.length).toBeLessThanOrEqual(1);
+    expect(taylorWindows.map((w) => w.id)).not.toEqual(einsteinWindows.map((w) => w.id));
+  });
+
+  it('handles empty topCities, invalid year range, and determinism cleanly', () => {
+    const natalOnly = computePersonalTransits(TAYLOR_SWIFT_BIRTH, [], 2026, 2027);
+    expect(natalOnly.length).toBeGreaterThanOrEqual(6);
+    expect(natalOnly.every((w) => w.targetType === 'natal-planet')).toBe(true);
+    expect(computePersonalTransits(TAYLOR_SWIFT_BIRTH, [], 2026, 2027)).toEqual(natalOnly);
+    expect(computePersonalTransits(TAYLOR_SWIFT_BIRTH, taylorTop, 2028, 2026)).toEqual([]);
+  });
+
+  it('derives personalized highlights in computeTimingHighlights when birthInput is supplied', () => {
+    const transitLines = computeTransitLines(new Date('2026-12-26T08:00:00.000Z'));
+    const taylorHighlights = computeTimingHighlights(transitLines, taylorTop, TAYLOR_SWIFT_BIRTH);
+    const einsteinHighlights = computeTimingHighlights(transitLines, einsteinTop, EINSTEIN_BIRTH);
+
+    expect(taylorHighlights).toHaveLength(3);
+    expect(einsteinHighlights).toHaveLength(3);
+    expect(taylorHighlights).not.toEqual(einsteinHighlights);
+
+    for (const h of [...taylorHighlights, ...einsteinHighlights]) {
+      expect(h.quarter).toMatch(/202[67]/);
+      expect(h.quarter).not.toMatch(/^Q[1-4]/);
+      expect(h.theme).toContain('orb');
+      expect(h.theme).not.toMatch(/\d{3,}\s*km/);
+    }
+  });
+});
+
+describe('V5 relocated house shift diff & aspect chords (computeRelocatedDiff)', () => {
+  it('computes Natal -> Relocated Rising shift, all 12 house shifts, keyShifts, and <=5° aspects', () => {
+    // Relocate Taylor Swift from Reading PA (40.34, -75.93) to Tokyo (35.68, 139.65)
+    const diff = computeRelocatedDiff(TAYLOR_SWIFT_BIRTH, 35.6762, 139.6503);
+
+    expect(diff.natalChart.planets).toHaveLength(12);
+    expect(diff.relocatedChart.planets).toHaveLength(12);
+    expect(diff.shifts).toHaveLength(12);
+    expect(diff.risingShiftLabel).toBe(
+      `${diff.natalChart.ascSign} Rising → ${diff.relocatedChart.ascSign} Rising`,
+    );
+    expect(diff.natalChart.ascSign).not.toBe(diff.relocatedChart.ascSign);
+
+    for (const shift of diff.shifts) {
+      expect(PLANETS).toContain(shift.planet);
+      expect(shift.natalHouse).toBeGreaterThanOrEqual(1);
+      expect(shift.natalHouse).toBeLessThanOrEqual(12);
+      expect(shift.relocatedHouse).toBeGreaterThanOrEqual(1);
+      expect(shift.relocatedHouse).toBeLessThanOrEqual(12);
+      expect(shift.shifted).toBe(shift.natalHouse !== shift.relocatedHouse);
+      expect(shift.summary.length).toBeGreaterThan(15);
+    }
+
+    // keyShifts must only contain shifted planets entering 1/4/7/10 or exiting 6/8/12
+    expect(diff.keyShifts.length).toBeGreaterThan(0);
+    for (const ks of diff.keyShifts) {
+      expect(ks.shifted).toBe(true);
+      const entersAngular = [1, 4, 7, 10].includes(ks.relocatedHouse);
+      const exitsHidden = [6, 8, 12].includes(ks.natalHouse);
+      expect(entersAngular || exitsHidden).toBe(true);
+    }
+
+    // Aspect chords strictly within <= 5° orb and sorted ascending by orbDeg
+    expect(diff.aspects.length).toBeGreaterThan(0);
+    const validAspects = new Set(['conjunction', 'sextile', 'square', 'trine', 'opposition']);
+    for (let i = 0; i < diff.aspects.length; i++) {
+      const asp = diff.aspects[i];
+      expect(asp.planetA).not.toBe(asp.planetB);
+      expect(validAspects.has(asp.aspect)).toBe(true);
+      expect(asp.orbDeg).toBeGreaterThanOrEqual(0);
+      expect(asp.orbDeg).toBeLessThanOrEqual(5.0);
+      expect(['harmonious', 'dynamic', 'nuanced']).toContain(asp.tone);
+      if (i > 0) {
+        expect(diff.aspects[i - 1].orbDeg).toBeLessThanOrEqual(asp.orbDeg);
+      }
+    }
+  });
+
+  it('reports zero shifted houses when relocating to exact birthplace coordinates', () => {
+    const samePlace = computeRelocatedDiff(
+      TAYLOR_SWIFT_BIRTH,
+      TAYLOR_SWIFT_BIRTH.lat!,
+      TAYLOR_SWIFT_BIRTH.lon!,
+    );
+    expect(samePlace.risingShiftLabel).toContain('Steady');
+    expect(samePlace.shifts.every((s) => !s.shifted)).toBe(true);
+    expect(samePlace.keyShifts).toHaveLength(0);
+    expect(samePlace.aspects.length).toBeGreaterThan(0);
+  });
+
+  it('defaults missing birth coordinates safely to (0, 0) and is deterministic', () => {
+    const noCoords: BirthInput = {
+      birthDate: '1992-06-21',
+      birthTime: '14:30',
+      tz: 'UTC',
+    };
+    const d1 = computeRelocatedDiff(noCoords, 38.7223, -9.1393);
+    const d2 = computeRelocatedDiff(noCoords, 38.7223, -9.1393);
+    expect(d1).toEqual(d2);
+    expect(d1.natalChart.lat).toBe(0);
+    expect(d1.natalChart.lon).toBe(0);
+    expect(d1.shifts).toHaveLength(12);
+  });
+});
+
+describe('V5 relocated solar return ("Birthday Map") engine', () => {
+  const allCities = relocationCities as CityLocation[];
+
+  function angularDiffDeg(a: number, b: number): number {
+    const d = Math.abs(((a - b + 540) % 360) - 180);
+    return d;
+  }
+
+  it('binary-searches exact Solar Return UTC to < 0.001° precision and computes all 48 lines', () => {
+    const taylorUtc = localToUtc(
+      TAYLOR_SWIFT_BIRTH.birthDate,
+      TAYLOR_SWIFT_BIRTH.birthTime,
+      TAYLOR_SWIFT_BIRTH.tz,
+    ).utcDate;
+
+    const sr2026 = computeSolarReturnUtc(taylorUtc, 2026);
+    expect(sr2026.returnYear).toBe(2026);
+    expect(sr2026.returnUtcIso).toBe(sr2026.returnUtc.toISOString());
+    expect(angularDiffDeg(sr2026.natalSunLon, sr2026.returnSunLon)).toBeLessThan(0.001);
+    expect(sr2026.returnUtc.getUTCFullYear()).toBe(2026);
+    expect(sr2026.returnUtc.getUTCMonth()).toBe(11); // December
+    expect(sr2026.lines).toHaveLength(48);
+
+    // Also test leap-day & year-boundary births
+    const leapBirth = new Date('1996-02-29T12:00:00.000Z');
+    const srLeap = computeSolarReturnUtc(leapBirth, 2027);
+    expect(angularDiffDeg(srLeap.natalSunLon, srLeap.returnSunLon)).toBeLessThan(0.001);
+    expect(srLeap.lines).toHaveLength(48);
+
+    const dec31Birth = new Date('1990-12-31T23:45:00.000Z');
+    const srBoundary = computeSolarReturnUtc(dec31Birth, 2026);
+    expect(angularDiffDeg(srBoundary.natalSunLon, srBoundary.returnSunLon)).toBeLessThan(0.001);
+  });
+
+  it('scores all 291 birthday cities, responds to focus modes, and penalizes Saturn/Mars/Pluto angular hits', () => {
+    const taylorUtc = localToUtc(
+      TAYLOR_SWIFT_BIRTH.birthDate,
+      TAYLOR_SWIFT_BIRTH.birthTime,
+      TAYLOR_SWIFT_BIRTH.tz,
+    ).utcDate;
+    const sr2026 = computeSolarReturnUtc(taylorUtc, 2026);
+
+    const t0 = performance.now();
+    const overall = computeBirthdayCities(sr2026, allCities, 'overall');
+    const elapsedMs = performance.now() - t0;
+    console.info(`[perf] computeBirthdayCities (${allCities.length} cities): ${elapsedMs.toFixed(2)}ms`);
+
+    expect(overall).toHaveLength(allCities.length);
+    expect(elapsedMs).toBeLessThan(50);
+
+    for (let i = 0; i < overall.length; i++) {
+      const b = overall[i];
+      expect(b.birthdayScore).toBeGreaterThanOrEqual(0);
+      expect(b.birthdayScore).toBeLessThanOrEqual(100);
+      expect(ZODIAC_SIGNS).toContain(b.relocatedAscSign);
+      expect(b.headline.length).toBeGreaterThan(5);
+      expect(b.theme.length).toBeGreaterThan(20);
+      if (i > 0) {
+        expect(overall[i - 1].birthdayScore).toBeGreaterThanOrEqual(b.birthdayScore);
+      }
+      const lower = `${b.headline} ${b.theme}`.toLowerCase();
+      for (const term of COMPLIANCE_FORBIDDEN) {
+        expect(lower).not.toContain(term);
+      }
+    }
+
+    // Focus modes produce distinct rankings
+    const love = computeBirthdayCities(sr2026, allCities, 'love');
+    const career = computeBirthdayCities(sr2026, allCities, 'career');
+    const abundance = computeBirthdayCities(sr2026, allCities, 'abundance');
+    const peace = computeBirthdayCities(sr2026, allCities, 'peace');
+
+    expect(love).toHaveLength(allCities.length);
+    expect(career).toHaveLength(allCities.length);
+    expect(abundance).toHaveLength(allCities.length);
+    expect(peace).toHaveLength(allCities.length);
+    expect(love.slice(0, 5).map((c) => c.city.id)).not.toEqual(
+      career.slice(0, 5).map((c) => c.city.id),
+    );
+
+    // Direct Jupiter-MC birthday destination must decisively outscore direct Saturn-ASC destination
+    const jupMc = sr2026.lines.find((l) => l.id === 'Jupiter-MC')!;
+    const satAsc = sr2026.lines.find((l) => l.id === 'Saturn-ASC')!;
+    const [jLon, jLat] = jupMc.segments[0][Math.floor(jupMc.segments[0].length / 2)];
+    const [sLon, sLat] = satAsc.segments[0][Math.floor(satAsc.segments[0].length / 2)];
+    const pair = computeBirthdayCities(
+      sr2026,
+      [
+        { id: 'sr-jup', name: 'Jupiter Birthday', country: 'Test', lat: jLat, lon: jLon },
+        { id: 'sr-sat', name: 'Saturn Birthday', country: 'Test', lat: sLat, lon: sLon },
+      ],
+      'overall',
+    );
+    expect(pair[0].city.id).toBe('sr-jup');
+    expect(pair[0].birthdayScore).toBeGreaterThan(pair[1].birthdayScore + 15);
+  });
+
+  it('handles empty city list and verifies determinism for computeBirthdayCities', () => {
+    const sr = computeSolarReturnUtc(new Date('1992-06-21T14:30:00.000Z'), 2026);
+    expect(computeBirthdayCities(sr, [])).toEqual([]);
+    const run1 = computeBirthdayCities(sr, SAMPLE_CITIES, 'love');
+    const run2 = computeBirthdayCities(sr, SAMPLE_CITIES, 'love');
+    expect(run1).toEqual(run2);
+  });
+
+  it('keeps tight malefic mitigated when outweighed by a tighter Jupiter/Venus/Sun line (<= 120 km)', () => {
+    // Construct synthetic lines: Venus-DSC directly on test city (0 km) and Saturn-MC ~95 km east.
+    const baseLines = computePlanetaryLines(new Date('1994-08-18T11:20:00.000Z'));
+    const venusDsc = baseLines.find((l) => l.id === 'Venus-DSC')!;
+    const [vLon, vLat] = venusDsc.segments[0][Math.floor(venusDsc.segments[0].length / 2)];
+    const satMcTemplate = baseLines.find((l) => l.id === 'Saturn-MC')!;
+    // Place synthetic Saturn-MC ~95 km east of vLon at vLat.
+    const degOffset = 95 / (111.32 * Math.max(0.2, Math.cos((vLat * Math.PI) / 180)));
+    const satSubLon = normalizeLon(vLon + degOffset);
+    const satRaHours = ((satSubLon / 15 + satMcTemplate.gmstHours) % 24 + 24) % 24;
+    const patchedLines = [
+      venusDsc,
+      { ...satMcTemplate, raHours: satRaHours },
+    ];
+
+    const res = scoreCity(patchedLines, {
+      id: 'mitigated-city',
+      name: 'Mitigated City',
+      country: 'Test',
+      lat: vLat,
+      lon: vLon,
+    });
+    expect(res.influences[0].lineId).toBe('Venus-DSC');
+    expect(res.influences.some((i) => i.lineId === 'Saturn-MC')).toBe(true);
+    expect(res.isCrucible).toBe(false);
+    expect(res.overallScore).toBeGreaterThan(55);
+  });
+
+  it('computes distinct personal transit calendars for Frida Kahlo (1907) and handles single-year range', () => {
+    const fridaBirth: BirthInput = {
+      birthDate: '1907-07-06',
+      birthTime: '08:30',
+      tz: 'America/Mexico_City',
+      lat: 19.3467,
+      lon: -99.1617,
+    };
+    const fridaLines = computeChartFromBirthInput(fridaBirth).lines;
+    const fridaTop = scoreCities(fridaLines, allCities).slice(0, 10);
+    const frida2026 = computePersonalTransits(fridaBirth, fridaTop, 2026, 2026);
+    expect(frida2026.length).toBeGreaterThanOrEqual(4);
+    expect(frida2026.length).toBeLessThanOrEqual(12);
+    for (const w of frida2026) {
+      expect(w.monthLabel).toContain('2026');
+      expect(w.monthLabel).not.toContain('2027');
+      expect(w.orbDeg).toBeLessThanOrEqual(2.0);
+    }
+  });
+
+  it('verifies Chiron & NorthNode appear cleanly in SIGNATURE_HEADLINES via computeChartSignature', () => {
+    const lines = computePlanetaryLines(new Date('1989-12-13T10:17:00.000Z'));
+    const chironMc = lines.find((l) => l.id === 'Chiron-MC')!;
+    const [cLon, cLat] = chironMc.segments[0][Math.floor(chironMc.segments[0].length / 2)];
+    const onlyChironScore = scoreCity([chironMc], {
+      id: 'c-hub',
+      name: 'Chiron Hub',
+      country: 'Test',
+      lat: cLat,
+      lon: cLon,
+    });
+    const sigChiron = computeChartSignature([chironMc], [onlyChironScore], []);
+    expect(sigChiron.dominantPlanet).toBe('Chiron');
+    expect(sigChiron.headline).toBe('Mastery Forged Through Insight');
+
+    const nodeDsc = lines.find((l) => l.id === 'NorthNode-DSC')!;
+    const [nLon, nLat] = nodeDsc.segments[0][Math.floor(nodeDsc.segments[0].length / 2)];
+    const onlyNodeScore = scoreCity([nodeDsc], {
+      id: 'n-hub',
+      name: 'Node Hub',
+      country: 'Test',
+      lat: nLat,
+      lon: nLon,
+    });
+    const sigNode = computeChartSignature([nodeDsc], [onlyNodeScore], []);
+    expect(sigNode.dominantPlanet).toBe('NorthNode');
+    expect(sigNode.headline).toBe('Drawn to Fated Alliances');
+  });
+
+  it('verifies Chiron and NorthNode longitudes for J2000 epoch and Einstein 1879', () => {
+    const chiron2000 = computeBodyEclipticLon('Chiron', new Date('2000-01-01T00:00:00.000Z'));
+    // J2000 Chiron ~10.9° Sagittarius = 250.9°
+    expect(chiron2000).toBeGreaterThan(249.5);
+    expect(chiron2000).toBeLessThan(252.5);
+
+    const node2000 = computeBodyEclipticLon('NorthNode', new Date('2000-01-01T00:00:00.000Z'));
+    // J2000 True Node ~3.9° Leo = 123.9°
+    expect(node2000).toBeGreaterThan(123.0);
+    expect(node2000).toBeLessThan(125.0);
+
+    const einsteinUtc = localToUtc(
+      EINSTEIN_BIRTH.birthDate,
+      EINSTEIN_BIRTH.birthTime,
+      EINSTEIN_BIRTH.tz,
+    ).utcDate;
+    const nodeEinstein = computeBodyEclipticLon('NorthNode', einsteinUtc);
+    // 1879-03-14 True Node ~2.6° Aquarius = 302.6°
+    expect(nodeEinstein).toBeGreaterThan(301.5);
+    expect(nodeEinstein).toBeLessThan(303.8);
   });
 });

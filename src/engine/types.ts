@@ -8,7 +8,9 @@ export type Planet =
   | 'Saturn'
   | 'Uranus'
   | 'Neptune'
-  | 'Pluto';
+  | 'Pluto'
+  | 'Chiron'
+  | 'NorthNode';
 
 export type Angle = 'MC' | 'IC' | 'ASC' | 'DSC';
 
@@ -76,6 +78,11 @@ export interface CityLocation {
     | 'Oceania'
     | 'Africa & Middle East';
   climate?: string;
+  walkableSafe?: boolean;
+  costTier?: 'value' | 'moderate' | 'premium';
+  climateGroup?: 'warm' | 'four-seasons' | 'cool';
+  terrain?: 'coastal' | 'mountain' | 'metropolis' | 'sanctuary';
+  nomadFriendly?: boolean;
 }
 
 export interface PlanetaryLine {
@@ -127,6 +134,10 @@ export interface CityScoreResult {
   influences: LineInfluence[];
   /** Nearest planetary line regardless of distance */
   closestLine: ClosestLineRef | null;
+  /** True when the dominant tight line (< 90 km) is an unmitigated Saturn/Pluto/Mars angular hit */
+  isCrucible?: boolean;
+  /** Restorative sanctuary readiness score in [0, 100] */
+  sanctuaryScore?: number;
 }
 
 export interface DimensionDiff {
@@ -327,4 +338,64 @@ export interface MysteryTeaser {
   regionLabel: string;
   hook: string;
   planetBadges: { planet: Planet; angle: Angle }[];
+}
+
+export interface PersonalTransitWindow {
+  id: string;
+  monthLabel: string;
+  startIso: string;
+  endIso: string;
+  transitPlanet: Planet;
+  aspect: 'conjunction' | 'trine' | 'square' | 'opposition';
+  targetLabel: string;
+  targetType: 'natal-planet' | 'relocated-angle';
+  cityId?: string;
+  cityName?: string;
+  orbDeg: number;
+  tone: 'harmonious' | 'dynamic' | 'nuanced';
+  headline: string;
+  note: string;
+}
+
+export interface RelocatedHouseShift {
+  planet: Planet;
+  natalHouse: number;
+  relocatedHouse: number;
+  shifted: boolean;
+  summary: string;
+}
+
+export interface RelocatedAspect {
+  planetA: Planet;
+  planetB: Planet;
+  aspect: 'conjunction' | 'sextile' | 'square' | 'trine' | 'opposition';
+  orbDeg: number;
+  tone: 'harmonious' | 'dynamic' | 'nuanced';
+}
+
+export interface RelocatedDiffResult {
+  natalChart: RelocatedChartResult;
+  relocatedChart: RelocatedChartResult;
+  risingShiftLabel: string;
+  shifts: RelocatedHouseShift[];
+  keyShifts: RelocatedHouseShift[];
+  aspects: RelocatedAspect[];
+}
+
+export interface SolarReturnResult {
+  returnYear: number;
+  returnUtc: Date;
+  returnUtcIso: string;
+  natalSunLon: number;
+  returnSunLon: number;
+  lines: PlanetaryLine[];
+}
+
+export interface BirthdayCityResult {
+  city: CityLocation;
+  birthdayScore: number;
+  headline: string;
+  theme: string;
+  dominantLine: LineInfluence | null;
+  relocatedAscSign: ZodiacSign;
 }

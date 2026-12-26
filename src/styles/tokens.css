@@ -1,5 +1,5 @@
 /* ============================================================================
-   MapYourStars V4 — Tactile Luxury Horological Observatory & Archival Vellum
+   MapYourStars V5 — Serene Luxury Horological Observatory & Archival Vellum
    Themes: data-theme="nocturne"  (Cosmos & Orbit Midnight Obsidian)
            data-theme="parchment" (Atelier Engraved Ivory Vellum)
    Every text/surface pair is verified >= 7:1 primary / >= 4.5:1 secondary.
@@ -47,9 +47,21 @@
 
   /* Hairlines, Specular Catchlights & Structural Rules */
   --border-brass: rgba(224, 190, 120, 0.24);
+  --border-brass-hairline: rgba(224, 190, 120, 0.34);
   --border-brass-strong: rgba(224, 190, 120, 0.54);
   --border-subtle: rgba(155, 169, 191, 0.17);
   --border-hairline: rgba(247, 241, 230, 0.09);
+  --proof-receipt-bg: linear-gradient(
+    180deg,
+    rgba(19, 28, 52, 0.84) 0%,
+    rgba(9, 15, 31, 0.94) 100%
+  );
+  --lead-card-bg: linear-gradient(
+    165deg,
+    rgba(224, 190, 120, 0.095) 0%,
+    rgba(15, 24, 46, 0.52) 48%,
+    rgba(9, 16, 32, 0.72) 100%
+  );
   --glass-specular: inset 0 1px 0 rgba(255, 244, 218, 0.15),
     inset 0 -1px 0 rgba(224, 190, 120, 0.04);
   --glass-specular-strong: inset 0 1px 0 rgba(255, 244, 218, 0.22),
@@ -193,9 +205,21 @@
 
   /* Hairlines, Specular Ivory Catchlights & Engraved Rules */
   --border-brass: rgba(122, 88, 46, 0.25);
+  --border-brass-hairline: rgba(122, 88, 46, 0.36);
   --border-brass-strong: rgba(122, 88, 46, 0.54);
   --border-subtle: rgba(93, 79, 65, 0.19);
   --border-hairline: rgba(27, 22, 17, 0.09);
+  --proof-receipt-bg: linear-gradient(
+    180deg,
+    rgba(255, 253, 248, 0.96) 0%,
+    rgba(244, 236, 222, 0.92) 100%
+  );
+  --lead-card-bg: linear-gradient(
+    165deg,
+    rgba(156, 114, 56, 0.09) 0%,
+    rgba(255, 252, 246, 0.9) 48%,
+    rgba(244, 236, 222, 0.86) 100%
+  );
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.84),
     inset 0 -1px 0 rgba(122, 88, 46, 0.08);
   --glass-specular-strong: inset 0 1px 0 rgba(255, 255, 255, 0.92),

@@ -2,20 +2,26 @@ import type { FeatureCollection, MultiPolygon, Polygon } from 'geojson';
 import type {
   Angle,
   BirthInput,
+  CautionCityResult,
   CityLocation,
   CityScoreResult,
   CoupleCityScoreResult,
-  Dimension,
+  LngLat,
   Planet,
   PlanetaryLine,
   RelocatedChartResult,
   SolarTerminatorResult,
   TimezoneResolution,
+  ZodiacSign,
 } from '../engine/types';
 import {
   DIMENSIONS,
+  computeCautionCities,
+  computeGreatCircleArc,
   computeRelocatedChart,
   computeSolarTerminator,
+  haversineKm,
+  scoreCity,
 } from '../engine';
 import {
   ANGLE_STYLES,
@@ -23,15 +29,81 @@ import {
   PLANET_COLORS,
   PLANET_GLYPHS,
   getCityAnswerSummary,
+  getRelocatedRisingShiftNarrative,
 } from '../data/interpretations';
-import worldLandRaw from '../data/worldLand.json';
-import nightLightsRaw from '../data/nightLights.json';
 import { formatCoordinate } from './BirthplaceSearch';
 
-const worldLand = worldLandRaw as unknown as FeatureCollection<Polygon | MultiPolygon>;
-const defaultNightLights = nightLightsRaw as unknown as [number, number, number][];
+// ============================================================================
+// Cached Dynamic Geo Assets — NEVER statically bundled into initial JS payload
+// ============================================================================
 
-export type PosterEdition = 'nocturne' | 'parchment' | 'boarding-pass';
+type WorldLandGeo = FeatureCollection<Polygon | MultiPolygon>;
+type NightLightPoint = [number, number, number];
+
+interface PosterGeoAssets {
+  worldLand: WorldLandGeo;
+  nightLights: NightLightPoint[];
+}
+
+let cachedWorldLand: WorldLandGeo | null = null;
+let worldLandPromise: Promise<WorldLandGeo> | null = null;
+
+let cachedNightLights: NightLightPoint[] | null = null;
+let nightLightsPromise: Promise<NightLightPoint[]> | null = null;
+
+async function loadWorldLand(): Promise<WorldLandGeo> {
+  if (cachedWorldLand) return cachedWorldLand;
+  if (!worldLandPromise) {
+    worldLandPromise = import('../data/worldLand.json').then((mod) => {
+      cachedWorldLand = (mod.default ?? mod) as unknown as WorldLandGeo;
+      return cachedWorldLand;
+    });
+  }
+  return worldLandPromise;
+}
+
+async function loadNightLights(): Promise<NightLightPoint[]> {
+  if (cachedNightLights) return cachedNightLights;
+  if (!nightLightsPromise) {
+    nightLightsPromise = import('../data/nightLights.json').then((mod) => {
+      cachedNightLights = (mod.default ?? mod) as unknown as NightLightPoint[];
+      return cachedNightLights;
+    });
+  }
+  return nightLightsPromise;
+}
+
+export async function preloadPosterGeoAssets(): Promise<void> {
+  await Promise.all([loadWorldLand(), loadNightLights()]);
+}
+
+// ============================================================================
+// Public Types & Backward-Compatible Edition Aliases
+// ============================================================================
+
+export type CanonicalPosterEdition = 'nocturne' | 'boarding' | 'atelier' | 'couples';
+
+/**
+ * Backward-compatible edition union supporting both V5 canonical keys
+ * ('nocturne' | 'boarding' | 'atelier' | 'couples') and legacy V4 aliases
+ * ('parchment' | 'boarding-pass').
+ */
+export type PosterEdition = CanonicalPosterEdition | 'parchment' | 'boarding-pass';
+
+export function normalizePosterEdition(edition?: PosterEdition): CanonicalPosterEdition {
+  if (edition === 'boarding' || edition === 'boarding-pass') return 'boarding';
+  if (edition === 'atelier' || edition === 'parchment') return 'atelier';
+  if (edition === 'couples') return 'couples';
+  return 'nocturne';
+}
+
+export interface PosterLifeMapEntry {
+  name: string;
+  country: string;
+  lat: number;
+  lon: number;
+  kind: string;
+}
 
 export interface PosterRenderOptions {
   edition?: PosterEdition;
@@ -50,55 +122,195 @@ export interface PosterRenderOptions {
   topCoupleCities?: CoupleCityScoreResult[];
   /** Hide birth date & exact time on exported artwork (privacy-first default: true) */
   hideBirthDetails?: boolean;
-  /** Target city for Edition III (Destination Boarding Pass) */
+  /** Target city for Edition II (Relocated Alter-Ego Boarding Pass) */
   boardingCity?: CityScoreResult | null;
-  /** Active visual theme (used to tint Edition III ticket) */
+  /** Active visual theme (tints archival paper/obsidian editions) */
   theme?: 'nocturne' | 'parchment';
   /** Optional precomputed birth-moment Solar Terminator */
   solarTerminator?: SolarTerminatorResult | null;
   /** Optional precomputed Relocated Chart for the boarding pass city */
   relocatedChart?: RelocatedChartResult | null;
   /** Optional offline night-lights clusters [lon, lat, intensity] */
-  nightLights?: [number, number, number][];
+  nightLights?: NightLightPoint[];
+  /** V5 optional ranked crucible / caution cities */
+  cautionCities?: CautionCityResult[];
+  /** V5 optional logged Life Map chapters for Edition III Celestial Passport */
+  lifeMapEntries?: PosterLifeMapEntry[];
+  /** V5 optional precomputed Natal Rising sign for Edition II Alter-Ego Pass */
+  natalRisingSign?: ZodiacSign;
+  /** V5 optional Traveler B label for Edition IV Couples card */
+  partnerLabel?: string;
+  /** V5 optional Traveler A label for Edition III & IV cards */
+  primaryLabel?: string;
 }
+
+// ============================================================================
+// 12-Body Mineral Colors, Labels & Goosebumps Viral Copy Tables
+// ============================================================================
 
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
 
-// Authentic Robinson pseudo-cylindrical projection lookup table (0° to 90° in 5° steps)
-const ROBINSON_PLEN = [
-  1.0, 0.9986, 0.9954, 0.99, 0.9822, 0.973, 0.96, 0.9427, 0.9216, 0.8962,
-  0.8679, 0.835, 0.7986, 0.7597, 0.7186, 0.6732, 0.6213, 0.5722, 0.5322,
-];
-const ROBINSON_PDFE = [
-  0.0, 0.062, 0.124, 0.186, 0.248, 0.31, 0.372, 0.434, 0.4958, 0.5571,
-  0.6176, 0.6769, 0.7346, 0.7903, 0.8435, 0.8936, 0.9394, 0.9761, 1.0,
-];
+const FALLBACK_PLANET_DARK: Record<Planet, string> = {
+  Sun: '#D4A857',
+  Moon: '#C9CDD4',
+  Mercury: '#7FB2B8',
+  Venus: '#C98A95',
+  Mars: '#B86A5E',
+  Jupiter: '#6E93B8',
+  Saturn: '#8E939C',
+  Uranus: '#6AA89E',
+  Neptune: '#8A86B5',
+  Pluto: '#9B6E7B',
+  Chiron: '#D98C7A',
+  NorthNode: '#74C7B8',
+};
 
-function projectRobinsonUnit(lon: number, lat: number): [number, number] {
-  const clampedLat = Math.max(-90, Math.min(90, lat));
-  const absLat = Math.abs(clampedLat);
-  const idxFloat = absLat / 5;
-  const i0 = Math.min(17, Math.floor(idxFloat));
-  const t = idxFloat - i0;
-  const plen = ROBINSON_PLEN[i0] + (ROBINSON_PLEN[i0 + 1] - ROBINSON_PLEN[i0]) * t;
-  const pdfe = ROBINSON_PDFE[i0] + (ROBINSON_PDFE[i0 + 1] - ROBINSON_PDFE[i0]) * t;
-  const x = (lon / 180) * plen; // [-1, 1]
-  const y = -Math.sign(clampedLat) * pdfe; // [-1, 1], north is negative y
-  return [x, y];
+const FALLBACK_PLANET_GLYPHS: Record<Planet, string> = {
+  Sun: '☉',
+  Moon: '☽',
+  Mercury: '☿',
+  Venus: '♀',
+  Mars: '♂',
+  Jupiter: '♃',
+  Saturn: '♄',
+  Uranus: '♅',
+  Neptune: '♆',
+  Pluto: '♇',
+  Chiron: '⚷',
+  NorthNode: '☊',
+};
+
+function getPlanetColor(planet: Planet, isParchment = false): string {
+  if (isParchment) {
+    return PARCHMENT_PLANET_COLORS[planet] ?? FALLBACK_PLANET_DARK[planet];
+  }
+  return PLANET_COLORS[planet]?.color ?? FALLBACK_PLANET_DARK[planet];
 }
 
-function projectRobinson(
-  lon: number,
-  lat: number,
-  cx: number,
-  cy: number,
-  halfW: number,
-  halfH: number,
-): [number, number] {
-  const [ux, uy] = projectRobinsonUnit(lon, lat);
-  return [cx + ux * halfW, cy + uy * halfH];
+function getPlanetLabel(planet: Planet): string {
+  return PLANET_COLORS[planet]?.label ?? (planet === 'NorthNode' ? 'North Node' : planet);
 }
+
+function getPlanetGlyph(planet: Planet): string {
+  return PLANET_GLYPHS[planet] ?? FALLBACK_PLANET_GLYPHS[planet];
+}
+
+/**
+ * 48 concise Goosebumps one-liners (12 bodies × 4 angles) tuned for 9:16 viral cards.
+ * Voice: Co-Star stark honesty × Pattern self-recognition × Chani warmth.
+ */
+const SANCTUARY_POSTER_HOOKS: Record<string, string> = {
+  'Sun-MC': 'Where your work catches fire in daylight',
+  'Sun-IC': 'Where private mornings refuel your whole spine',
+  'Sun-ASC': 'Where you walk in unmistakably awake',
+  'Sun-DSC': 'Where the right table mirrors your brightest self',
+
+  'Moon-MC': 'Where emotional honesty becomes your public edge',
+  'Moon-IC': 'Where your shoulders exhale before unpacking',
+  'Moon-ASC': 'Where every street lands straight in your chest',
+  'Moon-DSC': 'Where small talk fades before the first course',
+
+  'Mercury-MC': 'Where your sharpest ideas finally catch the room',
+  'Mercury-IC': 'Where racing mental tabs settle into clear order',
+  'Mercury-ASC': 'Where every walk sparks your next chapter',
+  'Mercury-DSC': 'Where one conversation reroutes the whole year',
+
+  'Venus-MC': 'Where your taste opens every locked door',
+  'Venus-IC': 'Where ordinary mornings feel too lovely to rush',
+  'Venus-ASC': 'Where ease arrives before you audition',
+  'Venus-DSC': 'Where the armor drops without asking',
+
+  'Mars-MC': 'Where you ship a year of work in one season',
+  'Mars-IC': 'Where stagnant walls crack wide open fast',
+  'Mars-ASC': 'Where courage wakes up before doubt does',
+  'Mars-DSC': 'Where sparks refuse polite apathy',
+
+  'Jupiter-MC': 'Where local ceilings quietly disappear',
+  'Jupiter-IC': 'Where scarcity finally loosens in your chest',
+  'Jupiter-ASC': 'Where strangers hand you unlocked doors',
+  'Jupiter-DSC': 'Where the right allies double your horizon',
+
+  'Saturn-MC': 'Where you forge authority that outlives applause',
+  'Saturn-IC': 'Where you build lasting roots from stone',
+  'Saturn-ASC': 'Where excuses vanish and real spine takes over',
+  'Saturn-DSC': 'Where only winter-proof promises survive',
+
+  'Uranus-MC': 'Where an overdue pivot breaks your ceiling open',
+  'Uranus-IC': 'Where home finally catches fresh air',
+  'Uranus-ASC': 'Where serendipity rewires every stale script',
+  'Uranus-DSC': 'Where electric outsiders wake up the whole room',
+
+  'Neptune-MC': 'Where imagination outruns every spreadsheet',
+  'Neptune-IC': 'Where hurry dissolves into twilight stillness',
+  'Neptune-ASC': 'Where light and sound land in high definition',
+  'Neptune-DSC': 'Where unspoken tenderness melts old walls',
+
+  'Pluto-MC': 'Where cosmetic ambition burns down to real leverage',
+  'Pluto-IC': 'Where old ghosts clear so a true life starts',
+  'Pluto-ASC': 'Where the room shifts before you speak a word',
+  'Pluto-DSC': 'Where mirrors run deep and half-truths fail',
+
+  'Chiron-MC': 'Where your hardest lessons become your truest voice',
+  'Chiron-IC': 'Where an old private ache softens into shelter',
+  'Chiron-ASC': 'Where dropping the armor disarms the whole street',
+  'Chiron-DSC': 'Where candid mirrors mend an old pattern',
+
+  'NorthNode-MC': 'Where a calling waits past what you already mastered',
+  'NorthNode-IC': 'Where you claim the roots your future needs',
+  'NorthNode-ASC': 'Where you meet the next version of yourself',
+  'NorthNode-DSC': 'Where fateful allies bend your five-year arc',
+};
+
+const CRUCIBLE_POSTER_HOOKS: Record<string, string> = {
+  'Saturn-MC': 'Earned twice, never free.',
+  'Saturn-IC': 'Heavier behind closed doors than it looks on paper.',
+  'Saturn-ASC': 'Every room asks you to prove you belong.',
+  'Saturn-DSC': 'Love here demands receipts, not promises.',
+  'Pluto-MC': 'Ambition turns all-or-nothing overnight.',
+  'Pluto-IC': 'Old ghosts unpack before your suitcases do.',
+  'Pluto-ASC': 'Powerful for reinvention — exhausting to blend in.',
+  'Pluto-DSC': "Relationships here don't stay polite for long.",
+  'Mars-MC': 'High voltage for ambition. Thin margin for rest.',
+  'Mars-IC': 'Great for momentum. Brutal for rest.',
+  'Mars-ASC': 'Your pulse runs ten beats faster from day one.',
+  'Mars-DSC': 'Chemistry and friction share the exact same wire.',
+};
+
+const COUPLE_ECHO_HOOKS: Partial<Record<Planet, string>> = {
+  Venus: 'Where both charts exhale at the same table — warmth without keeping score.',
+  Jupiter: 'Where both horizons widen at once — generous timing and shared tailwind.',
+  Sun: 'Where neither of you shrinks — bright energy that amplifies you both.',
+  Moon: 'Where an unfamiliar street feels like home to both nervous systems fast.',
+  Mercury: 'Where late dinners turn into the best plans either of you made all year.',
+  Chiron: 'Where honest conversation softens old bruises into real partnership.',
+  NorthNode: 'Where crossing latitudes together bends both trajectories forward.',
+};
+
+const COUPLE_SKIP_HOOKS: Partial<Record<Planet, string>> = {
+  Saturn: 'Heavy Saturn meridian — built for paying dues together, not an easy escape.',
+  Pluto: 'High-voltage Pluto corridor — intense mirrors, zero chill for small arguments.',
+  Mars: 'Live Mars wire — electric for a 48-hour dare, chaotic for splitting rent.',
+};
+
+function getSanctuaryHook(city: CityScoreResult): string {
+  const inf = city.influences[0] ?? city.closestLine;
+  if (inf) {
+    const key = `${inf.planet}-${inf.angle}`;
+    if (SANCTUARY_POSTER_HOOKS[key]) return SANCTUARY_POSTER_HOOKS[key];
+  }
+  if (city.city.vibe) return city.city.vibe;
+  return 'Where the sky clears so your own cadence leads';
+}
+
+function getCrucibleHook(caution: CautionCityResult): string {
+  const key = `${caution.dominantLine.planet}-${caution.dominantLine.angle}`;
+  return CRUCIBLE_POSTER_HOOKS[key] ?? caution.headline;
+}
+
+// ============================================================================
+// Spherical Projection, Deterministic PRNG & Typography Helpers
+// ============================================================================
 
 interface OrthoResult {
   x: number;
@@ -134,7 +346,7 @@ function projectOrtho(
 }
 
 function seededRand(seed: number): () => number {
-  let s = seed % 2147483647;
+  let s = Math.abs(Math.floor(seed)) % 2147483647;
   if (s <= 0) s += 2147483646;
   return () => {
     s = (s * 16807) % 2147483647;
@@ -147,10 +359,169 @@ function normalizePosterTitle(raw: string | undefined, fallback: string): string
   return cleaned || fallback;
 }
 
-/**
- * Crisp monochrome Canvas2D vector paths for all 12 zodiac signs so exported
- * posters never render OS color-emoji boxes (Windows/Mac/iOS safe).
- */
+function formatMonogram(raw: string | undefined, fallback: string): string {
+  const cleaned = (raw || fallback)
+    .replace(/['’]s\b.*$/i, '')
+    .replace(/\b(atlas|globe|chart|sky|horizon|pass)\b/gi, '')
+    .trim();
+  const words = cleaned.split(/[\s,·-]+/).filter((w) => /[A-Za-z0-9]/.test(w));
+  if (words.length >= 2) {
+    return `${words[0][0].toUpperCase()}.${words[words.length - 1][0].toUpperCase()}.`;
+  }
+  if (words.length === 1) {
+    const single = words[0].toUpperCase();
+    return single.length <= 6 ? single : `${single[0]}.${single[1]}.`;
+  }
+  return fallback.toUpperCase();
+}
+
+function toCityCode(name: string): string {
+  return name
+    .replace(/[^A-Za-z]/g, '')
+    .toUpperCase()
+    .slice(0, 3)
+    .padEnd(3, 'X');
+}
+
+function fitFontSize(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  startPx: number,
+  minPx: number,
+  fontBuilder: (px: number) => string,
+): number {
+  let px = startPx;
+  ctx.font = fontBuilder(px);
+  while (ctx.measureText(text).width > maxWidth && px > minPx) {
+    px -= 2;
+    ctx.font = fontBuilder(px);
+  }
+  return px;
+}
+
+function wrapTextLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = '';
+  let idx = 0;
+
+  while (idx < words.length) {
+    const word = words[idx];
+    const next = current ? `${current} ${word}` : word;
+    if (ctx.measureText(next).width <= maxWidth) {
+      current = next;
+      idx += 1;
+    } else if (!current) {
+      lines.push(word);
+      idx += 1;
+      if (lines.length >= maxLines) break;
+    } else {
+      lines.push(current);
+      current = '';
+      if (lines.length >= maxLines) break;
+    }
+  }
+  if (current && lines.length < maxLines) {
+    lines.push(current);
+  }
+
+  const truncated = idx < words.length;
+  if (lines.length > 0 && (truncated || ctx.measureText(lines[lines.length - 1]).width > maxWidth)) {
+    let last = lines[lines.length - 1].replace(/[.,;:\-–—]+$/, '');
+    while (last.length > 3 && ctx.measureText(`${last}…`).width > maxWidth) {
+      last = last.slice(0, -1).trimEnd();
+    }
+    lines[lines.length - 1] = `${last}…`;
+  }
+  return lines;
+}
+
+function pickCuratedTop(cities: CityScoreResult[], count = 3): CityScoreResult[] {
+  const curated = cities.filter((c) => c.city.tier !== 'unfiltered');
+  return (curated.length >= count ? curated : cities).slice(0, count);
+}
+
+function resolveCautionCity(
+  options: PosterRenderOptions,
+  excludeIds: ReadonlySet<string>,
+): CautionCityResult | null {
+  if (options.cautionCities && options.cautionCities.length > 0) {
+    const clean = options.cautionCities.find((c) => !excludeIds.has(c.city.id));
+    if (clean) return clean;
+    return options.cautionCities[0];
+  }
+  const pool = options.topCities.map((item) => item.city);
+  const computed = computeCautionCities(options.lines, pool, 3, excludeIds);
+  if (computed.length > 0) return computed[0];
+  return null;
+}
+
+function resolveNatalRising(options: PosterRenderOptions): ZodiacSign | null {
+  if (options.natalRisingSign) return options.natalRisingSign;
+  if (options.birthInput.lat === undefined || options.birthInput.lon === undefined) return null;
+  try {
+    return computeRelocatedChart(
+      options.timezone.utcDate,
+      options.birthInput.lat,
+      options.birthInput.lon,
+    ).ascSign;
+  } catch {
+    return null;
+  }
+}
+
+function computeSphericalMidpoint(points: { lat: number; lon: number }[]): { lat: number; lon: number } {
+  if (points.length === 0) return { lat: 24, lon: 10 };
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  for (const pt of points) {
+    const phi = pt.lat * DEG2RAD;
+    const lam = pt.lon * DEG2RAD;
+    x += Math.cos(phi) * Math.cos(lam);
+    y += Math.cos(phi) * Math.sin(lam);
+    z += Math.sin(phi);
+  }
+  const len = Math.hypot(x, y, z);
+  if (len < 1e-6) return { lat: points[0].lat, lon: points[0].lon };
+  const lat = Math.asin(Math.max(-1, Math.min(1, z / len))) * RAD2DEG;
+  const lon = Math.atan2(y, x) * RAD2DEG;
+  return { lat: Math.max(-30, Math.min(38, lat)), lon };
+}
+
+function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.arcTo(x + w, y, x + w, y + rad, rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.arcTo(x + w, y + h, x + w - rad, y + h, rad);
+  ctx.lineTo(x + rad, y + h);
+  ctx.arcTo(x, y + h, x, y + h - rad, rad);
+  ctx.lineTo(x, y + rad);
+  ctx.arcTo(x, y, x + rad, y, rad);
+  ctx.closePath();
+}
+
+// ============================================================================
+// Crisp Monochrome Canvas2D Vector Glyphs (12 Zodiac Signs + 12 Bodies)
+// Guarantees ZERO OS purple emoji boxes or missing-glyph tofu across platforms
+// ============================================================================
+
 function drawZodiacVectorGlyph(
   ctx: CanvasRenderingContext2D,
   sign: string,
@@ -291,43 +662,136 @@ function drawZodiacVectorGlyph(
   ctx.restore();
 }
 
-function wrapTextLines(
+function drawPlanetVectorGlyph(
   ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number,
-  maxLines: number,
-): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let current = '';
-  for (const word of words) {
-    const next = current ? `${current} ${word}` : word;
-    if (ctx.measureText(next).width <= maxWidth) {
-      current = next;
-    } else {
-      if (current) lines.push(current);
-      current = word;
-      if (lines.length >= maxLines) break;
-    }
+  planet: Planet,
+  cx: number,
+  cy: number,
+  r: number,
+  color: string,
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = Math.max(1.4, r * 0.17);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const s = r * 0.82;
+  ctx.beginPath();
+
+  switch (planet) {
+    case 'Sun':
+      ctx.arc(0, 0, s * 0.74, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(1.5, s * 0.16), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    case 'Moon':
+      ctx.arc(s * 0.12, 0, s * 0.72, Math.PI * 0.32, Math.PI * 1.68, false);
+      ctx.quadraticCurveTo(-s * 0.25, 0, s * 0.12 + Math.cos(Math.PI * 0.32) * s * 0.72, Math.sin(Math.PI * 0.32) * s * 0.72);
+      break;
+    case 'Venus':
+      ctx.arc(0, -s * 0.24, s * 0.44, 0, Math.PI * 2);
+      ctx.moveTo(0, s * 0.2);
+      ctx.lineTo(0, s * 0.86);
+      ctx.moveTo(-s * 0.34, s * 0.56);
+      ctx.lineTo(s * 0.34, s * 0.56);
+      break;
+    case 'Mars':
+      ctx.arc(-s * 0.18, s * 0.18, s * 0.46, 0, Math.PI * 2);
+      ctx.moveTo(s * 0.15, -s * 0.15);
+      ctx.lineTo(s * 0.72, -s * 0.72);
+      ctx.moveTo(s * 0.26, -s * 0.72);
+      ctx.lineTo(s * 0.72, -s * 0.72);
+      ctx.lineTo(s * 0.72, -s * 0.26);
+      break;
+    case 'Mercury':
+      ctx.arc(0, -s * 0.1, s * 0.38, 0, Math.PI * 2);
+      ctx.moveTo(-s * 0.4, -s * 0.74);
+      ctx.quadraticCurveTo(0, -s * 0.36, s * 0.4, -s * 0.74);
+      ctx.moveTo(0, s * 0.28);
+      ctx.lineTo(0, s * 0.86);
+      ctx.moveTo(-s * 0.3, s * 0.6);
+      ctx.lineTo(s * 0.3, s * 0.6);
+      break;
+    case 'Jupiter':
+      ctx.moveTo(-s * 0.55, -s * 0.35);
+      ctx.quadraticCurveTo(-s * 0.1, -s * 0.88, s * 0.15, -s * 0.35);
+      ctx.quadraticCurveTo(s * 0.32, s * 0.05, -s * 0.52, s * 0.32);
+      ctx.lineTo(s * 0.62, s * 0.32);
+      ctx.moveTo(s * 0.28, -s * 0.45);
+      ctx.lineTo(s * 0.28, s * 0.82);
+      break;
+    case 'Saturn':
+      ctx.moveTo(-s * 0.52, -s * 0.56);
+      ctx.lineTo(s * 0.05, -s * 0.56);
+      ctx.moveTo(-s * 0.26, -s * 0.82);
+      ctx.lineTo(-s * 0.26, s * 0.56);
+      ctx.moveTo(-s * 0.26, -s * 0.08);
+      ctx.quadraticCurveTo(s * 0.42, -s * 0.42, s * 0.34, s * 0.28);
+      ctx.quadraticCurveTo(s * 0.28, s * 0.78, s * 0.65, s * 0.76);
+      break;
+    case 'Uranus':
+      ctx.arc(0, s * 0.42, s * 0.32, 0, Math.PI * 2);
+      ctx.moveTo(0, s * 0.1);
+      ctx.lineTo(0, -s * 0.78);
+      ctx.moveTo(-s * 0.52, -s * 0.78);
+      ctx.lineTo(-s * 0.52, -s * 0.05);
+      ctx.moveTo(s * 0.52, -s * 0.78);
+      ctx.lineTo(s * 0.52, -s * 0.05);
+      ctx.moveTo(-s * 0.52, -s * 0.42);
+      ctx.lineTo(s * 0.52, -s * 0.42);
+      break;
+    case 'Neptune':
+      ctx.moveTo(0, -s * 0.78);
+      ctx.lineTo(0, s * 0.84);
+      ctx.moveTo(-s * 0.56, -s * 0.54);
+      ctx.quadraticCurveTo(-s * 0.52, s * 0.22, 0, s * 0.22);
+      ctx.quadraticCurveTo(s * 0.52, s * 0.22, s * 0.56, -s * 0.54);
+      ctx.moveTo(-s * 0.36, s * 0.54);
+      ctx.lineTo(s * 0.36, s * 0.54);
+      break;
+    case 'Pluto':
+      ctx.arc(0, -s * 0.48, s * 0.28, 0, Math.PI * 2);
+      ctx.moveTo(-s * 0.52, -s * 0.42);
+      ctx.quadraticCurveTo(-s * 0.48, s * 0.16, 0, s * 0.16);
+      ctx.quadraticCurveTo(s * 0.48, s * 0.16, s * 0.52, -s * 0.42);
+      ctx.moveTo(0, s * 0.16);
+      ctx.lineTo(0, s * 0.84);
+      ctx.moveTo(-s * 0.36, s * 0.54);
+      ctx.lineTo(s * 0.36, s * 0.54);
+      break;
+    case 'Chiron':
+      // Chiron key glyph (⚷): bottom oval + vertical stem + K arms
+      ctx.arc(0, s * 0.44, s * 0.34, 0, Math.PI * 2);
+      ctx.moveTo(0, s * 0.1);
+      ctx.lineTo(0, -s * 0.82);
+      ctx.moveTo(0, -s * 0.34);
+      ctx.lineTo(s * 0.54, -s * 0.78);
+      ctx.moveTo(0, -s * 0.34);
+      ctx.lineTo(s * 0.54, s * 0.06);
+      break;
+    case 'NorthNode':
+      // Lunar North Node (☊): ascending omega arch with twin lower rings
+      ctx.arc(-s * 0.54, s * 0.46, s * 0.24, 0, Math.PI * 2);
+      ctx.moveTo(s * 0.78, s * 0.46);
+      ctx.arc(s * 0.54, s * 0.46, s * 0.24, 0, Math.PI * 2);
+      ctx.moveTo(-s * 0.46, s * 0.22);
+      ctx.bezierCurveTo(-s * 0.82, -s * 0.84, s * 0.82, -s * 0.84, s * 0.46, s * 0.22);
+      break;
+    default:
+      ctx.arc(0, 0, s * 0.5, 0, Math.PI * 2);
   }
-  if (current && lines.length < maxLines) lines.push(current);
-  if (lines.length === maxLines && words.length > 0) {
-    const last = lines[maxLines - 1];
-    if (ctx.measureText(last).width > maxWidth) {
-      let trimmed = last;
-      while (trimmed.length > 3 && ctx.measureText(`${trimmed}…`).width > maxWidth) {
-        trimmed = trimmed.slice(0, -1);
-      }
-      lines[maxLines - 1] = `${trimmed}…`;
-    }
-  }
-  return lines;
+  ctx.stroke();
+  ctx.restore();
 }
 
-function pickCuratedTop(cities: CityScoreResult[], count = 3): CityScoreResult[] {
-  const curated = cities.filter((c) => c.city.tier !== 'unfiltered');
-  return (curated.length >= count ? curated : cities).slice(0, count);
-}
+// ============================================================================
+// Decorative Cartographic Ornaments
+// ============================================================================
 
 function drawCornerTicks(
   ctx: CanvasRenderingContext2D,
@@ -355,7 +819,7 @@ function drawCornerTicks(
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(cx, cy, 2.6, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
     ctx.fillStyle = color;
     ctx.fill();
   }
@@ -402,6 +866,30 @@ function drawAstrolabeEmblem(
   ctx.restore();
 }
 
+function drawIntertwinedRingsEmblem(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  colorA: string,
+  colorB: string,
+) {
+  ctx.save();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = colorA;
+  ctx.beginPath();
+  ctx.arc(cx - r * 0.48, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = colorB;
+  ctx.beginPath();
+  ctx.arc(cx + r * 0.48, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+
+  drawCompassStar(ctx, cx, cy, r * 0.42, '#F5EFE3', colorA);
+  ctx.restore();
+}
+
 function drawCompassStar(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -425,54 +913,11 @@ function drawCompassStar(
   ctx.fillStyle = fill;
   ctx.fill();
   ctx.strokeStyle = stroke;
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = 1.1;
   ctx.stroke();
   ctx.restore();
 }
 
-function drawEngravedCompassRose(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  r: number,
-  ink: string,
-  accent: string,
-) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.strokeStyle = ink;
-  ctx.globalAlpha = 0.45;
-  ctx.lineWidth = 0.9;
-  ctx.beginPath();
-  ctx.arc(0, 0, r, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
-  ctx.stroke();
-
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4 - Math.PI / 2;
-    const len = i % 2 === 0 ? r * 0.92 : r * 0.62;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
-    ctx.strokeStyle = i === 0 ? accent : ink;
-    ctx.lineWidth = i % 2 === 0 ? 1.4 : 0.85;
-    ctx.stroke();
-  }
-
-  ctx.globalAlpha = 0.8;
-  ctx.fillStyle = accent;
-  ctx.font = '600 10px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('N', 0, -r - 4);
-  ctx.restore();
-}
-
-/**
- * Projects a GeoJSON polygon ring onto an orthographic sphere, smoothly clamping
- * back-hemisphere vertices to the horizon limb so land shapes never wrap inside-out.
- */
 function traceOrthoRing(
   ctx: CanvasRenderingContext2D,
   ring: number[][],
@@ -507,116 +952,169 @@ function traceOrthoRing(
   ctx.closePath();
 }
 
-function drawOrthoGlobePlate(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  r: number,
-  centerLon: number,
-  centerLat: number,
-  options: PosterRenderOptions,
-  solarTerminator: SolarTerminatorResult | null,
-  markers: { city: CityLocation; rank?: number; score?: number; isOrigin?: boolean }[],
-) {
-  // Subtle outer atmospheric glow halo
-  const halo = ctx.createRadialGradient(cx, cy, r * 0.9, cx, cy, r * 1.24);
-  halo.addColorStop(0, 'rgba(92, 134, 198, 0.24)');
-  halo.addColorStop(0.35, 'rgba(212, 174, 106, 0.14)');
-  halo.addColorStop(1, 'rgba(5, 9, 20, 0)');
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 1.24, 0, Math.PI * 2);
-  ctx.fill();
+interface GlobeMarker {
+  city: { name: string; lat: number; lon: number };
+  badge?: string;
+  isOrigin?: boolean;
+  isCrucible?: boolean;
+  accentColor?: string;
+}
+
+interface GlobeArc {
+  segments: LngLat[][];
+  color: string;
+  dashed?: boolean;
+  width?: number;
+}
+
+interface OrthoGlobeConfig {
+  cx: number;
+  cy: number;
+  r: number;
+  centerLon: number;
+  centerLat: number;
+  assets: PosterGeoAssets;
+  options: PosterRenderOptions;
+  solarTerminator?: SolarTerminatorResult | null;
+  markers?: GlobeMarker[];
+  arcs?: GlobeArc[];
+  isParchment?: boolean;
+  dualColors?: { primary: string; secondary: string };
+  secondaryLines?: PlanetaryLine[];
+  showCrosshairAtCenter?: boolean;
+  showAngleLines?: boolean;
+  lineAlphaScale?: number;
+}
+
+function drawOrthoGlobe(ctx: CanvasRenderingContext2D, cfg: OrthoGlobeConfig) {
+  const {
+    cx,
+    cy,
+    r,
+    centerLon,
+    centerLat,
+    assets,
+    options,
+    solarTerminator = null,
+    markers = [],
+    arcs = [],
+    isParchment = false,
+    dualColors,
+    secondaryLines,
+    showCrosshairAtCenter = false,
+    showAngleLines = true,
+    lineAlphaScale = 1,
+  } = cfg;
+
+  const brassColor = isParchment ? '#7A5822' : '#E0BE78';
+
+  // Outer atmospheric halo
+  if (!isParchment) {
+    const halo = ctx.createRadialGradient(cx, cy, r * 0.9, cx, cy, r * 1.24);
+    halo.addColorStop(0, 'rgba(92, 134, 198, 0.22)');
+    halo.addColorStop(0.38, 'rgba(224, 190, 120, 0.14)');
+    halo.addColorStop(1, 'rgba(5, 9, 20, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 1.24, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Outer brass armillary bezel ring + degree ticks
   ctx.save();
-  ctx.strokeStyle = 'rgba(212, 174, 106, 0.34)';
+  ctx.strokeStyle = isParchment ? 'rgba(122, 88, 34, 0.36)' : 'rgba(224, 190, 120, 0.34)';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.arc(cx, cy, r + 20, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r + 17, 0, Math.PI * 2);
   ctx.stroke();
 
   for (let deg = 0; deg < 360; deg += 5) {
     const a = deg * DEG2RAD;
     const isMajor = deg % 30 === 0;
     const isMid = deg % 15 === 0;
-    const rIn = r + (isMajor ? 6 : isMid ? 9 : 13);
-    const rOut = r + 20;
+    const rIn = r + (isMajor ? 5 : isMid ? 8 : 11);
+    const rOut = r + 17;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
     ctx.lineTo(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut);
-    ctx.strokeStyle = isMajor ? 'rgba(212, 174, 106, 0.58)' : 'rgba(212, 174, 106, 0.2)';
-    ctx.lineWidth = isMajor ? 1.3 : 0.8;
+    ctx.strokeStyle = isMajor
+      ? isParchment
+        ? 'rgba(122, 88, 34, 0.56)'
+        : 'rgba(224, 190, 120, 0.56)'
+      : isParchment
+        ? 'rgba(122, 88, 34, 0.18)'
+        : 'rgba(224, 190, 120, 0.18)';
+    ctx.lineWidth = isMajor ? 1.25 : 0.75;
     ctx.stroke();
   }
   ctx.restore();
 
-  // Clip strictly inside the globe circle
+  // Clip strictly inside sphere
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.clip();
 
-  // Deep ocean sphere gradient
-  const ocean = ctx.createRadialGradient(
-    cx - r * 0.28,
-    cy - r * 0.28,
-    r * 0.1,
-    cx,
-    cy,
-    r * 1.04,
-  );
-  ocean.addColorStop(0, '#13213D');
-  ocean.addColorStop(0.55, '#091122');
-  ocean.addColorStop(1, '#040812');
-  ctx.fillStyle = ocean;
+  // Ocean gradient
+  if (isParchment) {
+    const ocean = ctx.createRadialGradient(cx - r * 0.25, cy - r * 0.25, r * 0.1, cx, cy, r * 1.05);
+    ocean.addColorStop(0, '#EFE6D7');
+    ocean.addColorStop(0.65, '#E4D8C5');
+    ocean.addColorStop(1, '#D5C5AE');
+    ctx.fillStyle = ocean;
+  } else {
+    const ocean = ctx.createRadialGradient(cx - r * 0.28, cy - r * 0.28, r * 0.1, cx, cy, r * 1.04);
+    ocean.addColorStop(0, '#13213D');
+    ocean.addColorStop(0.58, '#091122');
+    ocean.addColorStop(1, '#040812');
+    ctx.fillStyle = ocean;
+  }
   ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
 
-  // Spherical 20° graticule arcs
-  ctx.strokeStyle = 'rgba(212, 174, 106, 0.1)';
+  // Spherical 20° graticule
+  ctx.strokeStyle = isParchment ? 'rgba(122, 88, 34, 0.14)' : 'rgba(224, 190, 120, 0.1)';
   ctx.lineWidth = 0.7;
   for (let lon = -180; lon < 180; lon += 20) {
     ctx.beginPath();
     let drawing = false;
-    for (let lat = -84; lat <= 84; lat += 4) {
+    for (let lat = -84; lat <= 84; lat += 5) {
       const p = projectOrtho(lon, lat, centerLon, centerLat, cx, cy, r);
       if (p.visible) {
         if (!drawing) {
           ctx.moveTo(p.x, p.y);
           drawing = true;
-        } else {
-          ctx.lineTo(p.x, p.y);
-        }
-      } else {
-        drawing = false;
-      }
+        } else ctx.lineTo(p.x, p.y);
+      } else drawing = false;
     }
     ctx.stroke();
   }
   for (let lat = -60; lat <= 60; lat += 20) {
     ctx.beginPath();
     let drawing = false;
-    for (let lon = -180; lon <= 180; lon += 4) {
+    for (let lon = -180; lon <= 180; lon += 5) {
       const p = projectOrtho(lon, lat, centerLon, centerLat, cx, cy, r);
       if (p.visible) {
         if (!drawing) {
           ctx.moveTo(p.x, p.y);
           drawing = true;
-        } else {
-          ctx.lineTo(p.x, p.y);
-        }
-      } else {
-        drawing = false;
-      }
+        } else ctx.lineTo(p.x, p.y);
+      } else drawing = false;
     }
-    ctx.strokeStyle = lat === 0 ? 'rgba(212, 174, 106, 0.24)' : 'rgba(212, 174, 106, 0.09)';
-    ctx.lineWidth = lat === 0 ? 1.05 : 0.7;
+    ctx.strokeStyle =
+      lat === 0
+        ? isParchment
+          ? 'rgba(122, 88, 34, 0.3)'
+          : 'rgba(224, 190, 120, 0.24)'
+        : isParchment
+          ? 'rgba(122, 88, 34, 0.12)'
+          : 'rgba(224, 190, 120, 0.09)';
+    ctx.lineWidth = lat === 0 ? 1.0 : 0.65;
     ctx.stroke();
   }
 
-  // Land polygons
+  // Land polygons from dynamically imported Natural Earth data
   ctx.beginPath();
-  for (const feature of worldLand.features) {
+  for (const feature of assets.worldLand.features) {
     const geom = feature.geometry;
     if (geom.type === 'Polygon') {
       for (const ring of geom.coordinates) {
@@ -630,31 +1128,26 @@ function drawOrthoGlobePlate(
       }
     }
   }
-  ctx.fillStyle = '#142038';
+  ctx.fillStyle = isParchment ? '#D6C6AE' : '#15223B';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(212, 174, 106, 0.42)';
+  ctx.strokeStyle = isParchment ? 'rgba(115, 91, 64, 0.72)' : 'rgba(224, 190, 120, 0.42)';
   ctx.lineWidth = 0.85;
   ctx.stroke();
 
-  // Offline night-city light stippling (clipped to front hemisphere)
-  const lights =
-    options.nightLights && options.nightLights.length > 0
-      ? options.nightLights
-      : defaultNightLights;
-  if (lights.length > 0) {
+  // Offline night-city light stippling (dark editions)
+  if (!isParchment && assets.nightLights.length > 0) {
     const subLatRad = (solarTerminator?.subsolarLat ?? 0) * DEG2RAD;
     const subLon = solarTerminator?.subsolarLon ?? 0;
-    for (let i = 0; i < lights.length; i++) {
-      const [lon, lat, intensity] = lights[i];
+    for (let i = 0; i < assets.nightLights.length; i++) {
+      const [lon, lat, intensity] = assets.nightLights[i];
       const p = projectOrtho(lon, lat, centerLon, centerLat, cx, cy, r);
-      if (!p.visible || p.cosC < 0.04) continue;
-      // Check whether dot lies on the night hemisphere relative to subsolar point
+      if (!p.visible || p.cosC < 0.05) continue;
       const dotSun =
         Math.sin(lat * DEG2RAD) * Math.sin(subLatRad) +
         Math.cos(lat * DEG2RAD) * Math.cos(subLatRad) * Math.cos((lon - subLon) * DEG2RAD);
-      const nightBoost = solarTerminator ? (dotSun < 0.05 ? 1.25 : 0.48) : 0.9;
-      const alpha = Math.min(0.88, (0.2 + intensity * 0.65) * nightBoost * Math.min(1, p.cosC * 1.4));
-      const dotR = 0.9 + intensity * 1.5;
+      const nightBoost = solarTerminator ? (dotSun < 0.05 ? 1.2 : 0.45) : 0.85;
+      const alpha = Math.min(0.84, (0.18 + intensity * 0.6) * nightBoost * Math.min(1, p.cosC * 1.4));
+      const dotR = 0.8 + intensity * 1.35;
       ctx.fillStyle = `rgba(244, 211, 142, ${alpha.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(p.x, p.y, dotR, 0, Math.PI * 2);
@@ -662,11 +1155,10 @@ function drawOrthoGlobePlate(
     }
   }
 
-  // Birth-moment Solar Terminator crescent shadow
-  if (solarTerminator) {
+  // Birth-moment twilight crescent shadow (dark editions)
+  if (!isParchment && solarTerminator) {
     const sunVecLat = solarTerminator.subsolarLat * DEG2RAD;
     const sunVecLon = solarTerminator.subsolarLon;
-    // Per-pixel-fast shaded hemisphere via subtle spherical shadow mask
     const step = 4;
     ctx.save();
     const imgW = Math.ceil((r * 2) / step);
@@ -682,22 +1174,19 @@ function drawOrthoGlobePlate(
         if (r2 > 1.0) continue;
         const nz = Math.sqrt(1 - r2);
         const latRad = Math.asin(Math.max(-1, Math.min(1, nz * sinPhi0 + ny * cosPhi0)));
-        const lon =
-          centerLon +
-          Math.atan2(nx, nz * cosPhi0 - ny * sinPhi0) * RAD2DEG;
+        const lon = centerLon + Math.atan2(nx, nz * cosPhi0 - ny * sinPhi0) * RAD2DEG;
         const dotSun =
           Math.sin(latRad) * Math.sin(sunVecLat) +
           Math.cos(latRad) * Math.cos(sunVecLat) * Math.cos((lon - sunVecLon) * DEG2RAD);
         if (dotSun < 0.08) {
           const depth = Math.max(0, Math.min(1, (0.08 - dotSun) / 0.34));
-          ctx.fillStyle = `rgba(3, 6, 14, ${(depth * 0.44).toFixed(3)})`;
+          ctx.fillStyle = `rgba(3, 6, 14, ${(depth * 0.4).toFixed(3)})`;
           ctx.fillRect(x, y, step + 0.5, step + 0.5);
         }
       }
     }
     ctx.restore();
 
-    // Subtle luminous twilight terminator curve
     for (const seg of solarTerminator.terminatorLine) {
       ctx.beginPath();
       let drawing = false;
@@ -707,23 +1196,23 @@ function drawOrthoGlobePlate(
           if (!drawing) {
             ctx.moveTo(p.x, p.y);
             drawing = true;
-          } else {
-            ctx.lineTo(p.x, p.y);
-          }
-        } else {
-          drawing = false;
-        }
+          } else ctx.lineTo(p.x, p.y);
+        } else drawing = false;
       }
-      ctx.strokeStyle = 'rgba(244, 211, 142, 0.45)';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(244, 211, 142, 0.38)';
+      ctx.lineWidth = 1.1;
       ctx.setLineDash([4, 4]);
       ctx.stroke();
       ctx.setLineDash([]);
     }
   }
 
-  // Draw planetary arcs (partner muted first, then luminous primary lines)
-  const drawLines = (lines: PlanetaryLine[], isPartner: boolean) => {
+  // Silk planetary arcs (48 bodies or active lens)
+  const drawPlanetaryLines = (
+    lines: PlanetaryLine[],
+    overrideColor?: string,
+    isSecondary = false,
+  ) => {
     for (const line of lines) {
       if (
         !options.useAllLines &&
@@ -731,18 +1220,17 @@ function drawOrthoGlobePlate(
       ) {
         continue;
       }
-      const color = isPartner ? '#C4CAD4' : PLANET_COLORS[line.planet].color;
+      const color = overrideColor ?? getPlanetColor(line.planet, isParchment);
       const style = ANGLE_STYLES[line.angle];
-      const dash = isPartner
-        ? [3, 5]
+      const dash = isSecondary
+        ? [5, 5]
         : style.dashArray
-          ? style.dashArray.map((n) => n * 2.2)
+          ? style.dashArray.map((n) => n * 2.0)
           : [];
 
       for (const seg of line.segments) {
         if (seg.length < 2) continue;
-
-        if (!isPartner) {
+        if (!isParchment) {
           ctx.save();
           ctx.beginPath();
           let drawing = false;
@@ -752,16 +1240,12 @@ function drawOrthoGlobePlate(
               if (!drawing) {
                 ctx.moveTo(p.x, p.y);
                 drawing = true;
-              } else {
-                ctx.lineTo(p.x, p.y);
-              }
-            } else {
-              drawing = false;
-            }
+              } else ctx.lineTo(p.x, p.y);
+            } else drawing = false;
           }
           ctx.strokeStyle = color;
-          ctx.globalAlpha = 0.22;
-          ctx.lineWidth = 6 * style.widthScale;
+          ctx.globalAlpha = (isSecondary ? 0.16 : 0.2) * lineAlphaScale;
+          ctx.lineWidth = 5.4 * style.widthScale;
           ctx.setLineDash([]);
           ctx.stroke();
           ctx.restore();
@@ -776,16 +1260,12 @@ function drawOrthoGlobePlate(
             if (!drawing) {
               ctx.moveTo(p.x, p.y);
               drawing = true;
-            } else {
-              ctx.lineTo(p.x, p.y);
-            }
-          } else {
-            drawing = false;
-          }
+            } else ctx.lineTo(p.x, p.y);
+          } else drawing = false;
         }
         ctx.strokeStyle = color;
-        ctx.globalAlpha = isPartner ? 0.34 : 0.94;
-        ctx.lineWidth = (isPartner ? 1.2 : 1.9) * style.widthScale;
+        ctx.globalAlpha = (isSecondary ? 0.72 : 0.92) * lineAlphaScale;
+        ctx.lineWidth = (isSecondary ? 1.45 : 1.75) * style.widthScale;
         ctx.setLineDash(dash);
         ctx.stroke();
         ctx.restore();
@@ -793,62 +1273,130 @@ function drawOrthoGlobePlate(
     }
   };
 
-  if (options.couplesMode && options.partnerLines) {
-    drawLines(options.partnerLines, true);
+  if (showAngleLines) {
+    if (secondaryLines && secondaryLines.length > 0) {
+      drawPlanetaryLines(secondaryLines, dualColors?.secondary ?? '#E091A3', true);
+    }
+    drawPlanetaryLines(options.lines, dualColors?.primary, false);
   }
-  drawLines(options.lines, false);
 
-  // Spherical inner limb highlight for genuine 3D orb depth
+  // Elevated Great-Circle Journey / Dual Convergence Arcs
+  for (const arc of arcs) {
+    for (const seg of arc.segments) {
+      if (seg.length < 2) continue;
+      // Soft luminous glow underneath arc
+      ctx.save();
+      ctx.beginPath();
+      let drawing = false;
+      for (let i = 0; i < seg.length; i++) {
+        const p = projectOrtho(seg[i][0], seg[i][1], centerLon, centerLat, cx, cy, r);
+        if (p.visible) {
+          if (!drawing) {
+            ctx.moveTo(p.x, p.y);
+            drawing = true;
+          } else ctx.lineTo(p.x, p.y);
+        } else drawing = false;
+      }
+      ctx.strokeStyle = arc.color;
+      ctx.globalAlpha = isParchment ? 0.26 : 0.34;
+      ctx.lineWidth = (arc.width ?? 2.6) * 2.8;
+      ctx.stroke();
+
+      // Crisp arc filament
+      ctx.globalAlpha = 0.96;
+      ctx.lineWidth = arc.width ?? 2.5;
+      ctx.setLineDash(arc.dashed ? [7, 5] : []);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Destination crosshair reticle (Edition II)
+  if (showCrosshairAtCenter) {
+    ctx.save();
+    ctx.strokeStyle = brassColor;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4.8, 0, Math.PI * 2);
+    ctx.fillStyle = isParchment ? '#1F1913' : '#F5EFE4';
+    ctx.fill();
+    ctx.strokeStyle = brassColor;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Inner spherical depth limb
   const limb = ctx.createRadialGradient(cx, cy, r * 0.72, cx, cy, r);
   limb.addColorStop(0, 'rgba(5, 9, 20, 0)');
-  limb.addColorStop(0.84, 'rgba(5, 9, 20, 0.22)');
-  limb.addColorStop(1, 'rgba(130, 175, 230, 0.28)');
+  limb.addColorStop(0.84, isParchment ? 'rgba(90, 70, 44, 0.14)' : 'rgba(5, 9, 20, 0.22)');
+  limb.addColorStop(1, isParchment ? 'rgba(90, 70, 44, 0.28)' : 'rgba(130, 175, 230, 0.26)');
   ctx.fillStyle = limb;
   ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
 
   ctx.restore();
 
-  // Crisp gold rim stroke around sphere
+  // Outer brass sphere rim
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.strokeStyle = 'rgba(212, 174, 106, 0.68)';
+  ctx.strokeStyle = isParchment ? 'rgba(122, 88, 34, 0.68)' : 'rgba(224, 190, 120, 0.72)';
   ctx.lineWidth = 1.6;
   ctx.stroke();
   ctx.restore();
 
-  // Plot visible city & origin markers over the sphere with collision avoidance
+  // Plot visible city markers with collision-aware editorial pill labels
   const boxes: { x: number; y: number; w: number; h: number }[] = [];
   for (const m of markers) {
     const p = projectOrtho(m.city.lon, m.city.lat, centerLon, centerLat, cx, cy, r);
     if (!p.visible || p.cosC < 0.08) continue;
 
     if (m.isOrigin) {
-      drawCompassStar(ctx, p.x, p.y, 10, '#F5EFE3', '#D4AE6A');
+      drawCompassStar(ctx, p.x, p.y, 9.5, isParchment ? '#FAF5EB' : '#F5EFE4', m.accentColor ?? brassColor);
       continue;
     }
 
+    const pinColor = m.isCrucible
+      ? '#E28876'
+      : m.accentColor ?? (isParchment ? '#8C3526' : '#E0BE78');
+
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 9.5, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(6, 11, 21, 0.9)';
-    ctx.fill();
-    ctx.strokeStyle = '#D4AE6A';
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
+    if (m.isCrucible) {
+      // Diamond crucible marker
+      ctx.translate(p.x, p.y);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = 'rgba(24, 10, 14, 0.94)';
+      ctx.fillRect(-6.5, -6.5, 13, 13);
+      ctx.strokeStyle = pinColor;
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(-6.5, -6.5, 13, 13);
+      ctx.restore();
+      ctx.save();
+    } else {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 8.5, 0, Math.PI * 2);
+      ctx.fillStyle = isParchment ? 'rgba(247, 241, 232, 0.94)' : 'rgba(6, 11, 21, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = pinColor;
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
 
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 3.3, 0, Math.PI * 2);
-    ctx.fillStyle = '#F5EFE3';
-    ctx.fill();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3.1, 0, Math.PI * 2);
+      ctx.fillStyle = isParchment ? pinColor : '#F5EFE4';
+      ctx.fill();
+    }
 
-    const label = m.rank ? `#${m.rank} ${m.city.name}` : m.city.name;
-    ctx.font = '600 16px "Hanken Grotesk", system-ui, sans-serif';
+    const label = m.badge ? `${m.badge} ${m.city.name}` : m.city.name;
+    ctx.font = '600 14px "Hanken Grotesk", system-ui, sans-serif';
     const bw = ctx.measureText(label).width + 16;
-    const bh = 24;
-    let lx = p.x + 14;
-    let ly = p.y - 12;
-    if (lx + bw > cx + r + 36) lx = p.x - 14 - bw;
+    const bh = 23;
+    let lx = p.x + 13;
+    let ly = p.y - 11;
+    if (lx + bw > cx + r + 42) lx = p.x - 13 - bw;
 
     const overlaps = (x: number, y: number) =>
       boxes.some(
@@ -856,10 +1404,10 @@ function drawOrthoGlobePlate(
       );
     if (overlaps(lx, ly)) {
       const tries: [number, number][] = [
-        [lx, p.y + 16],
-        [lx, p.y - 40],
-        [p.x - 14 - bw, p.y - 12],
-        [p.x - 14 - bw, p.y + 16],
+        [lx, p.y + 15],
+        [lx, p.y - 36],
+        [p.x - 13 - bw, p.y - 11],
+        [p.x - 13 - bw, p.y + 15],
       ];
       for (const [tx, ty] of tries) {
         if (!overlaps(tx, ty)) {
@@ -871,15 +1419,23 @@ function drawOrthoGlobePlate(
     }
     boxes.push({ x: lx, y: ly, w: bw, h: bh });
 
-    ctx.fillStyle = 'rgba(6, 11, 21, 0.9)';
+    ctx.fillStyle = isParchment
+      ? 'rgba(247, 241, 232, 0.95)'
+      : m.isCrucible
+        ? 'rgba(28, 12, 18, 0.94)'
+        : 'rgba(6, 11, 21, 0.92)';
     ctx.fillRect(lx, ly, bw, bh);
-    ctx.strokeStyle = 'rgba(212, 174, 106, 0.56)';
+    ctx.strokeStyle = m.isCrucible
+      ? 'rgba(226, 136, 118, 0.72)'
+      : isParchment
+        ? 'rgba(122, 88, 34, 0.56)'
+        : 'rgba(224, 190, 120, 0.56)';
     ctx.lineWidth = 1;
     ctx.strokeRect(lx, ly, bw, bh);
 
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#F5EFE3';
-    ctx.fillText(label, lx + 8, ly + 17);
+    ctx.fillStyle = isParchment ? '#1F1913' : m.isCrucible ? '#F8DDD5' : '#F5EFE4';
+    ctx.fillText(label, lx + 8, ly + 16);
     ctx.restore();
   }
 }
@@ -894,270 +1450,150 @@ function drawAngleLegendStrip(
 ) {
   const items: { label: string; dash: number[] }[] = [
     { label: 'MC Meridian', dash: [] },
-    { label: 'IC Lower', dash: [3, 4] },
+    { label: 'IC Roots', dash: [3, 4] },
     { label: 'ASC Rising', dash: [10, 5] },
     { label: 'DSC Setting', dash: [12, 4, 3, 4] },
   ];
   const step = width / items.length;
   ctx.save();
   ctx.textAlign = 'left';
-  ctx.font = '500 15px "Hanken Grotesk", system-ui, sans-serif';
+  ctx.font = '500 14px "Hanken Grotesk", system-ui, sans-serif';
   items.forEach((item, idx) => {
-    const ix = x0 + idx * step + 12;
+    const ix = x0 + idx * step + 10;
     ctx.save();
     ctx.beginPath();
-    ctx.moveTo(ix, y - 5);
-    ctx.lineTo(ix + 28, y - 5);
+    ctx.moveTo(ix, y - 4);
+    ctx.lineTo(ix + 24, y - 4);
     ctx.strokeStyle = lineColor;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.8;
     ctx.setLineDash(item.dash);
     ctx.stroke();
     ctx.restore();
 
     ctx.fillStyle = textColor;
-    ctx.fillText(item.label, ix + 36, y);
+    ctx.fillText(item.label, ix + 32, y);
   });
   ctx.restore();
 }
 
-function drawDestinationStampRow(
-  ctx: CanvasRenderingContext2D,
-  x0: number,
-  yTop: number,
-  width: number,
-  rank: number,
-  name: string,
-  country: string,
-  lat: number,
-  lon: number,
-  score: number,
-  scores: Record<Dimension, number>,
-  lineSummary: string,
-  vibe: string | undefined,
-  palette: {
-    ink: string;
-    muted: string;
-    accent: string;
-    barTrack: string;
-    rule: string;
-    stampFill: string;
-  },
-  subNote?: string,
-): number {
-  ctx.save();
-
-  // Rank number
-  ctx.textAlign = 'left';
-  ctx.fillStyle = palette.accent;
-  ctx.font = '600 22px "Azeret Mono", ui-monospace, monospace';
-  ctx.fillText(`0${rank}`, x0, yTop + 30);
-
-  // City Name
-  ctx.fillStyle = palette.ink;
-  ctx.font = '600 42px "Bodoni Moda", Georgia, serif';
-  ctx.fillText(name, x0 + 56, yTop + 32);
-
-  // Country & coordinates (Azeret Mono)
-  ctx.fillStyle = palette.muted;
-  ctx.font = '400 16px "Azeret Mono", ui-monospace, monospace';
-  ctx.fillText(
-    `${country}   ·   ${formatCoordinate(lat, lon)}`,
-    x0 + 56,
-    yTop + 60,
-  );
-
-  // Optional vibe tag on left below coords
-  let infoY = yTop + 90;
-  if (vibe) {
-    ctx.fillStyle = palette.ink;
-    ctx.font = 'italic 20px "EB Garamond", Georgia, serif';
-    ctx.fillText(vibe, x0 + 56, yTop + 88);
-    infoY = yTop + 114;
-  }
-
-  // Score Stamp Medallion (right side)
-  const stampCx = x0 + width - 46;
-  const stampCy = yTop + 34;
-  ctx.beginPath();
-  ctx.arc(stampCx, stampCy, 40, 0, Math.PI * 2);
-  ctx.fillStyle = palette.stampFill;
-  ctx.fill();
-  ctx.strokeStyle = palette.accent;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(stampCx, stampCy, 34, 0, Math.PI * 2);
-  ctx.strokeStyle = palette.accent;
-  ctx.globalAlpha = 0.48;
-  ctx.lineWidth = 0.9;
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-
-  ctx.textAlign = 'center';
-  ctx.fillStyle = palette.ink;
-  ctx.font = '600 32px "Bodoni Moda", Georgia, serif';
-  ctx.fillText(String(score), stampCx, stampCy + 8);
-  ctx.fillStyle = palette.muted;
-  ctx.font = '500 10px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillText('INDEX', stampCx, stampCy + 23);
-
-  // Active planetary line summary
-  ctx.textAlign = 'left';
-  ctx.fillStyle = palette.accent;
-  ctx.font = '500 17px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillText(lineSummary, x0 + 56, infoY);
-
-  if (subNote) {
-    ctx.fillStyle = palette.muted;
-    ctx.font = '400 15px "Hanken Grotesk", system-ui, sans-serif';
-    ctx.fillText(subNote, x0 + 56, infoY + 24);
-  }
-
-  // 5-dimension bar strip
-  const barY = infoY + (subNote ? 52 : 30);
-  const colW = (width - 56) / 5;
-  DIMENSIONS.forEach((dim, dIdx) => {
-    const bx = x0 + 56 + dIdx * colW;
-    const bw = colW - 22;
-    const val = scores[dim];
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = palette.muted;
-    ctx.font = '500 14px "Hanken Grotesk", system-ui, sans-serif';
-    ctx.fillText(dim, bx, barY);
-
-    ctx.textAlign = 'right';
-    ctx.fillStyle = palette.ink;
-    ctx.font = '500 14px "Azeret Mono", ui-monospace, monospace';
-    ctx.fillText(String(val), bx + bw, barY);
-
-    ctx.fillStyle = palette.barTrack;
-    ctx.fillRect(bx, barY + 8, bw, 4.5);
-    ctx.fillStyle = palette.accent;
-    ctx.fillRect(bx, barY + 8, Math.max(4, (bw * val) / 100), 4.5);
-  });
-
-  const endY = barY + 34;
-  ctx.strokeStyle = palette.rule;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(x0, endY);
-  ctx.lineTo(x0 + width, endY);
-  ctx.stroke();
-
-  ctx.restore();
-  return endY + 20;
-}
-
-function buildMetadataLine(options: PosterRenderOptions, hideBirthDetails: boolean): string {
+function buildPrivacyTelemetry(options: PosterRenderOptions, hideBirthDetails: boolean): string {
   const originLabel = [options.birthInput.city, options.birthInput.country]
     .filter(Boolean)
     .join(', ');
-  if (hideBirthDetails) {
-    return originLabel
-      ? `Origin: ${originLabel}   ·   Private Edition`
-      : 'Natal Locational Atlas   ·   Private Edition';
-  }
-  return `${options.birthInput.birthDate} at ${options.birthInput.birthTime} local   ·   ${originLabel || options.birthInput.tz}`;
-}
-
-function buildSubMetadataLine(options: PosterRenderOptions, hideBirthDetails: boolean): string {
   const gmst = options.lines[0]?.gmstHours ?? 0;
   const gmstH = Math.floor(gmst);
   const gmstM = Math.floor((gmst - gmstH) * 60);
-  const coordPart =
-    options.birthInput.lat !== undefined && options.birthInput.lon !== undefined
-      ? formatCoordinate(options.birthInput.lat, options.birthInput.lon)
-      : options.birthInput.tz;
+  const gmstTag = `GMST ${String(gmstH).padStart(2, '0')}h ${String(gmstM).padStart(2, '0')}m`;
+
   if (hideBirthDetails) {
-    return `GMST ${String(gmstH).padStart(2, '0')}h ${String(gmstM).padStart(2, '0')}m   ·   VSOP87 Celestial Projection`;
+    const originPart = originLabel ? `ORIGIN: ${originLabel.toUpperCase()}` : 'PRIVATE EDITION';
+    return `${originPart}   ·   48 PLANETARY LINES   ·   ${gmstTag}`;
   }
-  return `UTC ${options.timezone.utcIso.slice(0, 16).replace('T', ' ')}   ·   GMST ${String(gmstH).padStart(2, '0')}h ${String(gmstM).padStart(2, '0')}m   ·   ${coordPart}`;
+  const datePart = options.birthInput.birthDate || 'NATAL';
+  const timePart = options.birthInput.birthTime || '--:--';
+  return `${datePart}  ·  ${timePart} (${options.birthInput.tz})   ·   ${gmstTag}`;
 }
 
-/**
- * EDITION I — Celestial Nocturne (1080×1920)
- */
-function renderNocturneEdition(
-  ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
-  options: PosterRenderOptions,
-) {
-  const hideBirth = options.hideBirthDetails !== false;
-  const curatedTop = pickCuratedTop(options.topCities, 3);
-  const topCouple = options.topCoupleCities?.slice(0, 3) ?? [];
-
-  // 1. Deep cosmos backdrop
-  const bg = ctx.createRadialGradient(W / 2, 690, 120, W / 2, 740, 1260);
-  bg.addColorStop(0, '#0E1930');
-  bg.addColorStop(0.45, '#070C18');
-  bg.addColorStop(1, '#03060E');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, W, H);
-
-  // Subtle deterministic starfield — faded cleanly above the Top 3 ledger so stray dots never collide with numbers
-  const rand = seededRand(19891213 + Math.round((options.lines[0]?.gmstHours ?? 0) * 100));
-  for (let i = 0; i < 240; i++) {
+function drawStarfieldTop(ctx: CanvasRenderingContext2D, W: number, maxY: number, seed: number) {
+  const rand = seededRand(seed);
+  for (let i = 0; i < 210; i++) {
     const sx = rand() * W;
-    const sy = rand() * 1060;
-    const sr = 0.45 + Math.pow(rand(), 2.8) * 1.85;
-    const fadeBottom = sy > 880 ? Math.max(0, (1060 - sy) / 180) : 1;
-    const alpha = (0.14 + rand() * 0.6) * fadeBottom;
+    const sy = rand() * maxY;
+    const sr = 0.45 + Math.pow(rand(), 2.8) * 1.7;
+    const fadeStart = maxY * 0.78;
+    const fade = sy > fadeStart ? Math.max(0, (maxY - sy) / (maxY - fadeStart)) : 1;
+    const alpha = (0.14 + rand() * 0.56) * fade;
     if (alpha < 0.03) continue;
     ctx.fillStyle =
-      i % 9 === 0
-        ? `rgba(244, 214, 150, ${alpha.toFixed(2)})`
-        : `rgba(235, 240, 250, ${alpha.toFixed(2)})`;
+      i % 8 === 0
+        ? `rgba(224, 190, 120, ${alpha.toFixed(2)})`
+        : `rgba(238, 242, 250, ${alpha.toFixed(2)})`;
     ctx.beginPath();
     ctx.arc(sx, sy, sr, 0, Math.PI * 2);
     ctx.fill();
   }
+}
 
-  // Calm solid-gradient reading veil behind bottom Top 3 ledger
-  const ledgerVeil = ctx.createLinearGradient(0, 990, 0, 1140);
-  ledgerVeil.addColorStop(0, 'rgba(6, 11, 22, 0)');
-  ledgerVeil.addColorStop(1, 'rgba(5, 9, 19, 0.92)');
+// ============================================================================
+// EDITION I — 'nocturne': 3 Sanctuaries + 1 Crucible ("Where My Stars Come Alive")
+// ============================================================================
+
+function renderSanctuariesCrucibleEdition(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  options: PosterRenderOptions,
+  assets: PosterGeoAssets,
+) {
+  const hideBirth = options.hideBirthDetails !== false;
+  const curatedTop = pickCuratedTop(options.topCities, 3);
+  const topIds = new Set(curatedTop.map((c) => c.city.id));
+  const crucible = resolveCautionCity(options, topIds);
+
+  // 1. Midnight Obsidian Backdrop
+  const bg = ctx.createRadialGradient(W / 2, 540, 100, W / 2, 620, 1240);
+  bg.addColorStop(0, '#0E1930');
+  bg.addColorStop(0.42, '#060B17');
+  bg.addColorStop(1, '#04070F');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  drawStarfieldTop(ctx, W, 860, 19891213 + Math.round((options.lines[0]?.gmstHours ?? 0) * 100));
+
+  // Calm obsidian reading plate under ledger
+  const ledgerVeil = ctx.createLinearGradient(0, 770, 0, 880);
+  ledgerVeil.addColorStop(0, 'rgba(5, 9, 20, 0)');
+  ledgerVeil.addColorStop(1, 'rgba(5, 9, 20, 0.95)');
   ctx.fillStyle = ledgerVeil;
-  ctx.fillRect(42, 990, W - 84, H - 1032);
+  ctx.fillRect(42, 770, W - 84, H - 812);
 
-  // Engraved brass double frame
-  ctx.strokeStyle = 'rgba(212, 174, 106, 0.36)';
+  // Engraved Champagne Brass double frame
+  ctx.strokeStyle = 'rgba(224, 190, 120, 0.4)';
   ctx.lineWidth = 1.4;
   ctx.strokeRect(32, 32, W - 64, H - 64);
-  ctx.strokeStyle = 'rgba(212, 174, 106, 0.14)';
+  ctx.strokeStyle = 'rgba(224, 190, 120, 0.14)';
   ctx.lineWidth = 1;
   ctx.strokeRect(42, 42, W - 84, H - 84);
-  drawCornerTicks(ctx, 32, 32, W - 64, H - 64, 16, '#D4AE6A');
+  drawCornerTicks(ctx, 32, 32, W - 64, H - 64, 16, '#E0BE78');
 
-  // 2. Masthead
-  drawAstrolabeEmblem(ctx, W / 2, 92, 13, 'rgba(243, 237, 225, 0.55)', '#D4AE6A');
+  // 2. Co-Star Stark Luxury Masthead
+  drawAstrolabeEmblem(ctx, W / 2, 82, 12, 'rgba(245, 239, 228, 0.55)', '#E0BE78');
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#D4AE6A';
-  ctx.font = '500 16px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillText('MapYourStars · Celestial Nocturne', W / 2, 134);
+  ctx.fillStyle = '#E0BE78';
+  ctx.font = '500 14px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText('MAPYOURSTARS   ·   EDITION I   ·   3 SANCTUARIES + 1 CRUCIBLE', W / 2, 122);
 
-  ctx.fillStyle = '#F3EDE1';
-  ctx.font = '600 58px "Bodoni Moda", Georgia, serif';
-  ctx.fillText(normalizePosterTitle(options.title, 'Natal Celestial Globe'), W / 2, 200);
+  const headline = 'WHERE MY STARS COME ALIVE';
+  fitFontSize(
+    ctx,
+    headline,
+    W - 144,
+    52,
+    36,
+    (px) => `600 ${px}px "Bodoni Moda", Georgia, serif`,
+  );
+  ctx.fillStyle = '#F5EFE4';
+  ctx.fillText(headline, W / 2, 186);
 
-  ctx.fillStyle = '#9BA9C2';
-  ctx.font = '400 19px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillText(buildMetadataLine(options, hideBirth), W / 2, 238);
+  const customSub = normalizePosterTitle(options.primaryLabel || options.title, 'Personal Celestial Atlas');
+  ctx.fillStyle = '#B7C2D6';
+  ctx.font = 'italic 22px "EB Garamond", Georgia, serif';
+  ctx.fillText(customSub, W / 2, 222);
 
-  ctx.fillStyle = 'rgba(212, 174, 106, 0.85)';
-  ctx.font = '400 15px "Azeret Mono", ui-monospace, monospace';
-  ctx.fillText(buildSubMetadataLine(options, hideBirth), W / 2, 268);
+  ctx.fillStyle = 'rgba(224, 190, 120, 0.84)';
+  ctx.font = '400 13.5px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText(buildPrivacyTelemetry(options, hideBirth), W / 2, 250);
 
-  // 3. Centerpiece Orthographic 3D Earth Sphere
-  const primaryCity =
-    options.couplesMode && topCouple.length > 0
-      ? topCouple[0].city
-      : curatedTop[0]?.city ?? null;
-  const centerLon = primaryCity?.lon ?? options.birthInput.lon ?? 10;
-  const centerLatRaw = primaryCity?.lat ?? options.birthInput.lat ?? 25;
-  const centerLat = Math.max(-28, Math.min(34, centerLatRaw * 0.6));
+  // 3. Engraved Dark Globe Vignette
+  const focusPts = curatedTop.map((c) => ({ lat: c.city.lat, lon: c.city.lon }));
+  const center =
+    curatedTop[0]
+      ? {
+          lon: curatedTop[0].city.lon,
+          lat: Math.max(-26, Math.min(34, curatedTop[0].city.lat * 0.65)),
+        }
+      : computeSphericalMidpoint(focusPts);
 
   let solarTerminator = options.solarTerminator ?? null;
   if (!solarTerminator) {
@@ -1168,527 +1604,294 @@ function renderNocturneEdition(
     }
   }
 
-  const markers: { city: CityLocation; rank?: number; score?: number; isOrigin?: boolean }[] = [];
+  const markers: GlobeMarker[] = [];
   if (options.birthInput.lat !== undefined && options.birthInput.lon !== undefined) {
     markers.push({
       city: {
-        id: '__origin__',
         name: options.birthInput.city || 'Origin',
-        country: options.birthInput.country || '',
         lat: options.birthInput.lat,
         lon: options.birthInput.lon,
       },
       isOrigin: true,
     });
   }
-  if (options.couplesMode && topCouple.length > 0) {
-    topCouple.forEach((c, idx) =>
-      markers.push({ city: c.city, rank: idx + 1, score: c.coupleScore }),
-    );
-  } else {
-    curatedTop.forEach((c, idx) =>
-      markers.push({ city: c.city, rank: idx + 1, score: c.overallScore }),
-    );
+  curatedTop.forEach((c, i) => {
+    markers.push({
+      city: c.city,
+      badge: `0${i + 1}`,
+      accentColor: '#E0BE78',
+    });
+  });
+  if (crucible) {
+    markers.push({
+      city: crucible.city,
+      badge: '×',
+      isCrucible: true,
+      accentColor: '#E28876',
+    });
   }
 
-  const globeY = 636;
-  const globeR = 308;
-  drawOrthoGlobePlate(
-    ctx,
-    W / 2,
-    globeY,
-    globeR,
-    centerLon,
-    centerLat,
+  drawOrthoGlobe(ctx, {
+    cx: W / 2,
+    cy: 516,
+    r: 214,
+    centerLon: center.lon,
+    centerLat: center.lat,
+    assets,
     options,
     solarTerminator,
     markers,
-  );
-
-  // Angle legend beneath globe bezel
-  drawAngleLegendStrip(ctx, 76, 1002, W - 152, '#D4AE6A', '#9BA9C2');
-
-  // 4. Top 3 Curated Destination Stamps Ledger
-  let cursorY = 1048;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#D4AE6A';
-  ctx.font = 'italic 23px "EB Garamond", Georgia, serif';
-  ctx.fillText(
-    options.couplesMode
-      ? 'Top shared relocation destinations'
-      : 'Top curated destinations along your sky',
-    76,
-    cursorY,
-  );
-  cursorY += 14;
-  ctx.strokeStyle = 'rgba(212, 174, 106, 0.36)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(76, cursorY);
-  ctx.lineTo(W - 76, cursorY);
-  ctx.stroke();
-  cursorY += 20;
-
-  const stampPalette = {
-    ink: '#F3EDE1',
-    muted: '#9BA9C2',
-    accent: '#D4AE6A',
-    barTrack: 'rgba(155, 169, 194, 0.2)',
-    rule: 'rgba(212, 174, 106, 0.2)',
-    stampFill: 'rgba(14, 24, 44, 0.85)',
-  };
-
-  if (options.couplesMode && topCouple.length > 0) {
-    topCouple.forEach((item, idx) => {
-      const topShared = item.sharedLines
-        .slice(0, 2)
-        .map((l) => `${l.partner}: ${PLANET_GLYPHS[l.planet]} ${l.planet} ${l.angle} (${Math.round(l.distanceKm)} km)`)
-        .join('   ·   ');
-      cursorY = drawDestinationStampRow(
-        ctx,
-        76,
-        cursorY,
-        W - 152,
-        idx + 1,
-        item.city.name,
-        item.city.country,
-        item.city.lat,
-        item.city.lon,
-        item.coupleScore,
-        item.scores,
-        topShared || 'Balanced regional proximity',
-        item.city.vibe,
-        stampPalette,
-        `Partner A ${item.scoreA.overallScore}  ·  Partner B ${item.scoreB.overallScore}  ·  Balance ${item.balanceScore}%`,
-      );
-    });
-  } else {
-    curatedTop.forEach((item, idx) => {
-      const summary =
-        item.influences.length > 0
-          ? item.influences
-              .slice(0, 2)
-              .map(
-                (inf) =>
-                  `${PLANET_GLYPHS[inf.planet]} ${inf.planet} ${inf.angle} (${Math.round(inf.distanceKm)} km)`,
-              )
-              .join('   ·   ')
-          : item.closestLine
-            ? `Nearest: ${PLANET_GLYPHS[item.closestLine.planet]} ${item.closestLine.planet} ${item.closestLine.angle} (${Math.round(item.closestLine.distanceKm)} km)`
-            : 'Calm canvas outside 350 km orb';
-      cursorY = drawDestinationStampRow(
-        ctx,
-        76,
-        cursorY,
-        W - 152,
-        idx + 1,
-        item.city.name,
-        item.city.country,
-        item.city.lat,
-        item.city.lon,
-        item.overallScore,
-        item.scores,
-        summary,
-        item.city.vibe,
-        stampPalette,
-      );
-    });
-  }
-
-  // 5. Brass Colophon Footer
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#D4AE6A';
-  ctx.font = '500 16px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillText('mapyourstars.com   ·   Deterministic VSOP87 Locational Astronomy', W / 2, H - 96);
-
-  ctx.fillStyle = 'rgba(155, 169, 194, 0.78)';
-  ctx.font = '400 14px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillText(
-    'Original visualization for cultural self-reflection and exploration. Not legal, medical, financial, or relocation advice.',
-    W / 2,
-    H - 66,
-  );
-}
-
-/**
- * EDITION II — Royal Engraved Atlas (1080×1920 Warm Ivory Vellum)
- */
-function renderParchmentEdition(
-  ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
-  options: PosterRenderOptions,
-) {
-  const hideBirth = options.hideBirthDetails !== false;
-  const curatedTop = pickCuratedTop(options.topCities, 3);
-  const topCouple = options.topCoupleCities?.slice(0, 3) ?? [];
-
-  // 1. Hand-pressed warm ivory vellum paper
-  const vellum = ctx.createRadialGradient(W / 2, H * 0.42, 180, W / 2, H * 0.5, 1180);
-  vellum.addColorStop(0, '#F7F1E8');
-  vellum.addColorStop(0.65, '#F2EAE0');
-  vellum.addColorStop(1, '#E3D7C5');
-  ctx.fillStyle = vellum;
-  ctx.fillRect(0, 0, W, H);
-
-  // Fine engraved double border
-  ctx.strokeStyle = 'rgba(116, 84, 34, 0.62)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(32, 32, W - 64, H - 64);
-  ctx.strokeStyle = 'rgba(116, 84, 34, 0.28)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(42, 42, W - 84, H - 84);
-  drawCornerTicks(ctx, 32, 32, W - 64, H - 64, 18, '#7A5822');
-
-  // 2. Royal Atlas Masthead
-  drawAstrolabeEmblem(ctx, W / 2, 92, 13, 'rgba(31, 25, 19, 0.45)', '#7A5822');
-
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#7A5822';
-  ctx.font = '500 16px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillText('MapYourStars · Royal Engraved Atlas', W / 2, 134);
-
-  ctx.fillStyle = '#1F1913';
-  ctx.font = '600 58px "Bodoni Moda", Georgia, serif';
-  ctx.fillText(normalizePosterTitle(options.title, 'Natal Relocation Atlas'), W / 2, 200);
-
-  ctx.fillStyle = '#5A4B3C';
-  ctx.font = '400 19px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillText(buildMetadataLine(options, hideBirth), W / 2, 238);
-
-  ctx.fillStyle = '#7A5822';
-  ctx.font = '400 15px "Azeret Mono", ui-monospace, monospace';
-  ctx.fillText(buildSubMetadataLine(options, hideBirth), W / 2, 268);
-
-  // 3. Robinson Pseudo-Cylindrical World Engraving Plate
-  const plateX = 68;
-  const plateY = 316;
-  const plateW = W - 136;
-  const plateH = 548;
-  const rcx = plateX + plateW / 2;
-  const rcy = plateY + plateH / 2;
-  const halfW = plateW * 0.468;
-  const halfH = plateH * 0.455;
-
-  // Rectangular archival mat
-  ctx.fillStyle = '#EAE0D2';
-  ctx.fillRect(plateX, plateY, plateW, plateH);
-  ctx.strokeStyle = 'rgba(116, 84, 34, 0.48)';
-  ctx.lineWidth = 1.4;
-  ctx.strokeRect(plateX, plateY, plateW, plateH);
-
-  // Trace Robinson projection boundary path
-  const traceRobinsonOutline = () => {
-    ctx.beginPath();
-    for (let lat = -90; lat <= 90; lat += 3) {
-      const [px, py] = projectRobinson(180, lat, rcx, rcy, halfW, halfH);
-      if (lat === -90) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    for (let lon = 180; lon >= -180; lon -= 6) {
-      const [px, py] = projectRobinson(lon, 90, rcx, rcy, halfW, halfH);
-      ctx.lineTo(px, py);
-    }
-    for (let lat = 90; lat >= -90; lat -= 3) {
-      const [px, py] = projectRobinson(-180, lat, rcx, rcy, halfW, halfH);
-      ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-  };
-
-  // Fill ocean inside Robinson oval
-  ctx.save();
-  traceRobinsonOutline();
-  ctx.fillStyle = '#E4D8C5';
-  ctx.fill();
-  ctx.clip();
-
-  // Sepia graticule inside Robinson boundary
-  for (let lon = -180; lon <= 180; lon += 20) {
-    ctx.beginPath();
-    for (let lat = -90; lat <= 90; lat += 5) {
-      const [px, py] = projectRobinson(lon, lat, rcx, rcy, halfW, halfH);
-      if (lat === -90) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.strokeStyle = lon === 0 ? 'rgba(122, 88, 34, 0.34)' : 'rgba(122, 88, 34, 0.14)';
-    ctx.lineWidth = lon === 0 ? 1.1 : 0.7;
-    ctx.stroke();
-  }
-  for (let lat = -60; lat <= 60; lat += 20) {
-    ctx.beginPath();
-    for (let lon = -180; lon <= 180; lon += 6) {
-      const [px, py] = projectRobinson(lon, lat, rcx, rcy, halfW, halfH);
-      if (lon === -180) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.strokeStyle = lat === 0 ? 'rgba(122, 88, 34, 0.38)' : 'rgba(122, 88, 34, 0.14)';
-    ctx.lineWidth = lat === 0 ? 1.2 : 0.7;
-    ctx.stroke();
-  }
-
-  // Engraved landmass polygons
-  ctx.beginPath();
-  const drawRobRing = (ring: number[][]) => {
-    if (ring.length < 2) return;
-    for (let i = 0; i < ring.length; i++) {
-      const [px, py] = projectRobinson(ring[i][0], ring[i][1], rcx, rcy, halfW, halfH);
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-  };
-  for (const feature of worldLand.features) {
-    const geom = feature.geometry;
-    if (geom.type === 'Polygon') {
-      for (const ring of geom.coordinates) drawRobRing(ring);
-    } else if (geom.type === 'MultiPolygon') {
-      for (const poly of geom.coordinates) {
-        for (const ring of poly) drawRobRing(ring);
-      }
-    }
-  }
-  ctx.fillStyle = '#D7C9B3';
-  ctx.fill();
-  ctx.strokeStyle = '#735B40';
-  ctx.lineWidth = 0.85;
-  ctx.stroke();
-
-  // Mineral ink planetary curves (PARCHMENT_PLANET_COLORS)
-  const drawRobLines = (lines: PlanetaryLine[], isPartner: boolean) => {
-    for (const line of lines) {
-      if (
-        !options.useAllLines &&
-        (!options.visiblePlanets.has(line.planet) || !options.visibleAngles.has(line.angle))
-      ) {
-        continue;
-      }
-      const ink = isPartner ? '#6F665B' : PARCHMENT_PLANET_COLORS[line.planet];
-      const style = ANGLE_STYLES[line.angle];
-      const dash = isPartner
-        ? [3, 5]
-        : style.dashArray
-          ? style.dashArray.map((n) => n * 2.1)
-          : [];
-      for (const seg of line.segments) {
-        if (seg.length < 2) continue;
-        ctx.save();
-        ctx.beginPath();
-        seg.forEach(([lon, lat], idx) => {
-          const [px, py] = projectRobinson(lon, lat, rcx, rcy, halfW, halfH);
-          if (idx === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        });
-        ctx.strokeStyle = ink;
-        ctx.globalAlpha = isPartner ? 0.42 : 0.9;
-        ctx.lineWidth = (isPartner ? 1.15 : 1.75) * style.widthScale;
-        ctx.setLineDash(dash);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-  };
-  if (options.couplesMode && options.partnerLines) {
-    drawRobLines(options.partnerLines, true);
-  }
-  drawRobLines(options.lines, false);
-
-  // Subtle compass rose in open South Pacific
-  drawEngravedCompassRose(ctx, rcx - halfW * 0.72, rcy + halfH * 0.48, 28, '#5A4B3C', '#8C3526');
-
-  ctx.restore();
-
-  // Outline stroke around Robinson frame
-  ctx.save();
-  traceRobinsonOutline();
-  ctx.strokeStyle = '#7A5822';
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-  ctx.restore();
-
-  // Origin compass star & Top 3 vermilion cartographic pins
-  if (options.birthInput.lat !== undefined && options.birthInput.lon !== undefined) {
-    const [bx, by] = projectRobinson(
-      options.birthInput.lon,
-      options.birthInput.lat,
-      rcx,
-      rcy,
-      halfW,
-      halfH,
-    );
-    drawCompassStar(ctx, bx, by, 9, '#F7F1E8', '#7A5822');
-  }
-
-  const markerSource =
-    options.couplesMode && topCouple.length > 0
-      ? topCouple.map((c) => ({ city: c.city, score: c.coupleScore }))
-      : curatedTop.map((c) => ({ city: c.city, score: c.overallScore }));
-  const placed: { x: number; y: number; w: number; h: number }[] = [];
-
-  markerSource.forEach((entry, idx) => {
-    const [mx, my] = projectRobinson(entry.city.lon, entry.city.lat, rcx, rcy, halfW, halfH);
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(mx, my, 8.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#F7F1E8';
-    ctx.fill();
-    ctx.strokeStyle = '#9C3526';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(mx, my, 3, 0, Math.PI * 2);
-    ctx.fillStyle = '#9C3526';
-    ctx.fill();
-
-    const tag = `#${idx + 1} ${entry.city.name}`;
-    ctx.font = '600 15px "Hanken Grotesk", system-ui, sans-serif';
-    const bw = ctx.measureText(tag).width + 14;
-    const bh = 22;
-    let lx = mx + 12 + bw > plateX + plateW - 8 ? mx - 12 - bw : mx + 12;
-    let ly = my - 11;
-    const hit = (x: number, y: number) =>
-      placed.some(
-        (b) => x < b.x + b.w + 4 && x + bw + 4 > b.x && y < b.y + b.h + 4 && y + bh + 4 > b.y,
-      );
-    if (hit(lx, ly)) {
-      const tries: [number, number][] = [
-        [lx, my + 14],
-        [lx, my - 34],
-        [mx - 12 - bw, my - 11],
-      ];
-      for (const [tx, ty] of tries) {
-        if (!hit(tx, ty)) {
-          lx = tx;
-          ly = ty;
-          break;
-        }
-      }
-    }
-    placed.push({ x: lx, y: ly, w: bw, h: bh });
-    ctx.fillStyle = 'rgba(247, 241, 232, 0.94)';
-    ctx.fillRect(lx, ly, bw, bh);
-    ctx.strokeStyle = 'rgba(122, 88, 34, 0.55)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(lx, ly, bw, bh);
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#1F1913';
-    ctx.fillText(tag, lx + 7, ly + 16);
-    ctx.restore();
   });
 
-  // Angle legend strip beneath map
-  drawAngleLegendStrip(ctx, 76, 906, W - 152, '#7A5822', '#5A4B3C');
+  drawAngleLegendStrip(ctx, 76, 782, W - 152, '#E0BE78', '#9BA9C2');
 
-  // 4. Top 3 Curated City Ledger on Ivory Vellum
-  let cursorY = 964;
+  // 4. Three Sanctuaries Section
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#7A5822';
-  ctx.font = 'italic 24px "EB Garamond", Georgia, serif';
-  ctx.fillText(
-    options.couplesMode
-      ? 'Ledger of shared destinations'
-      : 'Ledger of top resonance destinations',
-    76,
-    cursorY,
-  );
-  cursorY += 14;
-  ctx.strokeStyle = 'rgba(122, 88, 34, 0.42)';
-  ctx.lineWidth = 1.1;
+  ctx.fillStyle = '#E0BE78';
+  ctx.font = '500 14px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText('THREE SANCTUARIES', 76, 832);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#9BA9C2';
+  ctx.font = '400 13px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText('RESONANCE INDEX', W - 76, 832);
+
+  ctx.strokeStyle = 'rgba(224, 190, 120, 0.42)';
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(76, cursorY);
-  ctx.lineTo(W - 76, cursorY);
+  ctx.moveTo(76, 846);
+  ctx.lineTo(W - 76, 846);
   ctx.stroke();
-  cursorY += 26;
 
-  const ledgerPalette = {
-    ink: '#1F1913',
-    muted: '#5A4B3C',
-    accent: '#7A5822',
-    barTrack: 'rgba(90, 75, 60, 0.16)',
-    rule: 'rgba(122, 88, 34, 0.24)',
-    stampFill: 'rgba(232, 221, 206, 0.9)',
-  };
+  let rowY = 868;
+  const rowH = 186;
+  curatedTop.forEach((item, idx) => {
+    const inf = item.influences[0] ?? item.closestLine;
+    const pColor = inf ? getPlanetColor(inf.planet, false) : '#E0BE78';
+    const lineTag = inf
+      ? `${getPlanetLabel(inf.planet).toUpperCase()} ${inf.angle}  ·  ${Math.round(inf.distanceKm)} KM`
+      : 'OPEN HORIZON  ·  NEUTRAL SKY';
+    const hook = `“${getSanctuaryHook(item)}”`;
 
-  if (options.couplesMode && topCouple.length > 0) {
-    topCouple.forEach((item, idx) => {
-      const topShared = item.sharedLines
-        .slice(0, 2)
-        .map((l) => `${l.partner}: ${PLANET_GLYPHS[l.planet]} ${l.planet} ${l.angle} (${Math.round(l.distanceKm)} km)`)
-        .join('   ·   ');
-      cursorY = drawDestinationStampRow(
-        ctx,
-        76,
-        cursorY,
-        W - 152,
-        idx + 1,
-        item.city.name,
-        item.city.country,
-        item.city.lat,
-        item.city.lon,
-        item.coupleScore,
-        item.scores,
-        topShared || 'Balanced regional proximity',
-        item.city.vibe,
-        ledgerPalette,
-        `Partner A ${item.scoreA.overallScore}  ·  Partner B ${item.scoreB.overallScore}  ·  Balance ${item.balanceScore}%`,
-      );
+    // Rank number
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#E0BE78';
+    ctx.font = '600 22px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(`0${idx + 1}`, 76, rowY + 38);
+
+    // City Name (uppercase stark contrast)
+    const cityUpper = item.city.name.toUpperCase();
+    fitFontSize(
+      ctx,
+      cityUpper,
+      W - 310,
+      40,
+      26,
+      (px) => `600 ${px}px "Bodoni Moda", Georgia, serif`,
+    );
+    ctx.fillStyle = '#F5EFE4';
+    ctx.fillText(cityUpper, 134, rowY + 40);
+
+    // Country & Coords
+    ctx.fillStyle = '#9BA9C2';
+    ctx.font = '400 14.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(
+      `${item.city.country.toUpperCase()}   ·   ${formatCoordinate(item.city.lat, item.city.lon)}`,
+      134,
+      rowY + 68,
+    );
+
+    // Planet vector glyph + exact line badge
+    if (inf) {
+      drawPlanetVectorGlyph(ctx, inf.planet, 143, rowY + 98, 9.5, pColor);
+      ctx.fillStyle = pColor;
+      ctx.font = '500 15.5px "Azeret Mono", ui-monospace, monospace';
+      ctx.fillText(lineTag, 162, rowY + 104);
+    } else {
+      ctx.fillStyle = '#E0BE78';
+      ctx.font = '500 15px "Azeret Mono", ui-monospace, monospace';
+      ctx.fillText(lineTag, 134, rowY + 104);
+    }
+
+    // Score Stamp Medallion (right)
+    const scx = W - 116;
+    const scy = rowY + 48;
+    ctx.beginPath();
+    ctx.arc(scx, scy, 36, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(13, 23, 44, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = '#E0BE78';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(scx, scy, 30, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(224, 190, 120, 0.36)';
+    ctx.lineWidth = 0.85;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#F5EFE4';
+    ctx.font = '600 30px "Bodoni Moda", Georgia, serif';
+    ctx.fillText(String(item.overallScore), scx, scy + 7);
+    ctx.fillStyle = '#9BA9C2';
+    ctx.font = '500 9.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText('MATCH', scx, scy + 22);
+
+    // Goosebumps one-liner quote
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#EAE2D3';
+    ctx.font = 'italic 23.5px "EB Garamond", Georgia, serif';
+    const hookLines = wrapTextLines(ctx, hook, W - 220, 2);
+    hookLines.forEach((ln, li) => {
+      ctx.fillText(ln, 134, rowY + 136 + li * 25);
+    });
+
+    // Subtle divider
+    if (idx < curatedTop.length - 1) {
+      ctx.strokeStyle = 'rgba(224, 190, 120, 0.18)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(76, rowY + rowH - 8);
+      ctx.lineTo(W - 76, rowY + rowH - 8);
+      ctx.stroke();
+    }
+    rowY += rowH;
+  });
+
+  // 5. Honest CRUCIBLE City Callout (Single Most DM-Triggering Element on IG Stories)
+  const cardX = 76;
+  const cardY = 1456;
+  const cardW = W - 152;
+  const cardH = 304;
+
+  ctx.save();
+  drawRoundedRectPath(ctx, cardX, cardY, cardW, cardH, 6);
+  const crucGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+  crucGrad.addColorStop(0, '#190D14');
+  crucGrad.addColorStop(1, '#0F0911');
+  ctx.fillStyle = crucGrad;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(226, 136, 118, 0.62)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Left vertical terracotta accent bar
+  ctx.fillStyle = '#E28876';
+  ctx.fillRect(cardX, cardY + 20, 4, cardH - 40);
+  ctx.restore();
+
+  if (crucible) {
+    const cPlanet = crucible.dominantLine.planet;
+    const cAngle = crucible.dominantLine.angle;
+    const cKm = Math.round(crucible.dominantLine.distanceKm);
+    const cColor = getPlanetColor(cPlanet, false);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#E28876';
+    ctx.font = '600 13.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText('CRUCIBLE ZONE   ·   THE HONEST WARNING', cardX + 28, cardY + 40);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#F0C7BE';
+    ctx.font = '500 14px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(
+      `${getPlanetLabel(cPlanet).toUpperCase()} ${cAngle}  ·  ${cKm} KM`,
+      cardX + cardW - 28,
+      cardY + 40,
+    );
+
+    ctx.strokeStyle = 'rgba(226, 136, 118, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cardX + 28, cardY + 56);
+    ctx.lineTo(cardX + cardW - 28, cardY + 56);
+    ctx.stroke();
+
+    // Planet vector emblem + CRUCIBLE: CITY
+    drawPlanetVectorGlyph(ctx, cPlanet, cardX + 44, cardY + 98, 13, cColor);
+    const crucTitle = `CRUCIBLE: ${crucible.city.name.toUpperCase()}`;
+    fitFontSize(
+      ctx,
+      crucTitle,
+      cardW - 140,
+      40,
+      26,
+      (px) => `600 ${px}px "Bodoni Moda", Georgia, serif`,
+    );
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#F8EFE8';
+    ctx.fillText(crucTitle, cardX + 68, cardY + 109);
+
+    ctx.fillStyle = '#C9A8A1';
+    ctx.font = '400 14.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(
+      `${crucible.city.country.toUpperCase()}   ·   ${formatCoordinate(crucible.city.lat, crucible.city.lon)}   ·   FRICTION ${crucible.frictionScore}`,
+      cardX + 68,
+      cardY + 138,
+    );
+
+    // Honest Goosebumps Crucible Hook
+    const crucQuote = `“${getCrucibleHook(crucible)}”`;
+    ctx.fillStyle = '#FCEAE4';
+    ctx.font = 'italic 28px "EB Garamond", Georgia, serif';
+    const qLines = wrapTextLines(ctx, crucQuote, cardW - 60, 2);
+    qLines.forEach((ln, i) => {
+      ctx.fillText(ln, cardX + 28, cardY + 186 + i * 32);
+    });
+
+    // Grounded agency note
+    const noteY = cardY + 186 + qLines.length * 32 + 12;
+    ctx.fillStyle = '#BBA5A1';
+    ctx.font = '400 16px "Hanken Grotesk", system-ui, sans-serif';
+    const nLines = wrapTextLines(ctx, crucible.cautionNote, cardW - 60, 2);
+    nLines.forEach((ln, i) => {
+      if (noteY + i * 22 < cardY + cardH - 12) {
+        ctx.fillText(ln, cardX + 28, noteY + i * 22);
+      }
     });
   } else {
-    curatedTop.forEach((item, idx) => {
-      const summary =
-        item.influences.length > 0
-          ? item.influences
-              .slice(0, 2)
-              .map(
-                (inf) =>
-                  `${PLANET_GLYPHS[inf.planet]} ${inf.planet} ${inf.angle} (${Math.round(inf.distanceKm)} km)`,
-              )
-              .join('   ·   ')
-          : item.closestLine
-            ? `Nearest: ${PLANET_GLYPHS[item.closestLine.planet]} ${item.closestLine.planet} ${item.closestLine.angle} (${Math.round(item.closestLine.distanceKm)} km)`
-            : 'Calm canvas outside 350 km orb';
-      cursorY = drawDestinationStampRow(
-        ctx,
-        76,
-        cursorY,
-        W - 152,
-        idx + 1,
-        item.city.name,
-        item.city.country,
-        item.city.lat,
-        item.city.lon,
-        item.overallScore,
-        item.scores,
-        summary,
-        item.city.vibe,
-        ledgerPalette,
-      );
-    });
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#E28876';
+    ctx.font = '600 14px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText('CRUCIBLE ZONE   ·   CLEAR MERIDIAN', cardX + 28, cardY + 44);
+    ctx.fillStyle = '#F5EFE4';
+    ctx.font = '600 34px "Bodoni Moda", Georgia, serif';
+    ctx.fillText('NO HARD CRUCIBLE IN TOP RANGE', cardX + 28, cardY + 112);
+    ctx.fillStyle = '#C9A8A1';
+    ctx.font = 'italic 24px "EB Garamond", Georgia, serif';
+    ctx.fillText(
+      '“Your primary hubs sit outside harsh Saturn, Pluto, and Mars crosshairs.”',
+      cardX + 28,
+      cardY + 168,
+    );
   }
 
-  // 5. Colophon
+  // 6. Colophon Footer
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#7A5822';
-  ctx.font = '500 16px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillText('mapyourstars.com   ·   Deterministic VSOP87 Locational Astronomy', W / 2, H - 96);
+  ctx.fillStyle = '#E0BE78';
+  ctx.font = '500 15px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText('MAPYOURSTARS.COM   ·   48 PLANETARY LINES   ·   VSOP87 ASTRONOMY', W / 2, H - 96);
 
-  ctx.fillStyle = '#5A4B3C';
-  ctx.font = '400 14px "Hanken Grotesk", system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(155, 169, 194, 0.72)';
+  ctx.font = '400 13.5px "Hanken Grotesk", system-ui, sans-serif';
   ctx.fillText(
-    'Original visualization for cultural self-reflection and exploration. Not legal, medical, financial, or relocation advice.',
+    'Computed privately in your browser · Original visualization for cultural self-reflection and exploration.',
     W / 2,
     H - 66,
   );
 }
 
-/**
- * EDITION III — Destination Boarding Pass (1080×1920 Vintage-Luxury Celestial Ticket)
- */
-function renderBoardingPassEdition(
+// ============================================================================
+// EDITION II — 'boarding': Relocated Alter-Ego Pass (Flighty-Grade First Class)
+// ============================================================================
+
+function renderAlterEgoBoardingPassEdition(
   ctx: CanvasRenderingContext2D,
   W: number,
   H: number,
   options: PosterRenderOptions,
+  assets: PosterGeoAssets,
 ) {
   const isParchment = options.theme === 'parchment';
   const hideBirth = options.hideBirthDetails !== false;
@@ -1697,37 +1900,29 @@ function renderBoardingPassEdition(
   if (!target) return;
 
   const bgOuter = isParchment ? '#E3D7C5' : '#04070F';
-  const cardBg = isParchment ? '#F7F1E7' : '#0B1222';
-  const stubBg = isParchment ? '#EFE6D7' : '#080E1B';
-  const ink = isParchment ? '#1F1913' : '#F3EDE1';
+  const cardBg = isParchment ? '#F7F1E7' : '#0A1120';
+  const stubBg = isParchment ? '#EFE6D7' : '#070D1A';
+  const plaqueBg = isParchment ? 'rgba(232, 220, 200, 0.72)' : 'rgba(15, 25, 46, 0.9)';
+  const ink = isParchment ? '#1F1913' : '#F5EFE4';
   const muted = isParchment ? '#5A4B3C' : '#9BA9C2';
-  const accent = isParchment ? '#7A5822' : '#D4AE6A';
-  const rule = isParchment ? 'rgba(122, 88, 34, 0.28)' : 'rgba(212, 174, 106, 0.28)';
-  const ruleStrong = isParchment ? 'rgba(122, 88, 34, 0.62)' : 'rgba(212, 174, 106, 0.56)';
-  const planetPalette = (p: Planet) =>
-    isParchment ? PARCHMENT_PLANET_COLORS[p] : PLANET_COLORS[p].color;
+  const accent = isParchment ? '#7A5822' : '#E0BE78';
+  const rule = isParchment ? 'rgba(122, 88, 34, 0.28)' : 'rgba(224, 190, 120, 0.28)';
+  const ruleStrong = isParchment ? 'rgba(122, 88, 34, 0.62)' : 'rgba(224, 190, 120, 0.58)';
 
   // Outer mat
   ctx.fillStyle = bgOuter;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle decorative border outside ticket
   if (!isParchment) {
-    const rand = seededRand(4242 + Math.round(target.city.lon * 10));
-    for (let i = 0; i < 140; i++) {
-      ctx.fillStyle = `rgba(243, 237, 225, ${(0.1 + rand() * 0.35).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(rand() * W, rand() * H, 0.6 + rand() * 1.1, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    drawStarfieldTop(ctx, W, H, 4242 + Math.round(target.city.lon * 10));
   }
 
-  // Ticket silhouette with semicircular perforation punch-outs
+  // Ticket silhouette with semicircular perforated tear notches
   const tx = 64;
-  const ty = 64;
+  const ty = 58;
   const tw = W - 128;
-  const th = H - 128;
-  const perfY = 1438;
+  const th = H - 116;
+  const perfY = 1468;
   const notchR = 26;
 
   const traceTicket = () => {
@@ -1748,9 +1943,8 @@ function renderBoardingPassEdition(
     ctx.closePath();
   };
 
-  // Ticket drop shadow + surface
   ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.34)';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.36)';
   ctx.shadowBlur = 42;
   ctx.shadowOffsetY = 16;
   traceTicket();
@@ -1758,7 +1952,7 @@ function renderBoardingPassEdition(
   ctx.fill();
   ctx.restore();
 
-  // Stub shaded background clipped inside ticket
+  // Stub shaded zone
   ctx.save();
   traceTicket();
   ctx.clip();
@@ -1766,7 +1960,7 @@ function renderBoardingPassEdition(
   ctx.fillRect(tx, perfY, tw, ty + th - perfY);
   ctx.restore();
 
-  // Double engraved frame inside ticket
+  // Engraved outer & inner borders
   ctx.save();
   traceTicket();
   ctx.strokeStyle = ruleStrong;
@@ -1776,260 +1970,73 @@ function renderBoardingPassEdition(
 
   ctx.strokeStyle = rule;
   ctx.lineWidth = 1;
-  ctx.strokeRect(tx + 22, ty + 22, tw - 44, perfY - ty - 48);
+  ctx.strokeRect(tx + 20, ty + 20, tw - 40, perfY - ty - 42);
 
-  // Header strip
-  const code = target.city.name
-    .replace(/[^A-Za-z]/g, '')
-    .toUpperCase()
-    .slice(0, 3)
-    .padEnd(3, 'X');
-  const hashNum = Math.abs(Math.round(target.city.lat * 17 + target.city.lon * 13)) % 900 + 100;
-  const serial = `MYS-${code}-${hashNum}`;
+  // Carrier header strip
+  const destCode = toCityCode(target.city.name);
+  const originCity = options.birthInput.city || 'ORIGIN';
+  const originCode = toCityCode(originCity);
+  const hashNum = (Math.abs(Math.round(target.city.lat * 17 + target.city.lon * 13)) % 900) + 100;
+  const serial = `MYS-${destCode}-${hashNum}`;
 
-  drawAstrolabeEmblem(ctx, tx + 68, ty + 76, 15, muted, accent);
+  drawAstrolabeEmblem(ctx, tx + 64, ty + 70, 14, muted, accent);
   ctx.textAlign = 'left';
   ctx.fillStyle = ink;
   ctx.font = '600 22px "Bodoni Moda", Georgia, serif';
-  ctx.fillText('MapYourStars', tx + 102, ty + 73);
+  ctx.fillText('MapYourStars', tx + 96, ty + 67);
   ctx.fillStyle = accent;
-  ctx.font = '500 13px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillText('Celestial Destination Boarding Pass', tx + 102, ty + 94);
+  ctx.font = '500 12.5px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText('EDITION II  ·  RELOCATED ALTER-EGO PASS', tx + 96, ty + 88);
 
   ctx.textAlign = 'right';
+  ctx.fillStyle = ink;
+  ctx.font = '500 14.5px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText(serial, tx + tw - 46, ty + 68);
   ctx.fillStyle = muted;
-  ctx.font = '400 15px "Azeret Mono", ui-monospace, monospace';
-  ctx.fillText(serial, tx + tw - 54, ty + 82);
+  ctx.font = '400 12px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText(hideBirth ? 'FIRST CLASS · PRIVATE' : 'FIRST CLASS · TIMESTAMPED', tx + tw - 46, ty + 88);
 
-  // Divider below header
   ctx.strokeStyle = rule;
   ctx.beginPath();
-  ctx.moveTo(tx + 44, ty + 126);
-  ctx.lineTo(tx + tw - 44, ty + 126);
+  ctx.moveTo(tx + 44, ty + 114);
+  ctx.lineTo(tx + tw - 44, ty + 114);
   ctx.stroke();
 
-  // Origin → Destination Route Line
-  const originCity = options.birthInput.city || 'Origin';
+  // Flighty Route Strip
   ctx.textAlign = 'center';
   ctx.fillStyle = muted;
-  ctx.font = '400 16px "Azeret Mono", ui-monospace, monospace';
+  ctx.font = '500 15px "Azeret Mono", ui-monospace, monospace';
   ctx.fillText(
-    `${originCity.toUpperCase()}   ──────  ✦  ──────   ${code}`,
+    `${originCode} (${originCity.toUpperCase()})   ─────  ✦  ─────   ${destCode}`,
     W / 2,
-    ty + 178,
+    ty + 150,
   );
 
-  // Huge Editorial City Name (auto-scaled to never overflow)
-  const cityText = target.city.name;
-  let cityFontSize = 104;
-  ctx.font = `600 ${cityFontSize}px "Bodoni Moda", Georgia, serif`;
-  while (ctx.measureText(cityText).width > tw - 110 && cityFontSize > 48) {
-    cityFontSize -= 4;
-    ctx.font = `600 ${cityFontSize}px "Bodoni Moda", Georgia, serif`;
-  }
+  // Monumental Destination City Name
+  const cityUpper = target.city.name.toUpperCase();
+  fitFontSize(
+    ctx,
+    cityUpper,
+    tw - 108,
+    88,
+    46,
+    (px) => `600 ${px}px "Bodoni Moda", Georgia, serif`,
+  );
   ctx.fillStyle = ink;
-  ctx.fillText(cityText, W / 2, ty + 292);
+  ctx.fillText(cityUpper, W / 2, ty + 240);
 
-  // Country & Coordinates
   ctx.fillStyle = accent;
-  ctx.font = '500 22px "Hanken Grotesk", system-ui, sans-serif';
+  ctx.font = '500 17px "Azeret Mono", ui-monospace, monospace';
+  const regionMeta = target.city.region
+    ? `${target.city.country.toUpperCase()}  ·  ${target.city.region.toUpperCase()}`
+    : target.city.country.toUpperCase();
   ctx.fillText(
-    target.city.region
-      ? `${target.city.country}   ·   ${target.city.region}`
-      : target.city.country,
+    `${regionMeta}   ·   ${formatCoordinate(target.city.lat, target.city.lon)}`,
     W / 2,
-    ty + 338,
+    ty + 278,
   );
 
-  ctx.fillStyle = muted;
-  ctx.font = '400 18px "Azeret Mono", ui-monospace, monospace';
-  ctx.fillText(formatCoordinate(target.city.lat, target.city.lon), W / 2, ty + 372);
-
-  // Vibe / Tagline
-  const answer = getCityAnswerSummary(target);
-  ctx.fillStyle = ink;
-  ctx.font = 'italic 26px "EB Garamond", Georgia, serif';
-  ctx.fillText(target.city.vibe || answer.vibeTag, W / 2, ty + 422);
-
-  if (target.city.tagline) {
-    ctx.fillStyle = muted;
-    ctx.font = 'italic 20px "EB Garamond", Georgia, serif';
-    const tLines = wrapTextLines(ctx, target.city.tagline, tw - 140, 2);
-    tLines.forEach((ln, i) => {
-      ctx.fillText(ln, W / 2, ty + 458 + i * 28);
-    });
-  }
-
-  // Centerpiece Mini Orthographic Globe focused DIRECTLY on destination city!
-  const miniR = 222;
-  const miniCy = ty + 738;
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(W / 2, miniCy, miniR + 12, 0, Math.PI * 2);
-  ctx.strokeStyle = rule;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(W / 2, miniCy, miniR, 0, Math.PI * 2);
-  ctx.clip();
-
-  ctx.fillStyle = isParchment ? '#E4D8C5' : '#091122';
-  ctx.fillRect(W / 2 - miniR, miniCy - miniR, miniR * 2, miniR * 2);
-
-  // Light spherical graticule
-  ctx.strokeStyle = isParchment ? 'rgba(122, 88, 34, 0.16)' : 'rgba(212, 174, 106, 0.12)';
-  ctx.lineWidth = 0.7;
-  for (let lon = -180; lon < 180; lon += 30) {
-    ctx.beginPath();
-    let d = false;
-    for (let lat = -84; lat <= 84; lat += 6) {
-      const p = projectOrtho(lon, lat, target.city.lon, target.city.lat, W / 2, miniCy, miniR);
-      if (p.visible) {
-        if (!d) {
-          ctx.moveTo(p.x, p.y);
-          d = true;
-        } else ctx.lineTo(p.x, p.y);
-      } else d = false;
-    }
-    ctx.stroke();
-  }
-  for (let lat = -60; lat <= 60; lat += 30) {
-    ctx.beginPath();
-    let d = false;
-    for (let lon = -180; lon <= 180; lon += 6) {
-      const p = projectOrtho(lon, lat, target.city.lon, target.city.lat, W / 2, miniCy, miniR);
-      if (p.visible) {
-        if (!d) {
-          ctx.moveTo(p.x, p.y);
-          d = true;
-        } else ctx.lineTo(p.x, p.y);
-      } else d = false;
-    }
-    ctx.stroke();
-  }
-
-  // Land polygons
-  ctx.beginPath();
-  for (const feature of worldLand.features) {
-    const geom = feature.geometry;
-    if (geom.type === 'Polygon') {
-      for (const ring of geom.coordinates) {
-        traceOrthoRing(ctx, ring, target.city.lon, target.city.lat, W / 2, miniCy, miniR);
-      }
-    } else if (geom.type === 'MultiPolygon') {
-      for (const poly of geom.coordinates) {
-        for (const ring of poly) {
-          traceOrthoRing(ctx, ring, target.city.lon, target.city.lat, W / 2, miniCy, miniR);
-        }
-      }
-    }
-  }
-  ctx.fillStyle = isParchment ? '#D3C3AB' : '#162440';
-  ctx.fill();
-  ctx.strokeStyle = isParchment ? '#735B40' : 'rgba(212, 174, 106, 0.42)';
-  ctx.lineWidth = 0.8;
-  ctx.stroke();
-
-  // Planetary lines running through destination hemisphere
-  for (const line of options.lines) {
-    if (
-      !options.useAllLines &&
-      (!options.visiblePlanets.has(line.planet) || !options.visibleAngles.has(line.angle))
-    ) {
-      continue;
-    }
-    const style = ANGLE_STYLES[line.angle];
-    ctx.save();
-    ctx.strokeStyle = planetPalette(line.planet);
-    ctx.globalAlpha = 0.9;
-    ctx.lineWidth = 1.9 * style.widthScale;
-    ctx.setLineDash(style.dashArray ? style.dashArray.map((n) => n * 2) : []);
-    for (const seg of line.segments) {
-      ctx.beginPath();
-      let d = false;
-      for (let i = 0; i < seg.length; i++) {
-        const p = projectOrtho(
-          seg[i][0],
-          seg[i][1],
-          target.city.lon,
-          target.city.lat,
-          W / 2,
-          miniCy,
-          miniR,
-        );
-        if (p.visible) {
-          if (!d) {
-            ctx.moveTo(p.x, p.y);
-            d = true;
-          } else ctx.lineTo(p.x, p.y);
-        } else d = false;
-      }
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  // Crosshair reticle centered on destination
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 1.3;
-  ctx.beginPath();
-  ctx.arc(W / 2, miniCy, 18, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(W / 2, miniCy, 5, 0, Math.PI * 2);
-  ctx.fillStyle = ink;
-  ctx.fill();
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
-  ctx.restore();
-
-  ctx.strokeStyle = ruleStrong;
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.arc(W / 2, miniCy, miniR, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Telemetry Row: Closest Active Line & Relocated Chart Seal
-  const rowY = ty + 1004;
-  ctx.strokeStyle = rule;
-  ctx.beginPath();
-  ctx.moveTo(tx + 54, rowY);
-  ctx.lineTo(tx + tw - 54, rowY);
-  ctx.stroke();
-
-  const closest = target.influences[0] ?? target.closestLine;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = muted;
-  ctx.font = '500 14px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillText('Closest planetary line', tx + 54, rowY + 34);
-
-  if (closest) {
-    const color = planetPalette(closest.planet);
-    // Bright mineral accent dot + crisp ivory/ink title so muted planets like Saturn stay vivid
-    ctx.beginPath();
-    ctx.arc(tx + 63, rowY + 66, 7.5, 0, Math.PI * 2);
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 1.1;
-    ctx.stroke();
-
-    ctx.fillStyle = ink;
-    ctx.font = '600 32px "Bodoni Moda", Georgia, serif';
-    ctx.fillText(`${closest.planet} ${closest.angle}`, tx + 82, rowY + 76);
-
-    ctx.fillStyle = muted;
-    ctx.font = '400 16px "Azeret Mono", ui-monospace, monospace';
-    ctx.fillText(`${Math.round(closest.distanceKm)} km from city center`, tx + 54, rowY + 108);
-  } else {
-    ctx.fillStyle = ink;
-    ctx.font = '500 26px "EB Garamond", Georgia, serif';
-    ctx.fillText('Neutral horizon zone', tx + 54, rowY + 76);
-  }
-
-  // Relocated Chart Seal (computed cleanly if not precomputed, rendered with crisp vector zodiac glyphs!)
+  // Compute Relocated Chart + Natal Rising Sign for the Alter-Ego Headline!
   let reloc: RelocatedChartResult | null = options.relocatedChart ?? null;
   if (!reloc) {
     try {
@@ -2038,69 +2045,247 @@ function renderBoardingPassEdition(
       reloc = null;
     }
   }
+  const natalRising = resolveNatalRising(options);
 
-  const sealX = tx + tw - 210;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = muted;
-  ctx.font = '500 14px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillText('Relocated chart seal', sealX - 110, rowY + 34);
+  // PROMINENT ALTER-EGO PLAQUE
+  const pqX = tx + 44;
+  const pqY = ty + 306;
+  const pqW = tw - 88;
+  const pqH = 192;
+
+  ctx.save();
+  drawRoundedRectPath(ctx, pqX, pqY, pqW, pqH, 5);
+  ctx.fillStyle = plaqueBg;
+  ctx.fill();
+  ctx.strokeStyle = ruleStrong;
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.restore();
 
   if (reloc) {
-    const ascPrefix = 'ASC';
-    ctx.fillStyle = ink;
-    ctx.font = '600 28px "Bodoni Moda", Georgia, serif';
-    ctx.fillText(ascPrefix, sealX - 110, rowY + 74);
-    const ascPrefixW = ctx.measureText(ascPrefix).width;
-    drawZodiacVectorGlyph(ctx, reloc.ascSign, sealX - 110 + ascPrefixW + 22, rowY + 65, 13, accent);
-    ctx.fillText(reloc.ascSign, sealX - 110 + ascPrefixW + 42, rowY + 74);
+    const relocSign = reloc.ascSign;
+    const alterHeadline = natalRising
+      ? `NATAL ${natalRising.toUpperCase()} RISING  →  IN ${cityUpper}: ${relocSign.toUpperCase()} RISING`
+      : `IN ${cityUpper}: ${relocSign.toUpperCase()} RISING  ·  ${reloc.mcSign.toUpperCase()} MC`;
 
-    const mcPrefix = 'Midheaven';
+    // Top eyebrow with flanking zodiac vector seals
+    ctx.textAlign = 'center';
     ctx.fillStyle = accent;
-    ctx.font = '500 23px "EB Garamond", Georgia, serif';
-    ctx.fillText(mcPrefix, sealX - 110, rowY + 108);
-    const mcPrefixW = ctx.measureText(mcPrefix).width;
-    drawZodiacVectorGlyph(ctx, reloc.mcSign, sealX - 110 + mcPrefixW + 19, rowY + 100, 11.5, accent);
-    ctx.fillText(reloc.mcSign, sealX - 110 + mcPrefixW + 36, rowY + 108);
+    ctx.font = '600 13.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(
+      natalRising
+        ? `HORIZON IDENTITY SHIFT   ·   ${natalRising.toUpperCase()} → ${relocSign.toUpperCase()}`
+        : `RELOCATED HORIZON SEAL   ·   ${relocSign.toUpperCase()} RISING`,
+      W / 2,
+      pqY + 34,
+    );
+
+    if (natalRising) {
+      drawZodiacVectorGlyph(ctx, natalRising, pqX + 42, pqY + 46, 15, muted);
+      drawZodiacVectorGlyph(ctx, relocSign, pqX + pqW - 42, pqY + 46, 17, accent);
+    } else {
+      drawZodiacVectorGlyph(ctx, relocSign, pqX + 42, pqY + 46, 16, accent);
+      drawZodiacVectorGlyph(ctx, reloc.mcSign, pqX + pqW - 42, pqY + 46, 16, accent);
+    }
+
+    // Main bold Alter-Ego Headline (auto-scaled to never clip)
+    fitFontSize(
+      ctx,
+      alterHeadline,
+      pqW - 56,
+      30,
+      19,
+      (px) => `600 ${px}px "Bodoni Moda", Georgia, serif`,
+    );
+    ctx.fillStyle = ink;
+    ctx.fillText(alterHeadline, W / 2, pqY + 86);
+
+    // Goosebumps shift subline
+    const shiftNarrative = natalRising
+      ? getRelocatedRisingShiftNarrative(natalRising, relocSign, target.city.name)
+      : {
+          headline: `In ${target.city.name}, ${relocSign} Rising steps straight to the front.`,
+          body: getSanctuaryHook(target),
+        };
+    ctx.fillStyle = isParchment ? '#3C3024' : '#E7DEC9';
+    ctx.font = 'italic 23px "EB Garamond", Georgia, serif';
+    const shiftLines = wrapTextLines(ctx, `“${shiftNarrative.headline}”`, pqW - 56, 2);
+    shiftLines.forEach((ln, idx) => {
+      ctx.fillText(ln, W / 2, pqY + 130 + idx * 28);
+    });
   }
 
-  // 5-Dimension Bar Strip + Composite Index
-  const dimY = rowY + 158;
+  // Centerpiece Mini Orthographic Globe focused directly on destination
+  const miniR = 198;
+  const miniCy = ty + 738;
+  drawOrthoGlobe(ctx, {
+    cx: W / 2,
+    cy: miniCy,
+    r: miniR,
+    centerLon: target.city.lon,
+    centerLat: target.city.lat,
+    assets,
+    options,
+    isParchment,
+    showCrosshairAtCenter: true,
+    lineAlphaScale: 0.95,
+  });
+
+  // Engraved Circular Relocated Zodiac Seal stamped beside lower-right globe quadrant
+  if (reloc) {
+    const sealCx = tx + tw - 118;
+    const sealCy = miniCy + 132;
+    const sealR = 54;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(sealCx, sealCy, sealR, 0, Math.PI * 2);
+    ctx.fillStyle = isParchment ? '#F4ECE0' : '#0B1325';
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(sealCx, sealCy, sealR - 7, 0, Math.PI * 2);
+    ctx.strokeStyle = rule;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    drawZodiacVectorGlyph(ctx, reloc.ascSign, sealCx, sealCy - 10, 17, accent);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = ink;
+    ctx.font = '600 11.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(reloc.ascSign.toUpperCase(), sealCx, sealCy + 22);
+    ctx.fillStyle = muted;
+    ctx.font = '400 10px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(`ASC ${Math.round(reloc.ascDegree)}°`, sealCx, sealCy + 36);
+    ctx.restore();
+  }
+
+  // Flighty-Grade Planetary Gate Telemetry Grid
+  const gateY = ty + 984;
   ctx.strokeStyle = rule;
   ctx.beginPath();
-  ctx.moveTo(tx + 54, dimY);
-  ctx.lineTo(tx + tw - 54, dimY);
+  ctx.moveTo(tx + 44, gateY);
+  ctx.lineTo(tx + tw - 44, gateY);
   ctx.stroke();
 
-  const barAreaW = tw - 240;
+  const closest = target.influences[0] ?? target.closestLine;
+  const gatePlanetLabel = closest ? `${getPlanetLabel(closest.planet).toUpperCase()} ${closest.angle}` : 'OPEN SKY';
+  const gateKm = closest ? `${Math.round(closest.distanceKm)} KM` : '350+ KM';
+
+  // 3 clean columns
+  const col1X = tx + 46;
+  const col2X = tx + tw * 0.44;
+  const col3X = tx + tw - 46;
+
+  // Vertical rules
+  ctx.strokeStyle = rule;
+  ctx.beginPath();
+  ctx.moveTo(tx + tw * 0.41, gateY + 18);
+  ctx.lineTo(tx + tw * 0.41, gateY + 128);
+  ctx.moveTo(tx + tw * 0.72, gateY + 18);
+  ctx.lineTo(tx + tw * 0.72, gateY + 128);
+  ctx.stroke();
+
+  // Col 1: Planetary Gate
+  ctx.textAlign = 'left';
+  ctx.fillStyle = muted;
+  ctx.font = '500 12.5px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText('PLANETARY GATE', col1X, gateY + 34);
+
+  if (closest) {
+    const pColor = getPlanetColor(closest.planet, isParchment);
+    drawPlanetVectorGlyph(ctx, closest.planet, col1X + 12, gateY + 72, 12, pColor);
+    fitFontSize(
+      ctx,
+      gatePlanetLabel,
+      tw * 0.31,
+      28,
+      19,
+      (px) => `600 ${px}px "Bodoni Moda", Georgia, serif`,
+    );
+    ctx.fillStyle = ink;
+    ctx.fillText(gatePlanetLabel, col1X + 34, gateY + 81);
+  } else {
+    ctx.fillStyle = ink;
+    ctx.font = '600 26px "Bodoni Moda", Georgia, serif';
+    ctx.fillText('OPEN HORIZON', col1X, gateY + 81);
+  }
+  ctx.fillStyle = accent;
+  ctx.font = '400 14.5px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText(`${gateKm} FROM CENTER`, col1X, gateY + 114);
+
+  // Col 2: Relocated Angles
+  ctx.textAlign = 'left';
+  ctx.fillStyle = muted;
+  ctx.font = '500 12.5px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText('RELOCATED ANGLES', col2X, gateY + 34);
+
+  if (reloc) {
+    ctx.fillStyle = ink;
+    ctx.font = '600 25px "Bodoni Moda", Georgia, serif';
+    ctx.fillText(`ASC ${reloc.ascSign}`, col2X, gateY + 78);
+    ctx.fillStyle = accent;
+    ctx.font = '400 15px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(`MC ${reloc.mcSign.toUpperCase()} ${Math.round(reloc.mcDegree)}°`, col2X, gateY + 114);
+  }
+
+  // Col 3: Match Index
+  ctx.textAlign = 'right';
+  ctx.fillStyle = muted;
+  ctx.font = '500 12.5px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText('MATCH INDEX', col3X, gateY + 34);
+
+  ctx.fillStyle = accent;
+  ctx.font = '600 58px "Bodoni Moda", Georgia, serif';
+  ctx.fillText(String(target.overallScore), col3X, gateY + 94);
+
+  ctx.fillStyle = muted;
+  ctx.font = '400 12.5px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText('OF 100 SCORE', col3X, gateY + 118);
+
+  // 5-Dimension Telemetry Bars
+  const dimY = gateY + 154;
+  ctx.strokeStyle = rule;
+  ctx.beginPath();
+  ctx.moveTo(tx + 44, dimY);
+  ctx.lineTo(tx + tw - 44, dimY);
+  ctx.stroke();
+
+  const barAreaW = tw - 88;
   const colW = barAreaW / 5;
   DIMENSIONS.forEach((dim, i) => {
-    const bx = tx + 54 + i * colW;
-    const bw = colW - 20;
+    const bx = tx + 44 + i * colW;
+    const bw = colW - 18;
     const val = target.scores[dim];
     ctx.textAlign = 'left';
     ctx.fillStyle = muted;
-    ctx.font = '500 14px "Hanken Grotesk", system-ui, sans-serif';
-    ctx.fillText(dim, bx, dimY + 42);
+    ctx.font = '500 13.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(dim.toUpperCase(), bx, dimY + 38);
     ctx.textAlign = 'right';
     ctx.fillStyle = ink;
-    ctx.font = '500 15px "Azeret Mono", ui-monospace, monospace';
-    ctx.fillText(String(val), bx + bw, dimY + 42);
+    ctx.font = '600 14.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(String(val), bx + bw, dimY + 38);
     ctx.fillStyle = isParchment ? 'rgba(90, 75, 60, 0.16)' : 'rgba(155, 169, 194, 0.2)';
-    ctx.fillRect(bx, dimY + 52, bw, 6);
+    ctx.fillRect(bx, dimY + 48, bw, 5.5);
     ctx.fillStyle = accent;
-    ctx.fillRect(bx, dimY + 52, Math.max(4, (bw * val) / 100), 6);
+    ctx.fillRect(bx, dimY + 48, Math.max(4, (bw * val) / 100), 5.5);
   });
 
-  // Composite Score Stamp right of bars
-  ctx.textAlign = 'right';
+  // Tabular gate summary line above tear perforation
+  ctx.textAlign = 'center';
   ctx.fillStyle = accent;
-  ctx.font = '600 62px "Bodoni Moda", Georgia, serif';
-  ctx.fillText(String(target.overallScore), tx + tw - 54, dimY + 62);
-  ctx.fillStyle = muted;
-  ctx.font = '500 12px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillText('RESONANCE INDEX', tx + tw - 54, dimY + 84);
+  ctx.font = '500 14px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText(
+    `GATE: ${gatePlanetLabel}   ·   ${gateKm}   ·   MATCH ${target.overallScore}   ·   48 LINES VSOP87`,
+    W / 2,
+    perfY - 38,
+  );
 
-  // Subtle horizontal perforated tear line
+  // Perforated Tear Line
   ctx.save();
   ctx.strokeStyle = ruleStrong;
   ctx.lineWidth = 1.6;
@@ -2111,44 +2296,49 @@ function renderBoardingPassEdition(
   ctx.stroke();
   ctx.restore();
 
-  // Lower Stub — Editorial Reading + Subject + Meridian Barcode
-  const stubY = perfY + 56;
+  // Lower Tear-Off Stub
+  const stubY = perfY + 46;
   ctx.textAlign = 'left';
   ctx.fillStyle = muted;
-  ctx.font = '500 13px "Hanken Grotesk", system-ui, sans-serif';
-  ctx.fillText('Traveler & chart note', tx + 54, stubY);
+  ctx.font = '500 12.5px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText('TRAVELER INSCRIPTION', tx + 48, stubY);
 
+  const travelerName = normalizePosterTitle(
+    options.primaryLabel || options.title,
+    'Personal Horizon Pass',
+  );
   ctx.fillStyle = ink;
   ctx.font = '600 28px "Bodoni Moda", Georgia, serif';
-  ctx.fillText(normalizePosterTitle(options.title, 'Personal Transit Pass'), tx + 54, stubY + 38);
+  ctx.fillText(travelerName, tx + 48, stubY + 38);
 
   if (!hideBirth) {
     ctx.fillStyle = accent;
-    ctx.font = '400 15px "Azeret Mono", ui-monospace, monospace';
+    ctx.font = '400 14px "Azeret Mono", ui-monospace, monospace';
     ctx.fillText(
       `${options.birthInput.birthDate} · ${options.birthInput.birthTime} (${options.birthInput.tz})`,
-      tx + 54,
+      tx + 48,
       stubY + 66,
     );
   } else {
     ctx.fillStyle = muted;
-    ctx.font = '400 14px "Azeret Mono", ui-monospace, monospace';
-    ctx.fillText('Private Edition · Birth date & time concealed', tx + 54, stubY + 66);
+    ctx.font = '400 13.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText('PRIVACY-SAFE PASS  ·  BIRTH TIMESTAMP CONCEALED', tx + 48, stubY + 66);
   }
 
   // Concise verdict note inside stub
-  ctx.fillStyle = muted;
-  ctx.font = 'italic 20px "EB Garamond", Georgia, serif';
-  const verdictLines = wrapTextLines(ctx, answer.verdict, tw - 110, 2);
+  const answer = getCityAnswerSummary(target);
+  ctx.fillStyle = isParchment ? '#4B3D2F' : '#CBD4E4';
+  ctx.font = 'italic 21px "EB Garamond", Georgia, serif';
+  const verdictLines = wrapTextLines(ctx, answer.verdict, tw - 96, 2);
   verdictLines.forEach((ln, i) => {
-    ctx.fillText(ln, tx + 54, stubY + 104 + i * 26);
+    ctx.fillText(ln, tx + 48, stubY + 104 + i * 26);
   });
 
-  // Artistic Meridian-Tick Barcode across bottom of stub
-  const bcX = tx + 54;
-  const bcY = stubY + 178;
-  const bcW = tw - 108;
-  const bcH = 72;
+  // Artistic Meridian-Tick Barcode
+  const bcX = tx + 48;
+  const bcY = stubY + 174;
+  const bcW = tw - 96;
+  const bcH = 66;
   const randBar = seededRand(
     Math.abs(Math.round((target.city.lat + 90) * 97 + (target.city.lon + 180) * 41)) +
       Math.round((options.lines[0]?.gmstHours ?? 1) * 31),
@@ -2158,7 +2348,7 @@ function renderBoardingPassEdition(
     const barW = randBar() > 0.65 ? 5 : randBar() > 0.3 ? 3 : 1.5;
     const isTall = randBar() > 0.16;
     ctx.fillStyle = accent;
-    ctx.globalAlpha = 0.25 + randBar() * 0.62;
+    ctx.globalAlpha = 0.28 + randBar() * 0.62;
     ctx.fillRect(bxCursor, bcY, barW, isTall ? bcH : bcH * 0.68);
     bxCursor += barW + (randBar() > 0.5 ? 5 : 3);
   }
@@ -2168,20 +2358,1210 @@ function renderBoardingPassEdition(
   ctx.fillStyle = muted;
   ctx.font = '400 13px "Azeret Mono", ui-monospace, monospace';
   ctx.fillText(
-    `${serial}   ·   mapyourstars.com   ·   VSOP87 LOCATIONAL PASS`,
+    `${serial}   ·   ${gatePlanetLabel}   ·   ${gateKm}   ·   MAPYOURSTARS.COM`,
     W / 2,
     bcY + bcH + 28,
   );
 }
 
+// ============================================================================
+// EDITION III — 'atelier': My Celestial Passport (Flighty Passport Logbook)
+// ============================================================================
+
+interface PassportWaypoint {
+  name: string;
+  country: string;
+  lat: number;
+  lon: number;
+  role: string;
+  scoreResult: CityScoreResult;
+}
+
+function buildPassportData(options: PosterRenderOptions): {
+  waypoints: PassportWaypoint[];
+  loggedCount: number;
+  isUserLogged: boolean;
+  totalArcKm: number;
+  proven: PassportWaypoint;
+  nextHorizon: PassportWaypoint;
+} {
+  const curatedTop = pickCuratedTop(options.topCities, 4);
+  const rawEntries = (options.lifeMapEntries ?? []).filter(
+    (e) => e && typeof e.lat === 'number' && typeof e.lon === 'number' && e.name,
+  );
+
+  const scorePoint = (pt: { name: string; country: string; lat: number; lon: number }): CityScoreResult => {
+    const match = options.topCities.find(
+      (c) =>
+        c.city.name.toLowerCase() === pt.name.toLowerCase() ||
+        haversineKm(c.city.lat, c.city.lon, pt.lat, pt.lon) < 40,
+    );
+    if (match) return match;
+    const cityLoc: CityLocation = {
+      id: `pass-${pt.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+      name: pt.name,
+      country: pt.country || '',
+      lat: pt.lat,
+      lon: pt.lon,
+    };
+    return scoreCity(options.lines, cityLoc);
+  };
+
+  const waypoints: PassportWaypoint[] = [];
+  const pushUnique = (pt: { name: string; country: string; lat: number; lon: number }, role: string) => {
+    const dup = waypoints.some((w) => haversineKm(w.lat, w.lon, pt.lat, pt.lon) < 35);
+    if (dup) return;
+    waypoints.push({
+      ...pt,
+      role,
+      scoreResult: scorePoint(pt),
+    });
+  };
+
+  // Birth origin first if available
+  if (
+    options.birthInput.city &&
+    options.birthInput.lat !== undefined &&
+    options.birthInput.lon !== undefined
+  ) {
+    pushUnique(
+      {
+        name: options.birthInput.city,
+        country: options.birthInput.country || '',
+        lat: options.birthInput.lat,
+        lon: options.birthInput.lon,
+      },
+      'BIRTH ORIGIN',
+    );
+  }
+
+  for (const entry of rawEntries) {
+    const k = entry.kind.toLowerCase();
+    const role =
+      k === 'birthplace'
+        ? 'BIRTH ORIGIN'
+        : k === 'lived'
+          ? 'PROVEN CHAPTER'
+          : k === 'dream'
+            ? 'NEXT HORIZON'
+            : 'LOGGED STOP';
+    pushUnique(entry, role);
+  }
+
+  // Ensure at least 4 rich stamped stops by topping up with top sanctuaries
+  let sanctuaryIdx = 0;
+  while (waypoints.length < 4 && sanctuaryIdx < curatedTop.length) {
+    const top = curatedTop[sanctuaryIdx];
+    const role = sanctuaryIdx === 0 ? 'NEXT HORIZON' : `HORIZON #0${sanctuaryIdx + 1}`;
+    pushUnique(
+      {
+        name: top.city.name,
+        country: top.city.country,
+        lat: top.city.lat,
+        lon: top.city.lon,
+      },
+      role,
+    );
+    sanctuaryIdx += 1;
+  }
+
+  // Compute total Great-Circle Arc Kilometers along the chronological sequence
+  let totalArcKm = 0;
+  for (let i = 1; i < waypoints.length; i++) {
+    totalArcKm += haversineKm(
+      waypoints[i - 1].lat,
+      waypoints[i - 1].lon,
+      waypoints[i].lat,
+      waypoints[i].lon,
+    );
+  }
+
+  const proven =
+    waypoints.find((w) => w.role === 'PROVEN CHAPTER') ??
+    waypoints.find((w) => w.role === 'LOGGED STOP') ??
+    waypoints.find((w) => w.role === 'BIRTH ORIGIN') ??
+    waypoints[0];
+
+  const nextHorizon =
+    waypoints.find((w) => w.role === 'NEXT HORIZON' && w.name !== proven?.name) ??
+    (curatedTop[0]
+      ? {
+          name: curatedTop[0].city.name,
+          country: curatedTop[0].city.country,
+          lat: curatedTop[0].city.lat,
+          lon: curatedTop[0].city.lon,
+          role: 'NEXT HORIZON',
+          scoreResult: curatedTop[0],
+        }
+      : waypoints[waypoints.length - 1]);
+
+  return {
+    waypoints,
+    loggedCount: rawEntries.length > 0 ? rawEntries.length : waypoints.length,
+    isUserLogged: rawEntries.length > 0,
+    totalArcKm: Math.round(totalArcKm),
+    proven,
+    nextHorizon,
+  };
+}
+
+function drawPassportStampCard(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  wp: PassportWaypoint,
+  stampIndex: number,
+  palette: {
+    surface: string;
+    ink: string;
+    muted: string;
+    accent: string;
+    rule: string;
+    isParchment: boolean;
+  },
+) {
+  ctx.save();
+  drawRoundedRectPath(ctx, x, y, w, h, 5);
+  ctx.fillStyle = palette.surface;
+  ctx.fill();
+  ctx.strokeStyle = palette.rule;
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+
+  // Inner archival dashed customs frame
+  ctx.strokeStyle = palette.rule;
+  ctx.globalAlpha = 0.55;
+  ctx.lineWidth = 0.9;
+  ctx.setLineDash([4, 4]);
+  ctx.strokeRect(x + 9, y + 9, w - 18, h - 18);
+  ctx.setLineDash([]);
+  ctx.globalAlpha = 1;
+
+  // Circular vintage customs emblem stamped in top-right corner
+  const scx = x + w - 50;
+  const scy = y + 50;
+  const inf = wp.scoreResult.influences[0] ?? wp.scoreResult.closestLine;
+  const pColor = inf ? getPlanetColor(inf.planet, palette.isParchment) : palette.accent;
+
+  ctx.save();
+  ctx.translate(scx, scy);
+  ctx.rotate(stampIndex % 2 === 0 ? -0.14 : 0.12);
+  ctx.beginPath();
+  ctx.arc(0, 0, 29, 0, Math.PI * 2);
+  ctx.strokeStyle = pColor;
+  ctx.globalAlpha = 0.72;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, 23, 0, Math.PI * 2);
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  if (inf) {
+    drawPlanetVectorGlyph(ctx, inf.planet, 0, -4, 9.5, pColor);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = pColor;
+    ctx.font = '600 9.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(inf.angle, 0, 16);
+  } else {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = palette.accent;
+    ctx.font = '600 11px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(toCityCode(wp.name), 0, 4);
+  }
+  ctx.restore();
+
+  // Role tag
+  ctx.textAlign = 'left';
+  ctx.fillStyle = palette.accent;
+  ctx.font = '600 12px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText(wp.role, x + 22, y + 36);
+
+  // City Name
+  const nameUpper = wp.name.toUpperCase();
+  fitFontSize(
+    ctx,
+    nameUpper,
+    w - 114,
+    30,
+    20,
+    (px) => `600 ${px}px "Bodoni Moda", Georgia, serif`,
+  );
+  ctx.fillStyle = palette.ink;
+  ctx.fillText(nameUpper, x + 22, y + 76);
+
+  // Country & Coords
+  ctx.fillStyle = palette.muted;
+  ctx.font = '400 13px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText(
+    `${(wp.country || 'EARTH').toUpperCase()}  ·  ${formatCoordinate(wp.lat, wp.lon)}`,
+    x + 22,
+    y + 104,
+  );
+
+  // Active planetary line readout
+  ctx.strokeStyle = palette.rule;
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(x + 22, y + 122);
+  ctx.lineTo(x + w - 22, y + 122);
+  ctx.stroke();
+
+  const lineText = inf
+    ? `${getPlanetLabel(inf.planet).toUpperCase()} ${inf.angle}  ·  ${Math.round(inf.distanceKm)} KM`
+    : 'OPEN HORIZON  ·  SELF-AUTHORED';
+  ctx.fillStyle = pColor;
+  ctx.font = '600 14px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText(lineText, x + 22, y + 150);
+
+  // Short poetic chapter line
+  ctx.fillStyle = palette.ink;
+  ctx.font = 'italic 19.5px "EB Garamond", Georgia, serif';
+  const hookLines = wrapTextLines(ctx, `“${getSanctuaryHook(wp.scoreResult)}”`, w - 44, 2);
+  hookLines.forEach((ln, i) => {
+    ctx.fillText(ln, x + 22, y + 184 + i * 24);
+  });
+
+  ctx.restore();
+}
+
+function renderCelestialPassportEdition(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  options: PosterRenderOptions,
+  assets: PosterGeoAssets,
+) {
+  const isParchment = options.theme === 'parchment';
+  const hideBirth = options.hideBirthDetails !== false;
+  const passport = buildPassportData(options);
+
+  const ink = isParchment ? '#1F1913' : '#F5EFE4';
+  const muted = isParchment ? '#5A4B3C' : '#9BA9C2';
+  const accent = isParchment ? '#7A5822' : '#E0BE78';
+  const rule = isParchment ? 'rgba(122, 88, 34, 0.34)' : 'rgba(224, 190, 120, 0.3)';
+  const surface = isParchment ? 'rgba(248, 243, 234, 0.84)' : 'rgba(11, 19, 36, 0.88)';
+
+  // 1. Archival Obsidian or Pressed Vellum Backdrop
+  if (isParchment) {
+    const vellum = ctx.createRadialGradient(W / 2, H * 0.42, 180, W / 2, H * 0.5, 1180);
+    vellum.addColorStop(0, '#F7F1E8');
+    vellum.addColorStop(0.65, '#F1E8DA');
+    vellum.addColorStop(1, '#E2D4BF');
+    ctx.fillStyle = vellum;
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    const bg = ctx.createRadialGradient(W / 2, 620, 120, W / 2, 660, 1240);
+    bg.addColorStop(0, '#111C33');
+    bg.addColorStop(0.5, '#070C18');
+    bg.addColorStop(1, '#040710');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    drawStarfieldTop(ctx, W, 920, 7731 + passport.totalArcKm);
+  }
+
+  // Passport folio double border + stitched left binding dots
+  ctx.strokeStyle = isParchment ? 'rgba(122, 88, 34, 0.58)' : 'rgba(224, 190, 120, 0.44)';
+  ctx.lineWidth = 1.8;
+  ctx.strokeRect(32, 32, W - 64, H - 64);
+  ctx.strokeStyle = rule;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(42, 42, W - 84, H - 84);
+  drawCornerTicks(ctx, 32, 32, W - 64, H - 64, 16, accent);
+
+  // Subtle bookbinding stitch marks along left spine
+  ctx.save();
+  ctx.strokeStyle = rule;
+  ctx.lineWidth = 1.2;
+  for (let sy = 96; sy < H - 96; sy += 38) {
+    ctx.beginPath();
+    ctx.moveTo(52, sy);
+    ctx.lineTo(52, sy + 14);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 2. Passport Masthead
+  drawAstrolabeEmblem(ctx, W / 2, 82, 12.5, muted, accent);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = accent;
+  ctx.font = '500 14px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText('MAPYOURSTARS   ·   EDITION III   ·   CELESTIAL PASSPORT', W / 2, 122);
+
+  ctx.fillStyle = ink;
+  ctx.font = '600 54px "Bodoni Moda", Georgia, serif';
+  ctx.fillText('MY CELESTIAL PASSPORT', W / 2, 184);
+
+  const holder = normalizePosterTitle(options.primaryLabel || options.title, 'Atlas Holder');
+  ctx.fillStyle = muted;
+  ctx.font = '400 14.5px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText(
+    `HOLDER: ${holder.toUpperCase()}   ·   ${buildPrivacyTelemetry(options, hideBirth)}`,
+    W / 2,
+    220,
+  );
+
+  // 3. Flighty Passport 4-Metric Telemetry Ribbon
+  const ribX = 76;
+  const ribY = 248;
+  const ribW = W - 152;
+  const ribH = 92;
+
+  ctx.strokeStyle = rule;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(ribX, ribY);
+  ctx.lineTo(ribX + ribW, ribY);
+  ctx.moveTo(ribX, ribY + ribH);
+  ctx.lineTo(ribX + ribW, ribY + ribH);
+  ctx.stroke();
+
+  const stats: { value: string; label: string }[] = [
+    {
+      value: String(passport.loggedCount),
+      label: passport.isUserLogged ? 'CITIES LOGGED' : 'HORIZONS MAPPED',
+    },
+    {
+      value: passport.totalArcKm.toLocaleString('en-US'),
+      label: 'ARC KM',
+    },
+    {
+      value: (passport.proven?.name || 'ORIGIN').toUpperCase(),
+      label: 'PROVEN CHAPTER',
+    },
+    {
+      value: (passport.nextHorizon?.name || 'HORIZON').toUpperCase(),
+      label: 'NEXT HORIZON',
+    },
+  ];
+
+  const statColW = ribW / 4;
+  stats.forEach((st, idx) => {
+    const cxCol = ribX + statColW * idx + statColW / 2;
+    if (idx > 0) {
+      ctx.strokeStyle = rule;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(ribX + statColW * idx, ribY + 14);
+      ctx.lineTo(ribX + statColW * idx, ribY + ribH - 14);
+      ctx.stroke();
+    }
+    ctx.textAlign = 'center';
+    fitFontSize(
+      ctx,
+      st.value,
+      statColW - 20,
+      idx < 2 ? 32 : 24,
+      16,
+      (px) => `600 ${px}px "Bodoni Moda", Georgia, serif`,
+    );
+    ctx.fillStyle = idx === 3 ? accent : ink;
+    ctx.fillText(st.value, cxCol, ribY + 46);
+
+    ctx.fillStyle = muted;
+    ctx.font = '500 11.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(st.label, cxCol, ribY + 74);
+  });
+
+  // 4. Centerpiece 3D Arc Globe
+  const center = computeSphericalMidpoint(passport.waypoints);
+  const arcs: GlobeArc[] = [];
+  for (let i = 1; i < passport.waypoints.length; i++) {
+    const from = passport.waypoints[i - 1];
+    const to = passport.waypoints[i];
+    const segs = computeGreatCircleArc([from.lon, from.lat], [to.lon, to.lat], 56);
+    const isNextLeg = to.role === 'NEXT HORIZON';
+    arcs.push({
+      segments: segs,
+      color: isNextLeg ? (isParchment ? '#9C3526' : '#F2D08A') : accent,
+      dashed: isNextLeg,
+      width: isNextLeg ? 2.6 : 2.1,
+    });
+  }
+
+  const markers: GlobeMarker[] = passport.waypoints.slice(0, 6).map((wp, idx) => ({
+    city: { name: wp.name, lat: wp.lat, lon: wp.lon },
+    badge: wp.role === 'NEXT HORIZON' ? '✦' : `0${idx + 1}`,
+    isOrigin: wp.role === 'BIRTH ORIGIN',
+    accentColor: wp.role === 'NEXT HORIZON' ? (isParchment ? '#9C3526' : '#F4D48E') : accent,
+  }));
+
+  drawOrthoGlobe(ctx, {
+    cx: W / 2,
+    cy: 616,
+    r: 234,
+    centerLon: center.lon,
+    centerLat: center.lat,
+    assets,
+    options,
+    markers,
+    arcs,
+    isParchment,
+    lineAlphaScale: 0.62,
+  });
+
+  // 5. Stamped Destination Seals 2×2 Grid
+  ctx.textAlign = 'left';
+  ctx.fillStyle = accent;
+  ctx.font = '500 13.5px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText('STAMPED DESTINATION SEALS', 76, 916);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = muted;
+  ctx.font = '400 12.5px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText('GREAT-CIRCLE PASSAGES  ·  48 PLANETARY LINES', W - 76, 916);
+
+  ctx.strokeStyle = rule;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(76, 930);
+  ctx.lineTo(W - 76, 930);
+  ctx.stroke();
+
+  const stampsToDraw = passport.waypoints.slice(0, 4);
+  const gap = 24;
+  const cardW = (W - 152 - gap) / 2;
+  const cardH = 248;
+  const gridTop = 954;
+
+  stampsToDraw.forEach((wp, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const sx = 76 + col * (cardW + gap);
+    const sy = gridTop + row * (cardH + gap);
+    drawPassportStampCard(ctx, sx, sy, cardW, cardH, wp, idx, {
+      surface,
+      ink,
+      muted,
+      accent,
+      rule,
+      isParchment,
+    });
+  });
+
+  // 6. Proven Chapter -> Next Horizon Archival Logbook Strip
+  const logY = 1506;
+  const logH = 236;
+  ctx.save();
+  drawRoundedRectPath(ctx, 76, logY, W - 152, logH, 6);
+  ctx.fillStyle = surface;
+  ctx.fill();
+  ctx.strokeStyle = rule;
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
+  ctx.restore();
+
+  // Center vertical divider
+  ctx.strokeStyle = rule;
+  ctx.beginPath();
+  ctx.moveTo(W / 2, logY + 22);
+  ctx.lineTo(W / 2, logY + logH - 22);
+  ctx.stroke();
+
+  const drawLogHalf = (x0: number, colW: number, eyebrow: string, wp: PassportWaypoint | undefined, isNext: boolean) => {
+    if (!wp) return;
+    const inf = wp.scoreResult.influences[0] ?? wp.scoreResult.closestLine;
+    const lineSummary = inf
+      ? `${getPlanetLabel(inf.planet).toUpperCase()} ${inf.angle} · ${Math.round(inf.distanceKm)} KM`
+      : 'OPEN SKY CHAPTER';
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = isNext ? accent : muted;
+    ctx.font = '600 12.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(eyebrow, x0, logY + 40);
+
+    fitFontSize(
+      ctx,
+      wp.name.toUpperCase(),
+      colW - 12,
+      32,
+      22,
+      (px) => `600 ${px}px "Bodoni Moda", Georgia, serif`,
+    );
+    ctx.fillStyle = ink;
+    ctx.fillText(wp.name.toUpperCase(), x0, logY + 82);
+
+    ctx.fillStyle = inf ? getPlanetColor(inf.planet, isParchment) : accent;
+    ctx.font = '500 13.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(lineSummary, x0, logY + 112);
+
+    ctx.fillStyle = isParchment ? '#3C3024' : '#DDD5C7';
+    ctx.font = 'italic 20.5px "EB Garamond", Georgia, serif';
+    const copy = isNext
+      ? `“${getSanctuaryHook(wp.scoreResult)}”`
+      : `“${getCityAnswerSummary(wp.scoreResult).verdict}”`;
+    const lines = wrapTextLines(ctx, copy, colW - 8, 3);
+    lines.forEach((ln, i) => {
+      ctx.fillText(ln, x0, logY + 148 + i * 25);
+    });
+  };
+
+  const halfColW = (W - 152) / 2 - 48;
+  drawLogHalf(104, halfColW, 'PROVEN CHAPTER', passport.proven, false);
+  drawLogHalf(W / 2 + 28, halfColW, 'NEXT HORIZON  ✦', passport.nextHorizon, true);
+
+  // 7. Machine-Readable Passport MRZ Colophon
+  const mrzCode = `P<MYS<<${toCityCode(passport.proven?.name || 'MYS')}<${toCityCode(passport.nextHorizon?.name || 'SKY')}<<${String(passport.loggedCount).padStart(2, '0')}STOPS<<${passport.totalArcKm}KM<<48LINES<<VSOP87`;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = accent;
+  ctx.font = '400 13.5px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText(mrzCode, W / 2, H - 104);
+
+  ctx.fillStyle = muted;
+  ctx.font = '400 13.5px "Hanken Grotesk", system-ui, sans-serif';
+  ctx.fillText(
+    'mapyourstars.com   ·   Private Browser-Local Celestial Logbook · Original visualization for cultural reflection.',
+    W / 2,
+    H - 68,
+  );
+}
+
+// ============================================================================
+// EDITION IV — 'couples': Where Our Stars Collide (Dual-Arc Shared Horizon)
+// ============================================================================
+
+function pickCouplesSkipCity(
+  options: PosterRenderOptions,
+  excludeIds: ReadonlySet<string>,
+): { city: CityLocation; lineBadge: string; planet: Planet; note: string } | null {
+  const tension = new Set<Planet>(['Saturn', 'Pluto', 'Mars']);
+  const couplePool = options.topCoupleCities ?? [];
+
+  // 1. Prefer a curated city where BOTH or either partner hits tight Saturn/Pluto/Mars friction
+  let bestMutual: { city: CityLocation; planet: Planet; angle: Angle; km: number; isMutual: boolean; score: number } | null = null;
+  for (const item of couplePool) {
+    if (item.city.tier === 'unfiltered' || excludeIds.has(item.city.id)) continue;
+    const hardLines = item.sharedLines.filter((l) => tension.has(l.planet) && l.distanceKm <= 200);
+    if (hardLines.length === 0) continue;
+    const hasA = hardLines.some((l) => l.partner === 'A');
+    const hasB = hardLines.some((l) => l.partner === 'B');
+    const isMutual = hasA && hasB;
+    const tightest = hardLines.sort((a, b) => a.distanceKm - b.distanceKm)[0];
+    const score = (isMutual ? 100 : 0) + (200 - tightest.distanceKm) + (100 - item.coupleScore);
+    if (!bestMutual || score > bestMutual.score) {
+      bestMutual = {
+        city: item.city,
+        planet: tightest.planet,
+        angle: tightest.angle,
+        km: Math.round(tightest.distanceKm),
+        isMutual,
+        score,
+      };
+    }
+  }
+
+  if (bestMutual) {
+    const pName = getPlanetLabel(bestMutual.planet).toUpperCase();
+    const prefix = bestMutual.isMutual ? 'MUTUAL ' : '';
+    return {
+      city: bestMutual.city,
+      planet: bestMutual.planet,
+      lineBadge: `${prefix}${pName} ${bestMutual.angle} · ${bestMutual.km} KM`,
+      note:
+        COUPLE_SKIP_HOOKS[bestMutual.planet] ??
+        'High-friction corridor — electric for a wild weekend, exhausting for a joint lease.',
+    };
+  }
+
+  // 2. Fallback to cautionCities or computed caution city
+  const cruc = resolveCautionCity(options, excludeIds);
+  if (cruc) {
+    const p = cruc.dominantLine.planet;
+    return {
+      city: cruc.city,
+      planet: p,
+      lineBadge: `${getPlanetLabel(p).toUpperCase()} ${cruc.dominantLine.angle} · ${Math.round(cruc.dominantLine.distanceKm)} KM`,
+      note:
+        COUPLE_SKIP_HOOKS[p] ??
+        getCrucibleHook(cruc),
+    };
+  }
+  return null;
+}
+
+function renderCouplesCollisionEdition(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  options: PosterRenderOptions,
+  assets: PosterGeoAssets,
+) {
+  const hideBirth = options.hideBirthDetails !== false;
+  const CHAMPAGNE = '#E0BE78';
+  const ROSE_GOLD = '#E091A3';
+
+  const hasLiveCouples = Boolean(options.topCoupleCities && options.topCoupleCities.length > 0);
+  const topCouples = (options.topCoupleCities ?? [])
+    .filter((c) => c.city.tier !== 'unfiltered')
+    .slice(0, 3);
+  const fallbackSoloTop = pickCuratedTop(options.topCities, 3);
+
+  const labelA = options.primaryLabel || options.birthInput.city || 'You';
+  const labelB = options.partnerLabel || options.partnerInput?.city || 'Co-Pilot';
+  const monoA = formatMonogram(labelA, 'A.M.');
+  const monoB = formatMonogram(labelB, 'J.K.');
+
+  // 1. Deep Obsidian + Rose/Champagne Nebula Wash
+  const bg = ctx.createRadialGradient(W * 0.36, 510, 60, W / 2, 620, 1260);
+  bg.addColorStop(0, '#16162A');
+  bg.addColorStop(0.45, '#080C18');
+  bg.addColorStop(1, '#04060D');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  drawStarfieldTop(ctx, W, 840, 202609 + Math.round((options.lines[0]?.gmstHours ?? 0) * 100));
+
+  // Framed double border (Champagne outer, Rose inner)
+  ctx.strokeStyle = 'rgba(224, 190, 120, 0.42)';
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(32, 32, W - 64, H - 64);
+  ctx.strokeStyle = 'rgba(224, 145, 163, 0.2)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(42, 42, W - 84, H - 84);
+  drawCornerTicks(ctx, 32, 32, W - 64, H - 64, 16, CHAMPAGNE);
+
+  // 2. Masthead
+  drawIntertwinedRingsEmblem(ctx, W / 2, 84, 13, CHAMPAGNE, ROSE_GOLD);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = CHAMPAGNE;
+  ctx.font = '500 13.5px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText('MAPYOURSTARS   ·   EDITION IV   ·   SHARED HORIZON', W / 2, 126);
+
+  const headline = 'WHERE OUR STARS COLLIDE';
+  fitFontSize(
+    ctx,
+    headline,
+    W - 140,
+    52,
+    36,
+    (px) => `600 ${px}px "Bodoni Moda", Georgia, serif`,
+  );
+  ctx.fillStyle = '#F5EFE4';
+  ctx.fillText(headline, W / 2, 186);
+
+  // Monogram subtitle with dual champagne/rose-gold dots
+  const pairLine = `${monoA}  ×  ${monoB}   ·   SHARED HORIZON`;
+  ctx.font = '600 17px "Azeret Mono", ui-monospace, monospace';
+  const pairW = ctx.measureText(pairLine).width;
+  ctx.fillStyle = CHAMPAGNE;
+  ctx.beginPath();
+  ctx.arc(W / 2 - pairW / 2 - 16, 219, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = ROSE_GOLD;
+  ctx.beginPath();
+  ctx.arc(W / 2 + pairW / 2 + 16, 219, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#F0E6D8';
+  ctx.fillText(pairLine, W / 2, 224);
+
+  ctx.fillStyle = 'rgba(155, 169, 194, 0.85)';
+  ctx.font = '400 13px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText(
+    hasLiveCouples
+      ? buildPrivacyTelemetry(options, hideBirth)
+      : 'SOLO PREVIEW  ·  OPEN TOGETHER TAB TO INTERTWINE A SECOND BIRTH SKY',
+    W / 2,
+    252,
+  );
+
+  // 3. Dual-Arc Orthographic Globe
+  const leadCity = hasLiveCouples ? topCouples[0]?.city : fallbackSoloTop[0]?.city;
+  const centerLon = leadCity?.lon ?? options.birthInput.lon ?? 12;
+  const centerLat = Math.max(-26, Math.min(34, (leadCity?.lat ?? 32) * 0.68));
+
+  const dualArcs: GlobeArc[] = [];
+  if (leadCity) {
+    if (options.birthInput.lat !== undefined && options.birthInput.lon !== undefined) {
+      dualArcs.push({
+        segments: computeGreatCircleArc(
+          [options.birthInput.lon, options.birthInput.lat],
+          [leadCity.lon, leadCity.lat],
+          52,
+        ),
+        color: CHAMPAGNE,
+        width: 2.6,
+      });
+    }
+    if (options.partnerInput?.lat !== undefined && options.partnerInput?.lon !== undefined) {
+      dualArcs.push({
+        segments: computeGreatCircleArc(
+          [options.partnerInput.lon, options.partnerInput.lat],
+          [leadCity.lon, leadCity.lat],
+          52,
+        ),
+        color: ROSE_GOLD,
+        dashed: true,
+        width: 2.6,
+      });
+    } else if (fallbackSoloTop[1]) {
+      dualArcs.push({
+        segments: computeGreatCircleArc(
+          [fallbackSoloTop[1].city.lon, fallbackSoloTop[1].city.lat],
+          [leadCity.lon, leadCity.lat],
+          48,
+        ),
+        color: ROSE_GOLD,
+        dashed: true,
+        width: 2.1,
+      });
+    }
+  }
+
+  const markers: GlobeMarker[] = [];
+  if (hasLiveCouples) {
+    topCouples.forEach((item, i) => {
+      markers.push({
+        city: item.city,
+        badge: `#${i + 1}`,
+        accentColor: i === 0 ? ROSE_GOLD : CHAMPAGNE,
+      });
+    });
+  } else {
+    fallbackSoloTop.forEach((item, i) => {
+      markers.push({
+        city: item.city,
+        badge: `#${i + 1}`,
+        accentColor: i === 0 ? ROSE_GOLD : CHAMPAGNE,
+      });
+    });
+  }
+
+  const excludeSkipIds = new Set(markers.map((m) => m.city.name));
+  const topIds = new Set(
+    hasLiveCouples ? topCouples.map((c) => c.city.id) : fallbackSoloTop.map((c) => c.city.id),
+  );
+  const skipTarget = pickCouplesSkipCity(options, topIds);
+  if (skipTarget && !excludeSkipIds.has(skipTarget.city.name)) {
+    markers.push({
+      city: skipTarget.city,
+      badge: '×',
+      isCrucible: true,
+      accentColor: '#E28876',
+    });
+  }
+
+  drawOrthoGlobe(ctx, {
+    cx: W / 2,
+    cy: 522,
+    r: 214,
+    centerLon,
+    centerLat,
+    assets,
+    options,
+    markers,
+    arcs: dualArcs,
+    dualColors: { primary: CHAMPAGNE, secondary: ROSE_GOLD },
+    secondaryLines: options.partnerLines,
+    lineAlphaScale: 0.78,
+  });
+
+  // Dual Sky Legend beneath Globe
+  ctx.save();
+  ctx.font = '500 13.5px "Azeret Mono", ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  const legY = 776;
+  ctx.fillStyle = CHAMPAGNE;
+  ctx.fillText(`━━  ${monoA} SKY (CHAMPAGNE)`, W * 0.29, legY);
+  ctx.fillStyle = ROSE_GOLD;
+  ctx.fillText(`┄┄  ${monoB} SKY (ROSE GOLD)`, W * 0.71, legY);
+  ctx.restore();
+
+  // 4. Hero #1 Shared Horizon Plaque
+  const heroX = 76;
+  const heroY = 812;
+  const heroW = W - 152;
+  const heroH = 314;
+
+  ctx.save();
+  drawRoundedRectPath(ctx, heroX, heroY, heroW, heroH, 6);
+  const heroBg = ctx.createLinearGradient(heroX, heroY, heroX + heroW, heroY + heroH);
+  heroBg.addColorStop(0, 'rgba(18, 22, 42, 0.96)');
+  heroBg.addColorStop(1, 'rgba(12, 14, 28, 0.96)');
+  ctx.fillStyle = heroBg;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(224, 190, 120, 0.5)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  // Top champagne-to-rose luminous hairline
+  const topBar = ctx.createLinearGradient(heroX, heroY, heroX + heroW, heroY);
+  topBar.addColorStop(0, CHAMPAGNE);
+  topBar.addColorStop(1, ROSE_GOLD);
+  ctx.fillStyle = topBar;
+  ctx.fillRect(heroX + 1, heroY, heroW - 2, 3);
+  ctx.restore();
+
+  if (hasLiveCouples && topCouples[0]) {
+    const best = topCouples[0];
+    const echoPlanet = best.echoPlanets[0] ?? null;
+    const echoLabel = echoPlanet
+      ? `✦ ECHO: ${getPlanetLabel(echoPlanet).toUpperCase()}`
+      : best.hasIntersection
+        ? '✦ DUAL CONVERGENCE'
+        : '✦ SHARED HORIZON';
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = CHAMPAGNE;
+    ctx.font = '600 13.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText('#1 SHARED HORIZON', heroX + 28, heroY + 40);
+
+    // Echo Planet Pill Badge (right)
+    ctx.font = '600 13px "Azeret Mono", ui-monospace, monospace';
+    const pillW = ctx.measureText(echoLabel).width + 28;
+    const pillX = heroX + heroW - 28 - pillW;
+    ctx.save();
+    drawRoundedRectPath(ctx, pillX, heroY + 20, pillW, 28, 14);
+    ctx.fillStyle = 'rgba(224, 145, 163, 0.16)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(224, 145, 163, 0.68)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#F7D2DC';
+    ctx.fillText(echoLabel, pillX + pillW / 2, heroY + 39);
+
+    // City Name (left) + % HARMONY (right)
+    const cityUpper = best.city.name.toUpperCase();
+    fitFontSize(
+      ctx,
+      cityUpper,
+      heroW - 270,
+      58,
+      34,
+      (px) => `600 ${px}px "Bodoni Moda", Georgia, serif`,
+    );
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#F5EFE4';
+    ctx.fillText(cityUpper, heroX + 28, heroY + 114);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = CHAMPAGNE;
+    ctx.font = '600 62px "Bodoni Moda", Georgia, serif';
+    ctx.fillText(`${best.coupleScore}%`, heroX + heroW - 28, heroY + 112);
+    ctx.fillStyle = ROSE_GOLD;
+    ctx.font = '600 12.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText('HARMONY', heroX + heroW - 28, heroY + 136);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#9BA9C2';
+    ctx.font = '400 15px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(
+      `${best.city.country.toUpperCase()}   ·   ${formatCoordinate(best.city.lat, best.city.lon)}   ·   BALANCE ${best.balanceScore}%`,
+      heroX + 28,
+      heroY + 148,
+    );
+
+    // Partner A x Partner B Line Pairing Strip
+    const lineA = best.sharedLines.find((l) => l.partner === 'A');
+    const lineB = best.sharedLines.find((l) => l.partner === 'B');
+    const pairTextA = lineA
+      ? `${monoA}: ${getPlanetLabel(lineA.planet)} ${lineA.angle} (${Math.round(lineA.distanceKm)} km)`
+      : `${monoA} Score ${best.scoreA.overallScore}`;
+    const pairTextB = lineB
+      ? `${monoB}: ${getPlanetLabel(lineB.planet)} ${lineB.angle} (${Math.round(lineB.distanceKm)} km)`
+      : `${monoB} Score ${best.scoreB.overallScore}`;
+
+    ctx.strokeStyle = 'rgba(224, 190, 120, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(heroX + 28, heroY + 170);
+    ctx.lineTo(heroX + heroW - 28, heroY + 170);
+    ctx.stroke();
+
+    ctx.fillStyle = CHAMPAGNE;
+    ctx.font = '500 14.5px "Azeret Mono", ui-monospace, monospace';
+    const halfPairMax = heroW / 2 - 44;
+    const fittedA = wrapTextLines(ctx, `● ${pairTextA}`, halfPairMax, 1)[0] ?? `● ${pairTextA}`;
+    const fittedB = wrapTextLines(ctx, `● ${pairTextB}`, halfPairMax, 1)[0] ?? `● ${pairTextB}`;
+    ctx.fillText(fittedA, heroX + 28, heroY + 202);
+    ctx.fillStyle = ROSE_GOLD;
+    ctx.fillText(fittedB, heroX + heroW / 2 + 12, heroY + 202);
+
+    // Goosebumps Couples Hook
+    const coupleQuote =
+      (echoPlanet && COUPLE_ECHO_HOOKS[echoPlanet]) ||
+      'Where both charts soften at the exact same table — effortless warmth without keeping score.';
+    ctx.fillStyle = '#EAE2D3';
+    ctx.font = 'italic 24px "EB Garamond", Georgia, serif';
+    const cLines = wrapTextLines(ctx, `“${coupleQuote}”`, heroW - 56, 2);
+    cLines.forEach((ln, i) => {
+      ctx.fillText(ln, heroX + 28, heroY + 248 + i * 30);
+    });
+  } else if (fallbackSoloTop[0]) {
+    const best = fallbackSoloTop[0];
+    const inf = best.influences[0] ?? best.closestLine;
+    const echoLabel = inf
+      ? `✦ LEAD: ${getPlanetLabel(inf.planet).toUpperCase()}`
+      : '✦ SHARED PREVIEW';
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = CHAMPAGNE;
+    ctx.font = '600 13.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText('#1 SHARED HORIZON PREVIEW', heroX + 28, heroY + 40);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = ROSE_GOLD;
+    ctx.font = '600 13px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(echoLabel, heroX + heroW - 28, heroY + 40);
+
+    const cityUpper = best.city.name.toUpperCase();
+    fitFontSize(
+      ctx,
+      cityUpper,
+      heroW - 260,
+      58,
+      34,
+      (px) => `600 ${px}px "Bodoni Moda", Georgia, serif`,
+    );
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#F5EFE4';
+    ctx.fillText(cityUpper, heroX + 28, heroY + 114);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = CHAMPAGNE;
+    ctx.font = '600 62px "Bodoni Moda", Georgia, serif';
+    ctx.fillText(`${best.overallScore}%`, heroX + heroW - 28, heroY + 112);
+    ctx.fillStyle = ROSE_GOLD;
+    ctx.font = '600 12.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText('HARMONY', heroX + heroW - 28, heroY + 136);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#9BA9C2';
+    ctx.font = '400 15px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(
+      `${best.city.country.toUpperCase()}   ·   ${formatCoordinate(best.city.lat, best.city.lon)}`,
+      heroX + 28,
+      heroY + 150,
+    );
+
+    ctx.fillStyle = '#EAE2D3';
+    ctx.font = 'italic 24px "EB Garamond", Georgia, serif';
+    const lines = wrapTextLines(ctx, `“${getSanctuaryHook(best)}”`, heroW - 56, 2);
+    lines.forEach((ln, i) => {
+      ctx.fillText(ln, heroX + 28, heroY + 216 + i * 30);
+    });
+
+    ctx.fillStyle = ROSE_GOLD;
+    ctx.font = '400 14px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(
+      'TIP: ADD A PARTNER OR BEST FRIEND IN THE TOGETHER TAB FOR LIVE ECHO PLANETS',
+      heroX + 28,
+      heroY + 286,
+    );
+  }
+
+  // 5. Runners-Up #02 & #03 Compact Dual Ledger
+  const runnersY = 1154;
+  const runnerH = 132;
+  const runnerGap = 18;
+  const runnerItems = hasLiveCouples
+    ? topCouples.slice(1, 3).map((item, i) => ({
+        rank: i + 2,
+        name: item.city.name,
+        country: item.city.country,
+        score: item.coupleScore,
+        echo: item.echoPlanets[0] ? `ECHO: ${getPlanetLabel(item.echoPlanets[0]).toUpperCase()}` : null,
+        detail:
+          item.sharedLines
+            .slice(0, 2)
+            .map(
+              (l) =>
+                `${l.partner === 'A' ? monoA : monoB} ${getPlanetGlyph(l.planet)} ${getPlanetLabel(l.planet)} ${l.angle} (${Math.round(l.distanceKm)} km)`,
+            )
+            .join('   ·   ') || `${monoA} ${item.scoreA.overallScore} · ${monoB} ${item.scoreB.overallScore} · Balance ${item.balanceScore}%`,
+      }))
+    : fallbackSoloTop.slice(1, 3).map((item, i) => {
+        const inf = item.influences[0] ?? item.closestLine;
+        return {
+          rank: i + 2,
+          name: item.city.name,
+          country: item.city.country,
+          score: item.overallScore,
+          echo: null,
+          detail: inf
+            ? `${getPlanetLabel(inf.planet)} ${inf.angle} (${Math.round(inf.distanceKm)} km) · “${getSanctuaryHook(item)}”`
+            : `“${getSanctuaryHook(item)}”`,
+        };
+      });
+
+  runnerItems.forEach((row, idx) => {
+    const ry = runnersY + idx * (runnerH + runnerGap);
+    ctx.save();
+    drawRoundedRectPath(ctx, 76, ry, W - 152, runnerH, 5);
+    ctx.fillStyle = 'rgba(12, 18, 34, 0.88)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(224, 190, 120, 0.24)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = CHAMPAGNE;
+    ctx.font = '600 19px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(`0${row.rank}`, 102, ry + 48);
+
+    const cityUpper = row.name.toUpperCase();
+    fitFontSize(
+      ctx,
+      cityUpper,
+      W - 440,
+      34,
+      24,
+      (px) => `600 ${px}px "Bodoni Moda", Georgia, serif`,
+    );
+    ctx.fillStyle = '#F5EFE4';
+    ctx.fillText(cityUpper, 154, ry + 50);
+
+    const cityW = ctx.measureText(cityUpper).width;
+    ctx.fillStyle = '#9BA9C2';
+    ctx.font = '400 14.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(row.country.toUpperCase(), 170 + cityW, ry + 48);
+
+    if (row.echo) {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = ROSE_GOLD;
+      ctx.font = '600 12.5px "Azeret Mono", ui-monospace, monospace';
+      ctx.fillText(`✦ ${row.echo}`, W - 210, ry + 48);
+    }
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = CHAMPAGNE;
+    ctx.font = '600 36px "Bodoni Moda", Georgia, serif';
+    ctx.fillText(`${row.score}%`, W - 102, ry + 54);
+    ctx.fillStyle = '#9BA9C2';
+    ctx.font = '500 10.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText('HARMONY', W - 102, ry + 72);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#CBD4E4';
+    ctx.font = '400 16px "Hanken Grotesk", system-ui, sans-serif';
+    const dLines = wrapTextLines(ctx, row.detail, W - 310, 1);
+    if (dLines[0]) ctx.fillText(dLines[0], 154, ry + 98);
+  });
+
+  // 6. Witty SKIP TOGETHER Warning Callout (Built for Tagging a Partner/Bestie)
+  const skipX = 76;
+  const skipY = 1466;
+  const skipW = W - 152;
+  const skipH = 286;
+
+  ctx.save();
+  drawRoundedRectPath(ctx, skipX, skipY, skipW, skipH, 6);
+  const skipGrad = ctx.createLinearGradient(skipX, skipY, skipX + skipW, skipY + skipH);
+  skipGrad.addColorStop(0, '#1C0D16');
+  skipGrad.addColorStop(1, '#110912');
+  ctx.fillStyle = skipGrad;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(224, 145, 163, 0.56)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.fillStyle = ROSE_GOLD;
+  ctx.fillRect(skipX, skipY + 20, 4, skipH - 40);
+  ctx.restore();
+
+  if (skipTarget) {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = ROSE_GOLD;
+    ctx.font = '600 13.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText('SKIP TOGETHER   ·   MUTUAL FRICTION CALLOUT', skipX + 28, skipY + 42);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#F4CED7';
+    ctx.font = '500 13.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(skipTarget.lineBadge, skipX + skipW - 28, skipY + 42);
+
+    ctx.strokeStyle = 'rgba(224, 145, 163, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(skipX + 28, skipY + 58);
+    ctx.lineTo(skipX + skipW - 28, skipY + 58);
+    ctx.stroke();
+
+    drawPlanetVectorGlyph(
+      ctx,
+      skipTarget.planet,
+      skipX + 44,
+      skipY + 102,
+      13,
+      getPlanetColor(skipTarget.planet, false),
+    );
+
+    const skipHeadline = `SKIP TOGETHER: ${skipTarget.city.name.toUpperCase()}`;
+    fitFontSize(
+      ctx,
+      skipHeadline,
+      skipW - 140,
+      40,
+      26,
+      (px) => `600 ${px}px "Bodoni Moda", Georgia, serif`,
+    );
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#FAF0EC';
+    ctx.fillText(skipHeadline, skipX + 68, skipY + 114);
+
+    ctx.fillStyle = '#CFAAB5';
+    ctx.font = '400 14.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText(
+      `${skipTarget.city.country.toUpperCase()}   ·   ${formatCoordinate(skipTarget.city.lat, skipTarget.city.lon)}`,
+      skipX + 68,
+      skipY + 144,
+    );
+
+    ctx.fillStyle = '#F9E6EB';
+    ctx.font = 'italic 26px "EB Garamond", Georgia, serif';
+    const skipLines = wrapTextLines(ctx, `“${skipTarget.note}”`, skipW - 56, 2);
+    skipLines.forEach((ln, i) => {
+      ctx.fillText(ln, skipX + 28, skipY + 194 + i * 32);
+    });
+
+    ctx.fillStyle = 'rgba(224, 190, 120, 0.78)';
+    ctx.font = '500 12.5px "Azeret Mono", ui-monospace, monospace';
+    ctx.fillText('TAG YOUR CO-PILOT BEFORE BOOKING FLIGHTS', skipX + 28, skipY + skipH - 22);
+  }
+
+  // 7. Colophon
+  ctx.textAlign = 'center';
+  ctx.fillStyle = CHAMPAGNE;
+  ctx.font = '500 15px "Azeret Mono", ui-monospace, monospace';
+  ctx.fillText('MAPYOURSTARS.COM   ·   48 PLANETARY LINES   ·   SHARED HORIZON', W / 2, H - 96);
+
+  ctx.fillStyle = 'rgba(155, 169, 194, 0.72)';
+  ctx.font = '400 13.5px "Hanken Grotesk", system-ui, sans-serif';
+  ctx.fillText(
+    'Computed privately in your browser · Original visualization for cultural self-reflection and exploration.',
+    W / 2,
+    H - 66,
+  );
+}
+
+// ============================================================================
+// Public Async Renderer Entrypoint (1080×1920 Lossless 9:16 PNG Canvas)
+// ============================================================================
+
 /**
- * Pure client-side HTML5 Canvas renderer producing 3 collectible 1080×1920 (9:16)
- * print editions with zero external network assets or CORS taint.
+ * Pure client-side HTML5 Canvas renderer producing 4 cult-worthy 1080×1920 (9:16)
+ * collectible editions with cached dynamic geo-data imports, zero external
+ * network assets, and zero CORS taint.
  */
-export function renderObservatoryPoster(
+export async function renderObservatoryPoster(
   canvas: HTMLCanvasElement,
   options: PosterRenderOptions,
-): void {
+): Promise<void> {
+  const [worldLand, defaultNightLights] = await Promise.all([
+    loadWorldLand(),
+    options.nightLights && options.nightLights.length > 0
+      ? Promise.resolve(options.nightLights)
+      : loadNightLights(),
+  ]);
+
   const W = 1080;
   const H = 1920;
   canvas.width = W;
@@ -2190,12 +3570,22 @@ export function renderObservatoryPoster(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const edition = options.edition ?? 'nocturne';
-  if (edition === 'parchment') {
-    renderParchmentEdition(ctx, W, H, options);
-  } else if (edition === 'boarding-pass') {
-    renderBoardingPassEdition(ctx, W, H, options);
+  const assets: PosterGeoAssets = {
+    worldLand,
+    nightLights:
+      options.nightLights && options.nightLights.length > 0
+        ? options.nightLights
+        : defaultNightLights,
+  };
+
+  const edition = normalizePosterEdition(options.edition);
+  if (edition === 'boarding') {
+    renderAlterEgoBoardingPassEdition(ctx, W, H, options, assets);
+  } else if (edition === 'atelier') {
+    renderCelestialPassportEdition(ctx, W, H, options, assets);
+  } else if (edition === 'couples') {
+    renderCouplesCollisionEdition(ctx, W, H, options, assets);
   } else {
-    renderNocturneEdition(ctx, W, H, options);
+    renderSanctuariesCrucibleEdition(ctx, W, H, options, assets);
   }
 }

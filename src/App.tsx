@@ -20,12 +20,16 @@ import type {
 import {
   DIMENSIONS,
   compareCities,
+  computeBirthdayCities,
   computeCautionCities,
   computeChartSignature,
   computeLocalSpaceLines,
   computeParanCrossings,
+  computePersonalTransits,
   computePlanetaryLines,
   computeRelocatedChart,
+  computeRelocatedDiff,
+  computeSolarReturnUtc,
   computeSolarTerminator,
   computeTimeSensitivity,
   computeTimingHighlights,
@@ -37,15 +41,19 @@ import {
   scoreCity,
   scoreCouples,
 } from './engine';
-import { CELEBRITY_PRESETS } from './data/celebrityPresets';
-import { LIFE_LENS_PRESETS, type LifeLensId } from './data/interpretations';
-import relocationCitiesRaw from './data/relocationCities.json';
 import {
-  CelestialGlobe,
-  type AtlasProjection,
-  type JourneyArc,
-  type LifeMapPin,
-  type MapFocusCommand,
+  loadSavedUnlock,
+  saveUnlockState,
+  type DossierTierId,
+} from './lib/checkout';
+import { CELEBRITY_PRESETS } from './data/celebrityPresets';
+import { LIFE_LENS_PRESETS, type ChapterIntentId, type LifeLensId } from './data/lenses';
+import relocationCitiesRaw from './data/relocationCities.json';
+import type {
+  AtlasProjection,
+  JourneyArc,
+  LifeMapPin,
+  MapFocusCommand,
 } from './components/CelestialGlobe';
 import {
   TopBar,
@@ -55,24 +63,21 @@ import {
   type StudioTheme,
 } from './components/TopBar';
 import { ArrivalHero } from './components/ArrivalHero';
-import { StudioHUD } from './components/StudioHUD';
-import {
-  PlaceDossier,
-  type CompanionProfile,
-  type ContinentFilter,
-  type DossierTab,
-  type FocusDimension,
-  type FolioDetail,
-  type GroupCityResult,
-  type LifeMapEntry,
+import type {
+  CompanionProfile,
+  ContinentFilter,
+  DossierTab,
+  FocusDimension,
+  FolioDetail,
+  GroupCityResult,
+  LifeMapEntry,
 } from './components/PlaceDossier';
 import {
   BirthplaceSearch,
   formatCoordinate,
   type SelectedBirthplace,
 } from './components/BirthplaceSearch';
-import { PosterExportModal, type PosterEdition } from './components/PosterExportModal';
-import { UnlockModal } from './components/UnlockModal';
+import type { PosterEdition } from './components/PosterExportModal';
 import {
   isAudioEnabled,
   playCityLock,
@@ -83,9 +88,32 @@ import {
   toggleAudio,
 } from './lib/observatoryAudio';
 
+const CelestialGlobe = lazy(() =>
+  import('./components/CelestialGlobe').then((m) => ({ default: m.CelestialGlobe })),
+);
+const StudioHUD = lazy(() =>
+  import('./components/StudioHUD').then((m) => ({ default: m.StudioHUD })),
+);
+const PlaceDossier = lazy(() =>
+  import('./components/PlaceDossier').then((m) => ({ default: m.PlaceDossier })),
+);
+const PosterExportModal = lazy(() =>
+  import('./components/PosterExportModal').then((m) => ({ default: m.PosterExportModal })),
+);
+const UnlockModal = lazy(() =>
+  import('./components/UnlockModal').then((m) => ({ default: m.UnlockModal })),
+);
+const MonographReader = lazy(() => import('./components/MonographReader'));
+const BirthdayMapPanel = lazy(() => import('./components/BirthdayMapPanel'));
+const GroupTripModal = lazy(() => import('./components/GroupTripModal'));
 const HowToReadPage = lazy(() => import('./pages/HowToReadPage'));
 const SampleReportPage = lazy(() => import('./pages/SampleReportPage'));
 const MethodologyPage = lazy(() => import('./pages/MethodologyPage'));
+const LinesHubPage = lazy(() => import('./pages/LinesHubPage'));
+const PlanetLineGuidePage = lazy(() => import('./pages/PlanetLineGuidePage'));
+const ToolLandingPage = lazy(() => import('./pages/ToolLandingPage'));
+const CelebritiesHubPage = lazy(() => import('./pages/CelebritiesHubPage'));
+const CelebrityStoryPage = lazy(() => import('./pages/CelebrityStoryPage'));
 
 const RELOCATION_CITIES = relocationCitiesRaw as unknown as CityLocation[];
 const DEFAULT_PRESET = CELEBRITY_PRESETS[0]; // Taylor Swift (post-1970, clean first load)
@@ -97,21 +125,100 @@ const THEME_STORAGE_KEY = 'mapyourstars_theme_v3';
 
 const GROUP_COLORS = ['#82BFC6', '#D48A9A', '#9A8CC9'];
 
-const ROUTE_TITLES: Record<AppRoute, string> = {
-  '/': 'MapYourStars — Photorealistic 3D Celestial Astrocartography Atlas',
-  '/how-to-read-astrocartography-map':
-    'How to Read an Astrocartography Map (MC, IC, ASC, DSC & Orbs) | MapYourStars',
-  '/sample-report': 'Sample Astrocartography Relocation Report | MapYourStars',
-  '/methodology': 'Astronomical Methodology, VSOP87 & Privacy | MapYourStars',
-};
+const PLANET_SLUG_SET = new Set([
+  'sun-line',
+  'moon-line',
+  'mercury-line',
+  'venus-line',
+  'mars-line',
+  'jupiter-line',
+  'saturn-line',
+  'uranus-line',
+  'neptune-line',
+  'pluto-line',
+  'chiron-line',
+  'north-node-line',
+]);
+
+const TOOL_SLUG_SET = new Set([
+  'relocation-chart-calculator',
+  'birthday-solar-return-map',
+  'astrocartography-for-love',
+  'couples-astrocartography',
+  'best-places-to-live-astrology',
+]);
+
+const CELEBRITY_SLUG_SET = new Set([
+  'taylor-swift',
+  'albert-einstein',
+  'princess-diana',
+  'frida-kahlo',
+]);
+
+const VALID_PLANETS: ReadonlySet<Planet> = new Set([
+  'Sun',
+  'Moon',
+  'Mercury',
+  'Venus',
+  'Mars',
+  'Jupiter',
+  'Saturn',
+  'Uranus',
+  'Neptune',
+  'Pluto',
+  'Chiron',
+  'NorthNode',
+]);
+
+function routeToTitle(route: AppRoute): string {
+  if (route === '/') return 'MapYourStars — Photorealistic 3D Celestial Astrocartography Atlas';
+  if (route === '/how-to-read-astrocartography-map') {
+    return 'How to Read an Astrocartography Map (MC, IC, ASC, DSC & Orbs) | MapYourStars';
+  }
+  if (route === '/sample-report') return 'Sample Astrocartography Relocation Report | MapYourStars';
+  if (route === '/methodology') return 'Astronomical Methodology, VSOP87 & Privacy | MapYourStars';
+  if (route === '/lines') return 'All 48 Astrocartography Lines Guide (12 Bodies × 4 Angles) | MapYourStars';
+  if (route === '/celebrities') return 'Celebrity Astrocartography Archive (Rodden AA/A) | MapYourStars';
+  if (route.startsWith('/lines/')) {
+    const slug = route.slice('/lines/'.length);
+    const label = slug
+      .split('-')
+      .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
+      .join(' ');
+    return `${label} in Astrocartography (MC, IC, ASC, DSC) | MapYourStars`;
+  }
+  if (route.startsWith('/celebrities/')) {
+    const slug = route.slice('/celebrities/'.length);
+    const preset = CELEBRITY_PRESETS.find((p) => p.id === slug);
+    return `${preset?.name ?? 'Celebrity'} Astrocartography Map & Top Cities | MapYourStars`;
+  }
+  const slug = route.slice(1);
+  const label = slug
+    .split('-')
+    .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
+    .join(' ');
+  return `${label} | MapYourStars`;
+}
 
 function parseRoute(pathname: string): AppRoute {
-  const normalized = pathname.replace(/\/+$/, '') || '/';
-  if (normalized === '/how-to-read-astrocartography-map') {
-    return '/how-to-read-astrocartography-map';
+  const clean = pathname.split('?')[0].split('#')[0];
+  const normalized = clean.replace(/\/+$/, '') || '/';
+  if (normalized === '/how-to-read-astrocartography-map') return normalized;
+  if (normalized === '/sample-report') return normalized;
+  if (normalized === '/methodology') return normalized;
+  if (normalized === '/lines') return normalized;
+  if (normalized === '/celebrities') return normalized;
+  if (normalized.startsWith('/lines/')) {
+    const slug = normalized.slice('/lines/'.length);
+    if (PLANET_SLUG_SET.has(slug)) return normalized as AppRoute;
   }
-  if (normalized === '/sample-report') return '/sample-report';
-  if (normalized === '/methodology') return '/methodology';
+  if (normalized.startsWith('/celebrities/')) {
+    const slug = normalized.slice('/celebrities/'.length);
+    if (CELEBRITY_SLUG_SET.has(slug)) return normalized as AppRoute;
+  }
+  if (normalized.startsWith('/') && TOOL_SLUG_SET.has(normalized.slice(1))) {
+    return normalized as AppRoute;
+  }
   return '/';
 }
 
@@ -234,13 +341,29 @@ export function App() {
   const [arrivalMounted, setArrivalMounted] = useState(true);
   const [projection, setProjection] = useState<AtlasProjection>('globe');
 
-  // Primary Birth Chart (Taylor Swift default — post-1970, clean first load)
-  const [activePresetId, setActivePresetId] = useState<string | null>(DEFAULT_PRESET.id);
-  const [birthInput, setBirthInput] = useState<BirthInput>(() =>
-    presetToBirthInput(DEFAULT_PRESET),
-  );
+  // Primary Birth Chart (Clean blank self-owned form on arrival; ambient preset powers globe backdrop until user submits)
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [birthInput, setBirthInput] = useState<BirthInput>(() => ({
+    birthDate: '',
+    birthTime: '',
+    tz: 'UTC',
+    city: '',
+    country: '',
+  }));
+  const [selectedIntent, setSelectedIntent] = useState<ChapterIntentId | null>(null);
+  const [isAssembling, setIsAssembling] = useState(false);
+  const [initialPastCityPrompt, setInitialPastCityPrompt] = useState(false);
+  const assemblyTimerRef = useRef<number | null>(null);
   const [preferEarlierDst, setPreferEarlierDst] = useState(true);
   const [editPopoverOpen, setEditPopoverOpen] = useState(false);
+
+  const hasPersonalBirthInput = Boolean(
+    birthInput.birthDate && birthInput.birthTime && birthInput.city,
+  );
+  const effectiveBirthInput: BirthInput = useMemo(
+    () => (hasPersonalBirthInput ? birthInput : presetToBirthInput(DEFAULT_PRESET)),
+    [hasPersonalBirthInput, birthInput],
+  );
 
   // Life Lens & Custom Planet/Angle Visibility (DEFAULT: Best Fit / Highlights)
   const defaultLens = LIFE_LENS_PRESETS[0];
@@ -316,12 +439,31 @@ export function App() {
   const [showTogetherLines, setShowTogetherLines] = useState(true);
   const [importedSyncNotice, setImportedSyncNotice] = useState<string | null>(null);
 
-  // Modals (Collectible Posters + Unlock Monograph Dossier)
+  // Modals (Collectible Posters + Unlock Monograph Dossier + 30-Page Monograph + Birthday Map + Group Trip)
   const [posterModalOpen, setPosterModalOpen] = useState(false);
   const [posterInitialEdition, setPosterInitialEdition] = useState<PosterEdition>('nocturne');
   const [posterInitialCityId, setPosterInitialCityId] = useState<string | null>(null);
   const [unlockModalOpen, setUnlockModalOpen] = useState(false);
-  const [isDemoUnlocked, setIsDemoUnlocked] = useState(false);
+  const [unlockInitialTier, setUnlockInitialTier] = useState<DossierTierId>('personal');
+  const initialSavedUnlock = useMemo(() => loadSavedUnlock(), []);
+  const [isDemoUnlocked, setIsDemoUnlocked] = useState<boolean>(
+    () => initialSavedUnlock?.unlocked ?? false,
+  );
+  const [unlockedTier, setUnlockedTier] = useState<DossierTierId | null>(
+    () => initialSavedUnlock?.tier ?? null,
+  );
+  const [hasBirthdayAddon, setHasBirthdayAddon] = useState<boolean>(
+    () => initialSavedUnlock?.birthdayAddon ?? false,
+  );
+  const [monographOpen, setMonographOpen] = useState(false);
+  const [monographInitialChapter, setMonographInitialChapter] = useState<number>(1);
+  const [birthdayPanelOpen, setBirthdayPanelOpen] = useState(false);
+  const [birthdayYear, setBirthdayYear] = useState<number>(2027);
+  const [birthdayFocus, setBirthdayFocus] = useState<
+    'overall' | 'love' | 'career' | 'abundance' | 'peace'
+  >('overall');
+  const [showingSolarLinesOnGlobe, setShowingSolarLinesOnGlobe] = useState(false);
+  const [groupTripModalOpen, setGroupTripModalOpen] = useState(false);
 
   const editPopoverRef = useRef<HTMLDivElement>(null);
   const lastTickRef = useRef<number>(0);
@@ -408,6 +550,143 @@ export function App() {
     );
   }, []);
 
+  // Decode client-only #trip=... or #gift=... invite fragments lazily on mount
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.location.hash) return;
+    const hash = window.location.hash;
+    if (!hash.includes('trip=') && !hash.includes('gift=')) return;
+    void import('./components/GroupTripModal').then((mod) => {
+      if (hash.includes('trip=')) {
+        const tripPayload = mod.decodeGroupTripHash(hash);
+        if (tripPayload && tripPayload.p.length > 0) {
+          const [first, ...rest] = tripPayload.p;
+          setActivePresetId(null);
+          setBirthInput({
+            birthDate: first.d,
+            birthTime: first.t,
+            tz: first.z,
+            lat: first.la ?? 40.7128,
+            lon: first.lo ?? -74.006,
+            city: first.c || first.l || 'Traveler 1',
+            country: '',
+          });
+          if (rest.length > 0) {
+            setCompanions(
+              rest.slice(0, 5).map((item, idx) => ({
+                id: `trip-comp-${idx + 1}`,
+                label: item.l || `Traveler ${idx + 2}`,
+                birthInput: {
+                  birthDate: item.d,
+                  birthTime: item.t,
+                  tz: item.z,
+                  lat: item.la ?? 51.5074,
+                  lon: item.lo ?? -0.1278,
+                  city: item.c || `City ${idx + 2}`,
+                  country: '',
+                },
+              })),
+            );
+          }
+          setAtlasMode('studio');
+          setArrivalMounted(false);
+          setGroupTripModalOpen(true);
+          setImportedSyncNotice(
+            `Loaded ${tripPayload.p.length}-traveler group trip locally from your invite link.`,
+          );
+        }
+      } else if (hash.includes('gift=')) {
+        const gift = mod.decodeGiftHash(hash);
+        if (gift) {
+          const giftTier: DossierTierId = gift.tier ?? 'personal';
+          setIsDemoUnlocked(true);
+          setUnlockedTier(giftTier);
+          saveUnlockState({
+            unlocked: true,
+            tier: giftTier,
+            birthdayAddon: true,
+            unlockedAtIso: new Date().toISOString(),
+            source: 'gift',
+          });
+          setImportedSyncNotice(
+            `Gift Monograph unlocked from ${gift.from || 'a friend'}${gift.note ? ` — "${gift.note}"` : ''}. Enter your birth details to bind your 30-page edition.`,
+          );
+        }
+      }
+    });
+  }, []);
+
+  // Deep-link URL query params from SEO guides & tool pages (?planet=Venus, ?lens=love, ?mode=birthday, ?preset=taylor-swift, ?intent=past-city, ?tab=together)
+  const applyQueryParams = useCallback((search: string) => {
+    if (!search) return;
+    const params = new URLSearchParams(search);
+    const planetParam = params.get('planet') as Planet | null;
+    const lensParam = params.get('lens') as LifeLensId | null;
+    const modeParam = params.get('mode');
+    const presetParam = params.get('preset');
+    const intentParam = params.get('intent') as ChapterIntentId | null;
+    const tabParam = params.get('tab');
+
+    let shouldEnterStudio = false;
+
+    if (presetParam) {
+      const preset = CELEBRITY_PRESETS.find((p) => p.id === presetParam);
+      if (preset) {
+        setActivePresetId(preset.id);
+        setBirthInput(presetToBirthInput(preset));
+        shouldEnterStudio = true;
+      }
+    }
+
+    if (planetParam && VALID_PLANETS.has(planetParam)) {
+      setActiveLensId('custom');
+      setVisiblePlanets(new Set<Planet>([planetParam]));
+      setVisibleAngles(new Set<Angle>(['MC', 'IC', 'ASC', 'DSC']));
+      shouldEnterStudio = true;
+    } else if (lensParam) {
+      const found = LIFE_LENS_PRESETS.find((l) => l.id === lensParam);
+      if (found) {
+        setActiveLensId(found.id);
+        setVisiblePlanets(new Set(found.planets));
+        setVisibleAngles(new Set(found.angles));
+        shouldEnterStudio = true;
+      }
+    }
+
+    if (
+      intentParam &&
+      (intentParam === 'fresh-start' ||
+        intentParam === 'love' ||
+        intentParam === 'career' ||
+        intentParam === 'abundance' ||
+        intentParam === 'past-city')
+    ) {
+      setSelectedIntent(intentParam);
+      if (intentParam === 'past-city') setInitialPastCityPrompt(true);
+    }
+
+    if (modeParam === 'birthday') {
+      setBirthdayPanelOpen(true);
+      shouldEnterStudio = true;
+    }
+
+    if (tabParam === 'together') {
+      setDossierTab('together');
+      setDossierOpen(true);
+      setShowTogetherLines(true);
+      shouldEnterStudio = true;
+    }
+
+    if (shouldEnterStudio) {
+      setAtlasMode('studio');
+      setArrivalMounted(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.location.search) return;
+    applyQueryParams(window.location.search);
+  }, [applyQueryParams]);
+
   // Browser history navigation sync
   useEffect(() => {
     const onPopState = () => {
@@ -418,7 +697,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    document.title = ROUTE_TITLES[route];
+    document.title = routeToTitle(route);
   }, [route]);
 
   // Close Edit Birth Record popover on Escape or outside click
@@ -442,16 +721,25 @@ export function App() {
     };
   }, [editPopoverOpen]);
 
-  const navigate = useCallback((nextRoute: AppRoute) => {
-    if (typeof window !== 'undefined' && window.location.pathname !== nextRoute) {
-      window.history.pushState({}, '', nextRoute);
-    }
-    setRoute(nextRoute);
-    setEditPopoverOpen(false);
-    if (nextRoute !== '/') {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    }
-  }, []);
+  const navigate = useCallback(
+    (nextTarget: string) => {
+      const [rawPath, rawSearch] = nextTarget.split('?');
+      const parsed = parseRoute(rawPath || '/');
+      const fullUrl = rawSearch ? `${parsed}?${rawSearch}` : parsed;
+      if (typeof window !== 'undefined' && `${window.location.pathname}${window.location.search}` !== fullUrl) {
+        window.history.pushState({}, '', fullUrl);
+      }
+      setRoute(parsed);
+      setEditPopoverOpen(false);
+      if (rawSearch) {
+        applyQueryParams(`?${rawSearch}`);
+      }
+      if (parsed !== '/') {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    },
+    [applyQueryParams],
+  );
 
   const handleChangeGlobeStyle = useCallback((nextStyle: GlobeStyle) => {
     setGlobeStyle(nextStyle);
@@ -466,14 +754,24 @@ export function App() {
   // 1. Primary UTC resolution & LIVE horological scrubber (60 FPS WebGL globe path)
   const baseTimezone = useMemo(() => {
     try {
-      return localToUtc(birthInput.birthDate, birthInput.birthTime, birthInput.tz, {
-        preferEarlierDst,
-      });
+      return localToUtc(
+        effectiveBirthInput.birthDate,
+        effectiveBirthInput.birthTime,
+        effectiveBirthInput.tz,
+        {
+          preferEarlierDst,
+        },
+      );
     } catch {
       const fb = presetToBirthInput(DEFAULT_PRESET);
       return localToUtc(fb.birthDate, fb.birthTime, fb.tz);
     }
-  }, [birthInput.birthDate, birthInput.birthTime, birthInput.tz, preferEarlierDst]);
+  }, [
+    effectiveBirthInput.birthDate,
+    effectiveBirthInput.birthTime,
+    effectiveBirthInput.tz,
+    preferEarlierDst,
+  ]);
 
   const liveUtcDate = useMemo(
     () => new Date(baseTimezone.utcDate.getTime() + timeOffsetMinutes * 60_000),
@@ -506,20 +804,50 @@ export function App() {
   // 5. Local Space Rays
   const localSpaceRays = useMemo(() => {
     if (!showLocalSpace) return [];
-    const lat = activePlaceCity?.lat ?? birthInput.lat ?? 40.3356;
-    const lon = activePlaceCity?.lon ?? birthInput.lon ?? -75.9269;
+    const lat = activePlaceCity?.lat ?? effectiveBirthInput.lat ?? 40.3356;
+    const lon = activePlaceCity?.lon ?? effectiveBirthInput.lon ?? -75.9269;
     return computeLocalSpaceLines(liveUtcDate, lat, lon);
-  }, [showLocalSpace, liveUtcDate, activePlaceCity, birthInput.lat, birthInput.lon]);
+  }, [showLocalSpace, liveUtcDate, activePlaceCity, effectiveBirthInput.lat, effectiveBirthInput.lon]);
 
   // 6. 2027 Outer-Planet Transit Lines (date-constant — computed ONCE on mount!)
   const transitLines = useMemo(() => computeTransitLines(TRANSIT_2027_DATE), []);
 
-  // 7. Sensitivity Bands
+  // 7. Sensitivity Bands (also lazily computed when MonographReader opens for Chapter V audit table)
   const sensitivityResult = useMemo(() => {
-    if (!showSensitivityBands) return null;
+    if (!showSensitivityBands && !monographOpen) return null;
     const effectiveDelta: DeltaMinutes = deltaMinutes === 0 ? 15 : deltaMinutes;
-    return computeTimeSensitivity(birthInput, RELOCATION_CITIES, effectiveDelta);
-  }, [showSensitivityBands, birthInput, deltaMinutes]);
+    return computeTimeSensitivity(effectiveBirthInput, RELOCATION_CITIES, effectiveDelta);
+  }, [showSensitivityBands, monographOpen, effectiveBirthInput, deltaMinutes]);
+
+  // 7b. Relocated Solar Return ("Birthday Map") — computed lazily for BirthdayMapPanel, Monograph Ch VI, or globe overlay
+  const solarReturn = useMemo(() => {
+    if (!birthdayPanelOpen && !monographOpen && !showingSolarLinesOnGlobe) return null;
+    try {
+      return computeSolarReturnUtc(baseTimezone.utcDate, birthdayYear);
+    } catch {
+      return null;
+    }
+  }, [birthdayPanelOpen, monographOpen, showingSolarLinesOnGlobe, baseTimezone.utcDate, birthdayYear]);
+
+  const birthdayCities = useMemo(() => {
+    if (!solarReturn) return [];
+    return computeBirthdayCities(solarReturn, RELOCATION_CITIES, birthdayFocus);
+  }, [solarReturn, birthdayFocus]);
+
+  const natalRisingSign = useMemo(() => {
+    if (effectiveBirthInput.lat === undefined || effectiveBirthInput.lon === undefined) {
+      return undefined;
+    }
+    try {
+      return computeRelocatedChart(
+        scoringUtcDate,
+        effectiveBirthInput.lat,
+        effectiveBirthInput.lon,
+      ).ascSign;
+    } catch {
+      return undefined;
+    }
+  }, [scoringUtcDate, effectiveBirthInput.lat, effectiveBirthInput.lon]);
 
   // 8. Score all 291 curated cities & apply Region + Focus filters (DEFERRED)
   const allRankedCities = useMemo(
@@ -554,7 +882,7 @@ export function App() {
   );
 
   const cautionCities = useMemo(
-    () => computeCautionCities(scoringLines, RELOCATION_CITIES, 3, top10CityIds),
+    () => computeCautionCities(scoringLines, RELOCATION_CITIES, 10, top10CityIds),
     [scoringLines, top10CityIds],
   );
 
@@ -563,12 +891,17 @@ export function App() {
     [scoringLines, allRankedCities, parans],
   );
 
+  const personalTransits = useMemo(
+    () => computePersonalTransits(effectiveBirthInput, allRankedCities.slice(0, 10), 2026, 2027),
+    [effectiveBirthInput, allRankedCities],
+  );
+
   const timingHighlights = useMemo(() => {
     const eligible = isDemoUnlocked
       ? allRankedCities.slice(0, 10)
       : allRankedCities.slice(0, 3);
-    return computeTimingHighlights(transitLines, eligible);
-  }, [transitLines, allRankedCities, isDemoUnlocked]);
+    return computeTimingHighlights(transitLines, eligible, effectiveBirthInput);
+  }, [transitLines, allRankedCities, isDemoUnlocked, effectiveBirthInput]);
 
   // Only expose revealed caution city pin(s) on the globe so locked caution zones stay unspoiled
   const globeCautionPins = useMemo(() => {
@@ -582,28 +915,47 @@ export function App() {
 
   // 10. Birthplace reading
   const birthplaceCity: CityLocation | null = useMemo(() => {
-    if (birthInput.lat === undefined || birthInput.lon === undefined) return null;
+    if (effectiveBirthInput.lat === undefined || effectiveBirthInput.lon === undefined) return null;
     return {
       id: '__birthplace__',
-      name: birthInput.city || 'Birthplace',
-      country: birthInput.country || '',
-      lat: birthInput.lat,
-      lon: birthInput.lon,
-      tz: birthInput.tz,
+      name: effectiveBirthInput.city || 'Birthplace',
+      country: effectiveBirthInput.country || '',
+      lat: effectiveBirthInput.lat,
+      lon: effectiveBirthInput.lon,
+      tz: effectiveBirthInput.tz,
     };
-  }, [birthInput.city, birthInput.country, birthInput.lat, birthInput.lon, birthInput.tz]);
+  }, [
+    effectiveBirthInput.city,
+    effectiveBirthInput.country,
+    effectiveBirthInput.lat,
+    effectiveBirthInput.lon,
+    effectiveBirthInput.tz,
+  ]);
 
   const birthplaceScore = useMemo(
     () => (birthplaceCity ? scoreCity(scoringLines, birthplaceCity) : null),
     [scoringLines, birthplaceCity],
   );
 
-  // 11. Active Place Story score
+  // 11. Active Place Story score & Natal -> Relocated Diff
   const activePlaceScore: CityScoreResult | null = useMemo(() => {
     const target = activePlaceCity ?? filteredRankedCities[0]?.city ?? allRankedCities[0]?.city;
     if (!target) return null;
     return scoreCity(scoringLines, target);
   }, [activePlaceCity, filteredRankedCities, allRankedCities, scoringLines]);
+
+  const activeRelocatedDiff = useMemo(() => {
+    if (!activePlaceScore) return null;
+    try {
+      return computeRelocatedDiff(
+        effectiveBirthInput,
+        activePlaceScore.city.lat,
+        activePlaceScore.city.lon,
+      );
+    } catch {
+      return null;
+    }
+  }, [effectiveBirthInput, activePlaceScore]);
 
   // 12. Compare 2-City Duel
   const compareCityA = useMemo(() => {
@@ -852,10 +1204,65 @@ export function App() {
     setBirthInput(next);
   };
 
-  const handleEnterStudio = () => {
-    if (typeof window !== 'undefined' && window.scrollY > 0) {
-      window.scrollTo({ top: 0, behavior: 'auto' });
+  const handleOpenMonograph = useCallback((chapter = 1) => {
+    setMonographInitialChapter(chapter);
+    setMonographOpen(true);
+    playLensSwitch();
+  }, []);
+
+  const handleRequestUnlock = useCallback((tier?: DossierTierId) => {
+    if (tier) setUnlockInitialTier(tier);
+    setMonographOpen(false);
+    setUnlockModalOpen(true);
+  }, []);
+
+  const handleDemoUnlockWithTier = useCallback(
+    (tier: DossierTierId, birthdayAddon: boolean) => {
+      setIsDemoUnlocked(true);
+      setUnlockedTier(tier);
+      setHasBirthdayAddon(birthdayAddon);
+      saveUnlockState({
+        unlocked: true,
+        tier,
+        birthdayAddon,
+        unlockedAtIso: new Date().toISOString(),
+        source: 'preview',
+      });
+      setUnlockModalOpen(false);
+      setMonographInitialChapter(1);
+      setMonographOpen(true);
+      playRevealChord();
+    },
+    [],
+  );
+
+  const handleSelectIntent = (intent: ChapterIntentId) => {
+    setSelectedIntent(intent);
+    if (intent === 'love') {
+      handleSelectLens('love');
+      setFocusDim('Love');
+      setInitialPastCityPrompt(false);
+    } else if (intent === 'career') {
+      handleSelectLens('career');
+      setFocusDim('Career');
+      setInitialPastCityPrompt(false);
+    } else if (intent === 'abundance') {
+      handleSelectLens('luck');
+      setFocusDim('Wealth');
+      setInitialPastCityPrompt(false);
+    } else if (intent === 'fresh-start') {
+      handleSelectLens('peace');
+      setFocusDim('Peace');
+      setInitialPastCityPrompt(false);
+    } else if (intent === 'past-city') {
+      handleSelectLens('highlights');
+      setFocusDim('Overall');
+      setInitialPastCityPrompt(true);
     }
+  };
+
+  const finishEnterStudio = useCallback(() => {
+    setIsAssembling(false);
     setAtlasMode('studio');
     setEditPopoverOpen(false);
     playRevealChord();
@@ -874,6 +1281,36 @@ export function App() {
     } else {
       setDossierOpen(false);
     }
+  }, [filteredRankedCities, birthplaceCity]);
+
+  useEffect(() => {
+    return () => {
+      if (assemblyTimerRef.current !== null) {
+        window.clearTimeout(assemblyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleEnterStudio = () => {
+    if (typeof window !== 'undefined' && window.scrollY > 0) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      finishEnterStudio();
+      return;
+    }
+    if (assemblyTimerRef.current !== null) {
+      window.clearTimeout(assemblyTimerRef.current);
+    }
+    setIsAssembling(true);
+    assemblyTimerRef.current = window.setTimeout(() => {
+      assemblyTimerRef.current = null;
+      finishEnterStudio();
+    }, 1800);
   };
 
   const handleSelectLens = (lensId: LifeLensId) => {
@@ -1492,57 +1929,75 @@ export function App() {
          ===================================================================== */}
       {route === '/' ? (
         <>
-          {/* Persistent 3D Planetarium — mounted ONCE across Arrival & Studio (ZERO flash!) */}
+          {/* Persistent 3D Planetarium — lazy-hydrated post-FCP with instant obsidian backdrop */}
           <div className="globe-persistent-stage">
-            <CelestialGlobe
-              className="globe-persistent-stage__canvas"
-              lines={liveLines}
-              partnerLines={activePartnerLines}
-              groupLines={activeGroupLines}
-              sensitivity={atlasMode === 'studio' ? sensitivityResult : null}
-              showSensitivityBands={atlasMode === 'studio' && showSensitivityBands}
-              visiblePlanets={visiblePlanets}
-              visibleAngles={visibleAngles}
-              topCities={mapTopCities}
-              cautionCities={globeCautionPins}
-              birthplace={birthplaceForMap}
-              selectedCity={globeSelectedCity}
-              compareCityA={compareCityA}
-              compareCityB={compareCityB}
-              showCompare={
-                atlasMode === 'studio' &&
-                dossierOpen &&
-                dossierTab === 'compare' &&
-                folioDetail === null
+            <Suspense
+              fallback={
+                <div
+                  className="globe-persistent-stage__canvas"
+                  style={{
+                    background:
+                      globeStyle === 'atelier'
+                        ? 'radial-gradient(circle at 68% 50%, #f5efe4 0%, #eae0ce 72%)'
+                        : 'radial-gradient(circle at 68% 50%, #101d3b 0%, #050914 68%)',
+                  }}
+                  aria-hidden="true"
+                />
               }
-              inspectedLineId={atlasMode === 'studio' ? inspectedLineId : null}
-              onInspectLine={
-                atlasMode === 'studio' ? handleInspectLineFromGlobe : () => {}
-              }
-              onSelectCity={atlasMode === 'studio' ? handleSelectCityById : () => {}}
-              onGlobeClick={atlasMode === 'studio' ? handleGlobeClick : undefined}
-              focusCommand={atlasMode === 'studio' ? focusCommand : null}
-              theme={theme}
-              globeStyle={globeStyle}
-              projection={atlasMode === 'studio' ? projection : 'globe'}
-              onProjectionChange={setProjection}
-              mode={atlasMode}
-              spinNonce={atlasMode === 'studio' ? spinNonce : 0}
-              spinTarget={atlasMode === 'studio' ? spinTarget : null}
-              solarTerminator={solarTerminator}
-              showTerminator={atlasMode === 'arrival' ? true : showTerminator}
-              parans={atlasMode === 'studio' ? parans : []}
-              showParans={atlasMode === 'studio' && showParans}
-              localSpaceRays={atlasMode === 'studio' ? localSpaceRays : []}
-              showLocalSpace={atlasMode === 'studio' && showLocalSpace}
-              transitLines={atlasMode === 'studio' ? transitLines : []}
-              showTransits={atlasMode === 'studio' && showTransits}
-              journeyArcs={atlasMode === 'studio' ? journeyArcs : []}
-              lifeMapPins={atlasMode === 'studio' ? lifeMapPins : []}
-              showNightLights={globeStyle === 'cosmos'}
-              rightInsetPx={isStudioDesktopInset}
-              clickedPin={atlasMode === 'studio' ? clickedPin : null}
-            />
+            >
+              <CelestialGlobe
+                className="globe-persistent-stage__canvas"
+                lines={
+                  showingSolarLinesOnGlobe && solarReturn ? solarReturn.lines : liveLines
+                }
+                timeOffsetMinutes={showingSolarLinesOnGlobe ? 0 : timeOffsetMinutes}
+                partnerLines={activePartnerLines}
+                groupLines={activeGroupLines}
+                sensitivity={atlasMode === 'studio' ? sensitivityResult : null}
+                showSensitivityBands={atlasMode === 'studio' && showSensitivityBands}
+                visiblePlanets={visiblePlanets}
+                visibleAngles={visibleAngles}
+                topCities={mapTopCities}
+                cautionCities={globeCautionPins}
+                birthplace={birthplaceForMap}
+                selectedCity={globeSelectedCity}
+                compareCityA={compareCityA}
+                compareCityB={compareCityB}
+                showCompare={
+                  atlasMode === 'studio' &&
+                  dossierOpen &&
+                  dossierTab === 'compare' &&
+                  folioDetail === null
+                }
+                inspectedLineId={atlasMode === 'studio' ? inspectedLineId : null}
+                onInspectLine={
+                  atlasMode === 'studio' ? handleInspectLineFromGlobe : () => {}
+                }
+                onSelectCity={atlasMode === 'studio' ? handleSelectCityById : () => {}}
+                onGlobeClick={atlasMode === 'studio' ? handleGlobeClick : undefined}
+                focusCommand={atlasMode === 'studio' ? focusCommand : null}
+                theme={theme}
+                globeStyle={globeStyle}
+                projection={atlasMode === 'studio' ? projection : 'globe'}
+                onProjectionChange={setProjection}
+                mode={atlasMode}
+                spinNonce={atlasMode === 'studio' ? spinNonce : 0}
+                spinTarget={atlasMode === 'studio' ? spinTarget : null}
+                solarTerminator={solarTerminator}
+                showTerminator={atlasMode === 'arrival' ? true : showTerminator}
+                parans={atlasMode === 'studio' ? parans : []}
+                showParans={atlasMode === 'studio' && showParans}
+                localSpaceRays={atlasMode === 'studio' ? localSpaceRays : []}
+                showLocalSpace={atlasMode === 'studio' && showLocalSpace}
+                transitLines={atlasMode === 'studio' ? transitLines : []}
+                showTransits={atlasMode === 'studio' && showTransits}
+                journeyArcs={atlasMode === 'studio' ? journeyArcs : []}
+                lifeMapPins={atlasMode === 'studio' ? lifeMapPins : []}
+                showNightLights={globeStyle === 'cosmos'}
+                rightInsetPx={isStudioDesktopInset}
+                clickedPin={atlasMode === 'studio' ? clickedPin : null}
+              />
+            </Suspense>
           </div>
 
           {/* Stage A: Monumental Arrival Layer (smooth dissolve into Studio, ZERO remount) */}
@@ -1572,14 +2027,26 @@ export function App() {
                 onEnterStudio={handleEnterStudio}
                 onNavigate={navigate}
                 onOpenUnlock={handleOpenUnlock}
+                selectedIntent={selectedIntent}
+                onSelectIntent={handleSelectIntent}
+                isUsingPersonalForm={!activePresetId}
+                isAssembling={isAssembling}
+                assemblyStats={{
+                  lineCount: liveLines.length,
+                  paranCount: parans.length,
+                  powerCount: chartSignature.powerCityCount,
+                  cautionCount: cautionCities.length,
+                  utcIso: baseTimezone.utcIso,
+                }}
               />
             </main>
           )}
 
-          {/* Stage B: Serene Studio HUD & Unified Right Folio */}
+          {/* Stage B: Serene Studio HUD & Unified Right Folio (lazy-loaded on studio entry) */}
           {atlasMode === 'studio' && (
-            <main className="studio-overlay" aria-label="Interactive Celestial Studio">
-              <StudioHUD
+            <Suspense fallback={null}>
+              <main className="studio-overlay" aria-label="Interactive Celestial Studio">
+                <StudioHUD
                 theme={theme}
                 globeStyle={globeStyle}
                 onChangeGlobeStyle={handleChangeGlobeStyle}
@@ -1623,9 +2090,11 @@ export function App() {
                     return next;
                   });
                 }}
-                effectiveLocalTimeLabel={effectiveLocalTimeLabel}
-                dossierOpen={dossierOpen}
-              />
+                  effectiveLocalTimeLabel={effectiveLocalTimeLabel}
+                  dossierOpen={dossierOpen}
+                  audioEnabled={audioOn}
+                  onToggleAudio={() => setAudioOn(toggleAudio())}
+                />
 
               <PlaceDossier
                 open={dossierOpen}
@@ -1687,8 +2156,44 @@ export function App() {
                 isUnlocked={isDemoUnlocked}
                 onOpenUnlock={handleOpenUnlock}
                 onOpenSampleReport={handleOpenSampleReport}
+                personalTransits={personalTransits}
+                activeRelocatedDiff={activeRelocatedDiff}
+                initialPastCityPrompt={initialPastCityPrompt}
+                onOpenMonograph={handleOpenMonograph}
+                onOpenBirthdayMap={() => setBirthdayPanelOpen((v) => !v)}
+                onOpenGroupTrip={() => setGroupTripModalOpen(true)}
               />
-            </main>
+              </main>
+            </Suspense>
+          )}
+
+          {atlasMode === 'studio' && birthdayPanelOpen && (
+            <Suspense fallback={null}>
+              <BirthdayMapPanel
+                open={birthdayPanelOpen}
+                onClose={() => setBirthdayPanelOpen(false)}
+                natalUtc={baseTimezone.utcDate}
+                chartLabel={activeChartLabel}
+                cities={RELOCATION_CITIES}
+                selectedYear={birthdayYear}
+                onChangeYear={setBirthdayYear}
+                focus={birthdayFocus}
+                onChangeFocus={setBirthdayFocus}
+                solarReturn={solarReturn}
+                birthdayCities={birthdayCities}
+                showingSolarLinesOnGlobe={showingSolarLinesOnGlobe}
+                onToggleSolarLinesOnGlobe={() =>
+                  setShowingSolarLinesOnGlobe((prev) => !prev)
+                }
+                onSelectBirthdayCity={(city) => {
+                  handleSelectPlaceForDeepRead(city);
+                }}
+                onOpenMonographBirthday={() => {
+                  setBirthdayPanelOpen(false);
+                  handleOpenMonograph(6);
+                }}
+              />
+            </Suspense>
           )}
         </>
       ) : (
@@ -1698,16 +2203,10 @@ export function App() {
             const anchor = (e.target as HTMLElement | null)?.closest('a');
             if (!anchor) return;
             const href = anchor.getAttribute('href');
-            if (
-              href === '/' ||
-              href === '/how-to-read-astrocartography-map' ||
-              href === '/sample-report' ||
-              href === '/methodology'
-            ) {
-              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-              e.preventDefault();
-              navigate(href);
-            }
+            if (!href || !href.startsWith('/')) return;
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            navigate(href);
           }}
         >
           <Suspense
@@ -1727,7 +2226,7 @@ export function App() {
                   setAtlasMode('studio');
                   navigate('/');
                 }}
-                onNavigate={(r) => navigate(parseRoute(r))}
+                onNavigate={(r) => navigate(r)}
                 theme={theme}
               />
             )}
@@ -1741,7 +2240,7 @@ export function App() {
                   setAtlasMode('studio');
                   navigate('/');
                 }}
-                onNavigate={(r) => navigate(parseRoute(r))}
+                onNavigate={(r) => navigate(r)}
                 theme={theme}
               />
             )}
@@ -1755,7 +2254,101 @@ export function App() {
                   setAtlasMode('studio');
                   navigate('/');
                 }}
-                onNavigate={(r) => navigate(parseRoute(r))}
+                onNavigate={(r) => navigate(r)}
+                theme={theme}
+              />
+            )}
+            {route === '/lines' && (
+              <LinesHubPage
+                onLaunchMap={() => {
+                  setAtlasMode('studio');
+                  navigate('/');
+                }}
+                onBackToAtlas={() => {
+                  setAtlasMode('studio');
+                  navigate('/');
+                }}
+                onNavigate={(r) => navigate(r)}
+                theme={theme}
+              />
+            )}
+            {route.startsWith('/lines/') && (
+              <PlanetLineGuidePage
+                slug={route.slice('/lines/'.length) as
+                  | 'sun-line'
+                  | 'moon-line'
+                  | 'mercury-line'
+                  | 'venus-line'
+                  | 'mars-line'
+                  | 'jupiter-line'
+                  | 'saturn-line'
+                  | 'uranus-line'
+                  | 'neptune-line'
+                  | 'pluto-line'
+                  | 'chiron-line'
+                  | 'north-node-line'}
+                onLaunchMap={() => {
+                  setAtlasMode('studio');
+                  navigate('/');
+                }}
+                onBackToAtlas={() => {
+                  setAtlasMode('studio');
+                  navigate('/');
+                }}
+                onNavigate={(r) => navigate(r)}
+                theme={theme}
+              />
+            )}
+            {route === '/celebrities' && (
+              <CelebritiesHubPage
+                onLaunchMap={() => {
+                  setAtlasMode('studio');
+                  navigate('/');
+                }}
+                onBackToAtlas={() => {
+                  setAtlasMode('studio');
+                  navigate('/');
+                }}
+                onNavigate={(r) => navigate(r)}
+                theme={theme}
+              />
+            )}
+            {route.startsWith('/celebrities/') && (
+              <CelebrityStoryPage
+                celebrityId={route.slice('/celebrities/'.length) as
+                  | 'taylor-swift'
+                  | 'albert-einstein'
+                  | 'princess-diana'
+                  | 'frida-kahlo'}
+                onLaunchMap={() => {
+                  setAtlasMode('studio');
+                  navigate('/');
+                }}
+                onBackToAtlas={() => {
+                  setAtlasMode('studio');
+                  navigate('/');
+                }}
+                onNavigate={(r) => navigate(r)}
+                theme={theme}
+              />
+            )}
+            {TOOL_SLUG_SET.has(route.slice(1)) && (
+              <ToolLandingPage
+                toolSlug={route.slice(1) as
+                  | 'relocation-chart-calculator'
+                  | 'birthday-solar-return-map'
+                  | 'astrocartography-for-love'
+                  | 'couples-astrocartography'
+                  | 'best-places-to-live-astrology'}
+                onLaunchMap={() => {
+                  setAtlasMode('studio');
+                  navigate('/');
+                }}
+                onBackToAtlas={() => {
+                  setAtlasMode('studio');
+                  navigate('/');
+                }}
+                onNavigate={(r) => navigate(r)}
                 theme={theme}
               />
             )}
@@ -1763,51 +2356,124 @@ export function App() {
         </main>
       )}
 
-      <PosterExportModal
-        open={posterModalOpen}
-        onClose={() => setPosterModalOpen(false)}
-        defaultTitle={defaultPosterTitle}
-        birthInput={birthInput}
-        timezone={baseTimezone}
-        lines={scoringLines}
-        visiblePlanets={visiblePlanets}
-        visibleAngles={visibleAngles}
-        topCities={filteredRankedCities.length > 0 ? filteredRankedCities : allRankedCities}
-        couplesMode={isTogetherOverlayActive && companions.length === 1}
-        partnerInput={
-          isTogetherOverlayActive && companions.length === 1
-            ? companions[0].birthInput
-            : undefined
-        }
-        partnerLines={
-          isTogetherOverlayActive && companionCharts.length === 1
-            ? companionCharts[0].lines
-            : undefined
-        }
-        topCoupleCities={rankedCoupleCities}
-        initialEdition={posterInitialEdition}
-        initialCityId={posterInitialCityId}
-        theme={theme}
-        solarTerminator={solarTerminator}
-        relocatedChart={posterRelocatedChart}
-      />
+      {posterModalOpen && (
+        <Suspense fallback={null}>
+          <PosterExportModal
+            open={posterModalOpen}
+            onClose={() => setPosterModalOpen(false)}
+            defaultTitle={defaultPosterTitle}
+            birthInput={effectiveBirthInput}
+            timezone={baseTimezone}
+            lines={scoringLines}
+            visiblePlanets={visiblePlanets}
+            visibleAngles={visibleAngles}
+            topCities={filteredRankedCities.length > 0 ? filteredRankedCities : allRankedCities}
+            couplesMode={isTogetherOverlayActive && companions.length === 1}
+            partnerInput={
+              isTogetherOverlayActive && companions.length === 1
+                ? companions[0].birthInput
+                : undefined
+            }
+            partnerLines={
+              isTogetherOverlayActive && companionCharts.length === 1
+                ? companionCharts[0].lines
+                : undefined
+            }
+            topCoupleCities={rankedCoupleCities}
+            initialEdition={posterInitialEdition}
+            initialCityId={posterInitialCityId}
+            theme={theme}
+            solarTerminator={solarTerminator}
+            relocatedChart={posterRelocatedChart}
+            cautionCities={cautionCities}
+            lifeMapEntries={lifeMapEntries}
+            natalRisingSign={natalRisingSign}
+            partnerLabel={companions[0]?.label}
+            primaryLabel={activeChartLabel}
+          />
+        </Suspense>
+      )}
 
-      <UnlockModal
-        open={unlockModalOpen}
-        onClose={() => setUnlockModalOpen(false)}
-        onOpenSampleReport={handleOpenSampleReport}
-        onDemoUnlock={() => setIsDemoUnlocked(true)}
-        isDemoUnlocked={isDemoUnlocked}
-        couplesMode={isTogetherOverlayActive && companions.length >= 1}
-        chartLabel={activeChartLabel}
-        birthDate={birthInput.birthDate}
-        birthCity={birthInput.city || ''}
-        partnerCity={isTogetherOverlayActive ? companions[0]?.birthInput.city : undefined}
-        topScore={topMatchEntry?.overallScore ?? 81}
-        topCityName={topMatchEntry?.city.name ?? 'Top Match'}
-        chartSignature={chartSignature}
-        timingHighlights={timingHighlights}
-      />
+      {unlockModalOpen && (
+        <Suspense fallback={null}>
+          <UnlockModal
+            open={unlockModalOpen}
+            onClose={() => setUnlockModalOpen(false)}
+            onOpenSampleReport={handleOpenSampleReport}
+            onDemoUnlock={() => handleDemoUnlockWithTier(unlockInitialTier, false)}
+            onDemoUnlockWithTier={handleDemoUnlockWithTier}
+            onOpenFreeChapter={() => {
+              setUnlockModalOpen(false);
+              handleOpenMonograph(1);
+            }}
+            onOpenGiftLink={() => {
+              setUnlockModalOpen(false);
+              setGroupTripModalOpen(true);
+            }}
+            initialTier={unlockInitialTier}
+            unlockedTier={unlockedTier}
+            isDemoUnlocked={isDemoUnlocked}
+            couplesMode={isTogetherOverlayActive && companions.length >= 1}
+            chartLabel={activeChartLabel}
+            birthDate={effectiveBirthInput.birthDate}
+            birthCity={effectiveBirthInput.city || ''}
+            partnerCity={isTogetherOverlayActive ? companions[0]?.birthInput.city : undefined}
+            topScore={topMatchEntry?.overallScore ?? 81}
+            topCityName={topMatchEntry?.city.name ?? 'Top Match'}
+            chartSignature={chartSignature}
+            timingHighlights={timingHighlights}
+          />
+        </Suspense>
+      )}
+
+      {monographOpen && (
+        <Suspense fallback={null}>
+          <MonographReader
+            open={monographOpen}
+            onClose={() => setMonographOpen(false)}
+            initialChapter={monographInitialChapter}
+            chartLabel={activeChartLabel}
+            birthInput={effectiveBirthInput}
+            timezone={baseTimezone}
+            lines={scoringLines}
+            scoredCities={allRankedCities}
+            cautionCities={cautionCities}
+            parans={parans}
+            personalTransits={personalTransits}
+            sensitivityResult={sensitivityResult}
+            solarReturn={solarReturn}
+            birthdayCities={birthdayCities}
+            coupleResults={rankedCoupleCities.length > 0 ? rankedCoupleCities : undefined}
+            partnerLabel={companions[0]?.label}
+            isUnlocked={isDemoUnlocked}
+            unlockedTier={unlockedTier}
+            hasBirthdayAddon={hasBirthdayAddon}
+            onRequestUnlock={handleRequestUnlock}
+          />
+        </Suspense>
+      )}
+
+      {groupTripModalOpen && (
+        <Suspense fallback={null}>
+          <GroupTripModal
+            open={groupTripModalOpen}
+            onClose={() => setGroupTripModalOpen(false)}
+            primaryLabel={activeChartLabel}
+            primaryBirthInput={effectiveBirthInput}
+            initialCompanions={companions}
+            cities={RELOCATION_CITIES}
+            onApplyTravelers={(nextTravelers) => {
+              setCompanions(nextTravelers.slice(0, 5));
+            }}
+            onSelectCity={(city) => {
+              setGroupTripModalOpen(false);
+              handleSelectPlaceForDeepRead(city);
+            }}
+            isUnlocked={isDemoUnlocked}
+            onRequestUnlock={handleRequestUnlock}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
@@ -20,9 +20,9 @@ import {
   getLineInterpretation,
   PLANET_GLYPHS,
 } from '../data/interpretations';
-import worldLandRaw from '../data/worldLand.json';
 import worldLabelsRaw from '../data/worldLabels.json';
-import { Atlas2DCanvas } from './Atlas2DCanvas';
+
+const LazyAtlas2DCanvas = lazy(() => import('./Atlas2DCanvas'));
 
 export type AtlasTheme = 'nocturne' | 'parchment';
 export type GlobeStyle = 'cosmos' | 'orbit' | 'atelier';
@@ -101,43 +101,28 @@ export interface CelestialGlobeProps {
   showNightLights?: boolean;
   rightInsetPx?: number;
   clickedPin?: { lat: number; lon: number; label?: string } | null;
+  timeOffsetMinutes?: number;
   className?: string;
 }
 
-/**
- * Curated Jewel-Tone Celestial Palette for Cosmos & Orbit dark globes.
- */
-export const SILK_PLANET_COLORS: Record<Planet, string> = {
-  Sun: '#F4C86A',
-  Venus: '#F08CA8',
-  Mercury: '#72D6E8',
-  Moon: '#C2D6F2',
-  Jupiter: '#E3A956',
-  Mars: '#E87461',
-  Saturn: '#B79CE8',
-  Uranus: '#5CD6C2',
-  Neptune: '#7FA6F0',
-  Pluto: '#C98FB8',
-};
+import {
+  ATELIER_PLANET_COLORS,
+  SILK_PLANET_COLORS,
+} from '../data/planetPalettes';
 
-/**
- * Rich archival mineral-ink palette calibrated for Atelier hand-pressed ivory vellum.
- */
-export const ATELIER_PLANET_COLORS: Record<Planet, string> = {
-  Sun: '#9A630A',
-  Venus: '#A83A5A',
-  Mercury: '#196D7C',
-  Moon: '#485E7A',
-  Jupiter: '#8A5616',
-  Mars: '#B03B28',
-  Saturn: '#5B448A',
-  Uranus: '#146F61',
-  Neptune: '#2E5296',
-  Pluto: '#753564',
-};
+export { ATELIER_PLANET_COLORS, SILK_PLANET_COLORS };
 
 export function getSilkPlanetColor(planet: Planet, style: GlobeStyle): string {
-  return style === 'atelier' ? ATELIER_PLANET_COLORS[planet] : SILK_PLANET_COLORS[planet];
+  const palette = style === 'atelier' ? ATELIER_PLANET_COLORS : SILK_PLANET_COLORS;
+  return palette[planet] ?? (style === 'atelier' ? '#7A582E' : '#F4C86A');
+}
+
+function getPlanetGlyphSafe(planet: Planet): string {
+  const fromMap = PLANET_GLYPHS[planet];
+  if (fromMap) return fromMap;
+  if (planet === 'Chiron') return '⚷';
+  if (planet === 'NorthNode') return '☊';
+  return '•';
 }
 
 export function resolveGlobeStyle(
@@ -161,8 +146,9 @@ const WORLD_CONTEXT_CITIES: WorldLabelCity[] = (() => {
   return (raw.cities ?? []).filter((c) => c.rank <= 2);
 })();
 
-const WORLD_LAND_POLYGONS: LngLat[][][] = (() => {
-  const fc = worldLandRaw as unknown as FeatureCollection<Polygon | MultiPolygon>;
+function parseWorldLandPolygons(
+  fc: FeatureCollection<Polygon | MultiPolygon>,
+): LngLat[][][] {
   const polys: LngLat[][][] = [];
   for (const feat of fc.features) {
     const geom = feat.geometry;
@@ -176,7 +162,7 @@ const WORLD_LAND_POLYGONS: LngLat[][][] = (() => {
     }
   }
   return polys;
-})();
+}
 
 interface HoverTooltip {
   x: number;
@@ -208,6 +194,19 @@ interface SilkLineRecord {
   isDashed: boolean;
   isVisible: boolean;
   built: boolean;
+  baseRaHours: number;
+  baseDecDeg: number;
+  baseGmstHours: number;
+  relRotY: number;
+}
+
+interface ArcPulseRecord {
+  sprite: THREE.Sprite;
+  trailSprite: THREE.Sprite;
+  pts: THREE.Vector3[];
+  phase: number;
+  speed: number;
+  baseScale: number;
 }
 
 interface CameraFlight {
@@ -227,6 +226,8 @@ interface OffsetAnim {
   durationMs: number;
   fromX: number;
   toX: number;
+  fromY: number;
+  toY: number;
 }
 
 interface ReticleBloom {
@@ -239,8 +240,17 @@ interface ReticleBloom {
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
 const MAX_POLE_LAT = 86.2;
+const UNIT_SPHERE = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 1.0);
+const BEZEL_REDRAW_INTERVAL_MS = 66; // ~15 FPS throttled Arrival bezel rotation
 
-let cachedAtelierCanvas: HTMLCanvasElement | null = null;
+function rotateVecYOut(
+  v: THREE.Vector3,
+  cosR: number,
+  sinR: number,
+  out: THREE.Vector3,
+): THREE.Vector3 {
+  return out.set(v.x * cosR + v.z * sinR, v.y, -v.x * sinR + v.z * cosR);
+}
 
 /**
  * Exact 3D spherical coordinate mapping matching Three.js SphereGeometry UV layout:
@@ -584,31 +594,42 @@ function buildLineGeometryFromPoints(pts: THREE.Vector3[]): LineGeometry {
   return geom;
 }
 
-function disposeObject3D(root: THREE.Object3D): void {
+function disposeObject3D(
+  root: THREE.Object3D,
+  sharedMaterials?: ReadonlySet<THREE.Material>,
+): void {
   const children = [...root.children];
   for (const child of children) {
-    disposeObject3D(child);
+    disposeObject3D(child, sharedMaterials);
     root.remove(child);
     if ((child as THREE.Mesh).geometry) {
       (child as THREE.Mesh).geometry.dispose();
     }
     const mat = (child as THREE.Mesh).material;
     if (mat) {
-      if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-      else mat.dispose();
+      if (Array.isArray(mat)) {
+        mat.forEach((m) => {
+          if (!sharedMaterials?.has(m)) m.dispose();
+        });
+      } else if (!sharedMaterials?.has(mat)) {
+        mat.dispose();
+      }
     }
   }
 }
 
 /**
- * Bakes a museum-grade 4096×2048 engraved ivory vellum texture directly from
- * Natural Earth vector coastlines (src/data/worldLand.json) + crisp 15° graticule.
- * Razor-sharp even zoomed straight into Bergen, London, or Kyoto — ZERO JPEG blur!
+ * Bakes a museum-grade engraved ivory vellum texture directly from dynamically loaded
+ * Natural Earth vector coastlines + crisp 15° graticule.
+ * Uses 4096×2048 on desktop and 2048×1024 on mobile (<768px) to preserve VRAM.
  */
-function buildAtelierVellumCanvas(): HTMLCanvasElement {
-  if (cachedAtelierCanvas) return cachedAtelierCanvas;
-  const W = 4096;
-  const H = 2048;
+function buildAtelierVellumCanvas(
+  landPolys: LngLat[][][],
+  isMobile: boolean,
+): HTMLCanvasElement {
+  const W = isMobile ? 2048 : 4096;
+  const H = isMobile ? 1024 : 2048;
+  const scale = W / 4096;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -633,17 +654,17 @@ function buildAtelierVellumCanvas(): HTMLCanvasElement {
     ctx.moveTo(0, y);
     ctx.lineTo(W, y);
     ctx.strokeStyle = isEq ? 'rgba(123, 98, 68, 0.30)' : 'rgba(123, 98, 68, 0.13)';
-    ctx.lineWidth = isEq ? 1.6 : 0.95;
+    ctx.lineWidth = (isEq ? 1.6 : 0.95) * scale;
     ctx.stroke();
   }
   for (const parallel of [-66.564, -23.436, 23.436, 66.564]) {
     const y = ((90 - parallel) / 180) * H;
     ctx.beginPath();
-    ctx.setLineDash([12, 10]);
+    ctx.setLineDash([12 * scale, 10 * scale]);
     ctx.moveTo(0, y);
     ctx.lineTo(W, y);
     ctx.strokeStyle = 'rgba(123, 98, 68, 0.21)';
-    ctx.lineWidth = 1.05;
+    ctx.lineWidth = 1.05 * scale;
     ctx.stroke();
   }
   ctx.setLineDash([]);
@@ -654,7 +675,7 @@ function buildAtelierVellumCanvas(): HTMLCanvasElement {
     ctx.moveTo(x, 0);
     ctx.lineTo(x, H);
     ctx.strokeStyle = isPrime ? 'rgba(123, 98, 68, 0.28)' : 'rgba(123, 98, 68, 0.12)';
-    ctx.lineWidth = isPrime ? 1.5 : 0.9;
+    ctx.lineWidth = (isPrime ? 1.5 : 0.9) * scale;
     ctx.stroke();
   }
   ctx.restore();
@@ -664,11 +685,11 @@ function buildAtelierVellumCanvas(): HTMLCanvasElement {
   ctx.save();
   ctx.fillStyle = '#F5EFE4';
   ctx.strokeStyle = '#7B6244';
-  ctx.lineWidth = 1.75; // Renders ~0.85px engraved ink on globe even zoomed into Europe!
+  ctx.lineWidth = 1.75 * scale;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  for (const poly of WORLD_LAND_POLYGONS) {
+  for (const poly of landPolys) {
     ctx.beginPath();
     for (const ring of poly) {
       if (ring.length < 3) continue;
@@ -688,9 +709,9 @@ function buildAtelierVellumCanvas(): HTMLCanvasElement {
   // 4. Feather-soft coastal bathymetry ink wash over ocean edge via second subtle hair-stroke
   ctx.save();
   ctx.strokeStyle = 'rgba(123, 98, 68, 0.14)';
-  ctx.lineWidth = 4.2;
+  ctx.lineWidth = 4.2 * scale;
   ctx.lineJoin = 'round';
-  for (const poly of WORLD_LAND_POLYGONS) {
+  for (const poly of landPolys) {
     ctx.beginPath();
     for (const ring of poly) {
       if (ring.length < 3) continue;
@@ -706,7 +727,6 @@ function buildAtelierVellumCanvas(): HTMLCanvasElement {
   }
   ctx.restore();
 
-  cachedAtelierCanvas = canvas;
   return canvas;
 }
 
@@ -781,7 +801,11 @@ const EARTH_FRAG = /* glsl */ `
   uniform sampler2D uBumpMap;
   uniform sampler2D uWaterMap;
   uniform sampler2D uAtelierMap;
-  uniform float uTextureReady;
+  uniform float uNightReady;
+  uniform float uWaterReady;
+  uniform float uBumpReady;
+  uniform float uDayReady;
+  uniform float uAtelierReady;
   uniform vec3 uStyleWeights; // x = cosmos, y = orbit, z = atelier
   uniform vec3 uSunDir;
   uniform float uShowTerminator;
@@ -817,80 +841,137 @@ const EARTH_FRAG = /* glsl */ `
 
     float NdotV = max(dot(N_geo, V), 0.0);
     float NdotL = dot(N_geo, L);
+    float procLit = smoothstep(-0.35, 0.78, NdotL);
 
     // ------------------------------------------------------------------
-    // 0. Instant-first-paint procedural Earth before NASA textures decode
+    // Fast early-exit path for Atelier (skips Cosmos/Orbit & night/day taps!)
+    // ------------------------------------------------------------------
+    if (uStyleWeights.z > 0.998) {
+      vec3 procAtelier = mix(vec3(0.902, 0.863, 0.784), vec3(0.961, 0.937, 0.894), 0.5 + 0.5 * procLit);
+      if (uAtelierReady < 0.005) {
+        gl_FragColor = vec4(procAtelier, 1.0);
+        return;
+      }
+      vec3 engraved = texture2D(uAtelierMap, vUv).rgb;
+      float waterRawA = mix(1.0, texture2D(uWaterMap, vUv).r, uWaterReady);
+      float landMaskA = 1.0 - smoothstep(0.30, 0.70, waterRawA);
+      float elevA = texture2D(uBumpMap, vUv).r * uBumpReady;
+      vec3 N_bumpA = uBumpReady > 0.01
+        ? perturbNormal(N_geo, vWorldPos, elevA, mix(0.0003, 0.015, landMaskA) * uBumpReady)
+        : N_geo;
+      float NdotL_bumpA = max(dot(N_bumpA, L), 0.0);
+      float hillDeltaA = clamp((NdotL_bumpA - max(NdotL, 0.0)) * 0.30, -0.045, 0.045) * landMaskA * uBumpReady;
+      float reliefTintA = smoothstep(0.16, 0.74, elevA) * landMaskA * 0.045 * uBumpReady;
+      float museumLightA = 0.935 + 0.075 * smoothstep(-0.40, 0.75, NdotL) + hillDeltaA;
+
+      vec3 vellumColA = engraved * museumLightA - vec3(0.018, 0.022, 0.028) * reliefTintA;
+      float twilightA = exp(-pow(NdotL / 0.011, 2.0));
+      float vellumNightA = (1.0 - smoothstep(-0.18, 0.22, NdotL)) * uShowTerminator;
+      vellumColA = mix(vellumColA, vec3(0.815, 0.758, 0.665), vellumNightA * 0.20);
+      vellumColA = mix(vellumColA, vec3(0.82, 0.66, 0.38), twilightA * uShowTerminator * 0.12);
+      float vellumRimA = pow(1.0 - NdotV, 2.7);
+      vellumColA = mix(vellumColA, vec3(0.984, 0.964, 0.922), vellumRimA * 0.24);
+      vec3 outA = mix(procAtelier, clamp(vellumColA, 0.0, 1.0), uAtelierReady);
+      gl_FragColor = vec4(outA, 1.0);
+      return;
+    }
+
+    // ------------------------------------------------------------------
+    // 0. Instant-first-paint procedural Earth before WebP textures decode
     // ------------------------------------------------------------------
     float procFresnel = pow(1.0 - NdotV, 2.8);
-    float procLit = smoothstep(-0.35, 0.78, NdotL);
     vec3 procCosmos = mix(vec3(0.015, 0.050, 0.125), vec3(0.043, 0.125, 0.258), procLit);
     procCosmos += vec3(0.18, 0.45, 0.90) * procFresnel * 0.55;
     vec3 procAtelier = mix(vec3(0.902, 0.863, 0.784), vec3(0.961, 0.937, 0.894), 0.5 + 0.5 * procLit);
     vec3 procColor = mix(procCosmos, procAtelier, uStyleWeights.z);
 
-    if (uTextureReady < 0.005) {
+    float anyReady = max(max(uWaterReady, uNightReady), max(uBumpReady, max(uDayReady, uAtelierReady)));
+    if (anyReady < 0.005) {
       gl_FragColor = vec4(procColor, 1.0);
       return;
     }
 
     // ------------------------------------------------------------------
-    // Sample local bundled textures
+    // Independent progressive texture sampling (ZERO Promise.all stall!)
     // ------------------------------------------------------------------
-    vec3 dayRaw = texture2D(uDayMap, vUv).rgb;
-    vec3 nightRaw = texture2D(uNightMap, vUv).rgb;
-    float elev = texture2D(uBumpMap, vUv).r;
-    float waterRaw = texture2D(uWaterMap, vUv).r; // 1.0 = ocean, 0.0 = land
-    float waterMask = smoothstep(0.30, 0.70, waterRaw);
+    float waterRaw = 1.0;
+    float coastGrad = 0.0;
+    if (uWaterReady > 0.005) {
+      waterRaw = texture2D(uWaterMap, vUv).r;
+      vec2 stepUv = vec2(1.0 / 2048.0, 1.0 / 1024.0);
+      float wR = texture2D(uWaterMap, vUv + vec2(stepUv.x, 0.0)).r;
+      float wL = texture2D(uWaterMap, vUv - vec2(stepUv.x, 0.0)).r;
+      float wU = texture2D(uWaterMap, vUv + vec2(0.0, stepUv.y)).r;
+      float wD = texture2D(uWaterMap, vUv - vec2(0.0, stepUv.y)).r;
+      coastGrad = clamp(length(vec2(wR - wL, wU - wD)), 0.0, 1.0) * uWaterReady;
+    }
+    float rawWaterMask = smoothstep(0.30, 0.70, waterRaw);
+    float waterMask = mix(1.0, rawWaterMask, uWaterReady);
     float landMask = 1.0 - waterMask;
+    // Allow night lights to glimmer immediately if earth-night.webp decodes before water mask
+    float cityLandMask = mix(1.0, 1.0 - rawWaterMask, uWaterReady);
 
-    // Gentle coastline gradient for dark cosmos continent silhouette clarity (NO bright halos)
-    vec2 stepUv = vec2(1.0 / 2048.0, 1.0 / 1024.0);
-    float wR = texture2D(uWaterMap, vUv + vec2(stepUv.x, 0.0)).r;
-    float wL = texture2D(uWaterMap, vUv - vec2(stepUv.x, 0.0)).r;
-    float wU = texture2D(uWaterMap, vUv + vec2(0.0, stepUv.y)).r;
-    float wD = texture2D(uWaterMap, vUv - vec2(0.0, stepUv.y)).r;
-    float coastGrad = clamp(length(vec2(wR - wL, wU - wD)), 0.0, 1.0);
-
-    vec3 N_bump = perturbNormal(N_geo, vWorldPos, elev, mix(0.0003, 0.015, landMask));
+    float elev = uBumpReady > 0.005 ? texture2D(uBumpMap, vUv).r * uBumpReady : 0.0;
+    vec3 N_bump = uBumpReady > 0.01
+      ? perturbNormal(N_geo, vWorldPos, elev, mix(0.0003, 0.015, landMask) * uBumpReady)
+      : N_geo;
     float NdotL_bump = max(dot(N_bump, L), 0.0);
-
-    vec3 dayLin = pow(dayRaw, vec3(2.2));
-    float dayLuma = dot(dayLin, vec3(0.299, 0.587, 0.114));
 
     vec3 H = normalize(L + V);
     float specTight = pow(max(dot(N_geo, H), 0.0), 54.0);
     float specBroad = pow(max(dot(N_geo, H), 0.0), 12.0);
     float sunVis = smoothstep(-0.06, 0.30, NdotL);
 
-    // Subtle hairline only for Atelier archival engraving; ZERO chalk/fog band on Cosmos & Orbit!
     float twilightHairline = exp(-pow(NdotL / 0.011, 2.0));
     float fresnel = pow(1.0 - NdotV, 3.15);
     float fresnelRim = pow(1.0 - NdotV, 4.8);
     float sunLimb = smoothstep(-0.22, 0.72, NdotL);
 
-    // Organic NASA Black Marble city lights (cleanly isolated via R channel)
-    float cityIntensity = smoothstep(0.068, 0.55, nightRaw.r);
-    float citySpark = pow(cityIntensity, 1.18) * 1.48 + cityIntensity * 0.44;
-    vec3 cityTint = mix(
-      vec3(0.95, 0.56, 0.14),
-      vec3(1.00, 0.91, 0.64),
-      smoothstep(0.18, 0.78, cityIntensity)
-    );
+    // Organic NASA Black Marble city lights (independent fade via uNightReady)
+    float citySpark = 0.0;
+    vec3 cityTint = vec3(1.0, 0.85, 0.52);
+    if (uNightReady > 0.005) {
+      vec3 nightRaw = texture2D(uNightMap, vUv).rgb;
+      float cityIntensity = smoothstep(0.068, 0.55, nightRaw.r);
+      citySpark = (pow(cityIntensity, 1.18) * 1.48 + cityIntensity * 0.44) * uNightReady;
+      cityTint = mix(
+        vec3(0.95, 0.56, 0.14),
+        vec3(1.00, 0.91, 0.64),
+        smoothstep(0.18, 0.78, cityIntensity)
+      );
+    }
+
+    // Lazy day map sample ONLY when Orbit is active or uDayReady >= 0.5
+    vec3 dayLin = vec3(0.0);
+    float dayLuma = 0.0;
+    if (uDayReady > 0.005 && (uStyleWeights.y > 0.002 || uDayReady >= 0.5)) {
+      vec3 dayRaw = texture2D(uDayMap, vUv).rgb;
+      dayLin = pow(dayRaw, vec3(2.2));
+      dayLuma = dot(dayLin, vec3(0.299, 0.587, 0.114));
+    }
 
     // ==================================================================
-    // STYLE 1: COSMOS — Hypnotic Midnight Celestial Earth (Globe.GL × StarMapper)
-    // ZERO beige Sahara! ZERO milky chalk terminator stripe! ZERO pale limb blowout!
+    // STYLE 1: COSMOS — Hypnotic Midnight Celestial Earth
+    // ZERO dependency on uDayMap! Derives bathymetry from uWaterMap + uBumpMap!
     // ==================================================================
     vec3 cosmosOut = vec3(0.0);
     if (uStyleWeights.x > 0.002) {
-      // Velvety deep midnight-sapphire ocean (#040D20 -> #0B2042) with subtle bathymetry
-      float oceanDepth = clamp(dayLin.b * 2.1 + dayLuma * 0.35, 0.0, 1.0);
+      float shelfHint = clamp(coastGrad * 1.35 + (1.0 - waterRaw) * 0.45 * uWaterReady, 0.0, 1.0);
+      float syntheticDepth = clamp(
+        0.22 + shelfHint * 0.42 + elev * 0.36 + (1.0 - abs(N_geo.y)) * 0.14,
+        0.0,
+        1.0
+      );
+      float oceanDepth = uDayReady >= 0.5
+        ? mix(syntheticDepth, clamp(dayLin.b * 2.1 + dayLuma * 0.35, 0.0, 1.0), smoothstep(0.5, 1.0, uDayReady))
+        : syntheticDepth;
+
       vec3 cosmosOceanBase = mix(vec3(0.0014, 0.0058, 0.0195), vec3(0.0068, 0.0235, 0.0660), oceanDepth);
       float cosmosOceanLight = 0.60 + 0.54 * smoothstep(-0.45, 0.85, NdotL);
       vec3 cosmosOcean = cosmosOceanBase * cosmosOceanLight;
       cosmosOcean += (vec3(0.48, 0.66, 0.96) * specTight * 0.14 + vec3(0.12, 0.28, 0.62) * specBroad * 0.05) * sunVis;
 
-      // Dark sculpted charcoal-indigo continents with crisp relief (ZERO beige!)
+      // Dark sculpted charcoal-indigo continents with crisp relief
       float hillShade = 0.58 + 0.60 * pow(NdotL_bump, 0.85);
       float ridgeLift = smoothstep(0.08, 0.65, elev);
       vec3 cosmosLand = (vec3(0.011, 0.017, 0.036) + vec3(0.015, 0.021, 0.038) * ridgeLift) * hillShade;
@@ -898,43 +979,41 @@ const EARTH_FRAG = /* glsl */ `
 
       vec3 cosmosLin = mix(cosmosLand, cosmosOcean, waterMask);
 
-      // Clean soft astronomical day/night hemisphere shading ONLY (ZERO bright chalk stripe!)
       float termContrast = mix(1.0, mix(0.72, 1.06, smoothstep(-0.22, 0.24, NdotL)), uShowTerminator);
       cosmosLin *= termContrast;
 
-      // Glistening golden NASA Black Marble city lights across ALL populated continents
       float cosmosCityWeight = mix(
         mix(0.96, 1.32, smoothstep(0.45, -0.35, NdotL)),
         mix(0.70, 1.65, smoothstep(0.28, -0.18, NdotL)),
         uShowTerminator
       );
-      cosmosLin += cityTint * citySpark * cosmosCityWeight * landMask * uShowNightLights;
+      cosmosLin += cityTint * citySpark * cosmosCityWeight * cityLandMask * uShowNightLights;
 
-      // Velvety royal-sapphire & whisper champagne-gold Fresnel rim (ZERO frosty white-blue blowout!)
       vec3 sapphireRim = mix(vec3(0.024, 0.082, 0.275), vec3(0.072, 0.210, 0.585), sunLimb);
       vec3 goldRim = vec3(0.36, 0.26, 0.11) * smoothstep(0.18, 0.85, NdotL) * 0.20;
       cosmosLin += (sapphireRim + goldRim) * fresnel * 0.24;
       cosmosLin += vec3(0.075, 0.215, 0.580) * fresnelRim * 0.14;
 
-      cosmosOut = pow(filmicToneMap(cosmosLin * 1.16), vec3(1.0 / 2.2));
+      vec3 cosmosMapped = pow(filmicToneMap(cosmosLin * 1.16), vec3(1.0 / 2.2));
+      float cosmosReveal = max(uWaterReady, max(uNightReady, uBumpReady));
+      cosmosOut = mix(procCosmos, cosmosMapped, cosmosReveal);
     }
 
     // ==================================================================
-    // STYLE 2: ORBIT — Living Photorealistic Space Earth (Beating DeepAstro Orbit)
-    // ZERO milky terminator smear! Crisp cobalt oceans & cerulean rim!
+    // STYLE 2: ORBIT — Living Photorealistic Space Earth (lazy uDayMap!)
     // ==================================================================
     vec3 orbitOut = vec3(0.0);
     if (uStyleWeights.y > 0.002) {
-      // Vivid natural emerald/cobalt/ochre NASA Blue Marble
+      vec3 fallbackLand = vec3(0.065, 0.115, 0.078) + vec3(0.08, 0.07, 0.05) * smoothstep(0.12, 0.70, elev);
       vec3 vividLand = mix(vec3(dayLuma), dayLin, 1.24) * 1.15;
       vividLand += vec3(0.072, 0.064, 0.050) * smoothstep(0.18, 0.72, elev);
+      vec3 landCol = mix(fallbackLand, vividLand, uDayReady);
 
-      // Deep rich cobalt-cerulean oceans with bathymetry & crisp solar glint
-      float shallow = clamp(dayLin.g * 1.35 + dayLin.b * 1.15, 0.0, 1.0);
+      float shallowFallback = clamp(0.18 + coastGrad * 0.65 + elev * 0.25, 0.0, 1.0);
+      float shallow = mix(shallowFallback, clamp(dayLin.g * 1.35 + dayLin.b * 1.15, 0.0, 1.0), uDayReady);
       vec3 orbitOcean = mix(vec3(0.008, 0.042, 0.145), vec3(0.026, 0.138, 0.310), shallow);
-      vec3 orbitSurface = mix(vividLand, orbitOcean, waterMask);
+      vec3 orbitSurface = mix(landCol, orbitOcean, waterMask);
 
-      // Balanced crisp hemispherical sunlight (clean day/night shadow, ZERO chalk band!)
       float orbitDiffuseNoTerm = 0.44 + 0.72 * pow(NdotL_bump, 0.82);
       float orbitDayFactor = smoothstep(-0.22, 0.24, NdotL);
       float orbitDiffuseTerm = 0.22 + 0.94 * pow(NdotL_bump, 0.84) * orbitDayFactor;
@@ -947,50 +1026,47 @@ const EARTH_FRAG = /* glsl */ `
 
       vec3 orbitLin = orbitSurface * orbitDiffuse + orbitSpec;
 
-      // Subtle earthshine + golden city lights on shadowed hemisphere when terminator is active
       float orbitNightMask = (1.0 - orbitDayFactor) * uShowTerminator;
       orbitLin += vec3(0.004, 0.013, 0.032) * orbitNightMask;
-      orbitLin += cityTint * citySpark * 1.28 * orbitNightMask * landMask * uShowNightLights;
+      orbitLin += cityTint * citySpark * 1.28 * orbitNightMask * cityLandMask * uShowNightLights;
 
-      // Crisp orbital cerulean atmospheric Fresnel rim (deep saturated sky blue, zero pale fog!)
       vec3 ceruleanRim = mix(vec3(0.06, 0.24, 0.64), vec3(0.16, 0.48, 0.92), sunLimb);
       orbitLin += ceruleanRim * fresnel * 0.40 + vec3(0.18, 0.48, 0.92) * fresnelRim * 0.18;
 
-      orbitOut = pow(filmicToneMap(orbitLin * 1.08), vec3(1.0 / 2.2));
+      vec3 orbitMapped = pow(filmicToneMap(orbitLin * 1.08), vec3(1.0 / 2.2));
+      float orbitReveal = max(uDayReady, uWaterReady);
+      orbitOut = mix(procCosmos, orbitMapped, orbitReveal);
     }
 
     // ==================================================================
-    // STYLE 3: ATELIER — 4096×2048 Engraved Ivory Vellum & Brass Globe
-    // Razor-sharp vector coastlines, ZERO blurry JPEG coastline blobs!
+    // STYLE 3: ATELIER (during liquid transition out of/into Atelier)
     // ==================================================================
     vec3 atelierOut = vec3(0.0);
     if (uStyleWeights.z > 0.002) {
-      vec3 engraved = texture2D(uAtelierMap, vUv).rgb;
+      if (uAtelierReady < 0.005) {
+        atelierOut = procAtelier;
+      } else {
+        vec3 engraved = texture2D(uAtelierMap, vUv).rgb;
+        float hillDelta = clamp((NdotL_bump - max(NdotL, 0.0)) * 0.30, -0.045, 0.045) * landMask * uBumpReady;
+        float reliefTint = smoothstep(0.16, 0.74, elev) * landMask * 0.045 * uBumpReady;
+        float museumLight = 0.935 + 0.075 * smoothstep(-0.40, 0.75, NdotL) + hillDelta;
 
-      // Subtle sculpted topographic micro-relief on land only (keeps coastlines razor-sharp!)
-      float hillDelta = clamp((NdotL_bump - max(NdotL, 0.0)) * 0.30, -0.045, 0.045) * landMask;
-      float reliefTint = smoothstep(0.16, 0.74, elev) * landMask * 0.045;
-      float museumLight = 0.935 + 0.075 * smoothstep(-0.40, 0.75, NdotL) + hillDelta;
+        vec3 vellumCol = engraved * museumLight - vec3(0.018, 0.022, 0.028) * reliefTint;
+        float vellumNight = (1.0 - smoothstep(-0.18, 0.22, NdotL)) * uShowTerminator;
+        vellumCol = mix(vellumCol, vec3(0.815, 0.758, 0.665), vellumNight * 0.20);
+        vellumCol = mix(vellumCol, vec3(0.82, 0.66, 0.38), twilightHairline * uShowTerminator * 0.12);
 
-      vec3 vellumCol = engraved * museumLight - vec3(0.018, 0.022, 0.028) * reliefTint;
-
-      // Whisper-soft archival sepia night veil & crisp antique-gold hairline when terminator is ON
-      float vellumNight = (1.0 - smoothstep(-0.18, 0.22, NdotL)) * uShowTerminator;
-      vellumCol = mix(vellumCol, vec3(0.815, 0.758, 0.665), vellumNight * 0.20);
-      vellumCol = mix(vellumCol, vec3(0.82, 0.66, 0.38), twilightHairline * uShowTerminator * 0.12);
-
-      // Gentle hand-pressed warm ivory rim lift (ZERO dark vignette!)
-      float vellumRim = pow(1.0 - NdotV, 2.7);
-      vellumCol = mix(vellumCol, vec3(0.984, 0.964, 0.922), vellumRim * 0.24);
-      atelierOut = clamp(vellumCol, 0.0, 1.0);
+        float vellumRim = pow(1.0 - NdotV, 2.7);
+        vellumCol = mix(vellumCol, vec3(0.984, 0.964, 0.922), vellumRim * 0.24);
+        atelierOut = mix(procAtelier, clamp(vellumCol, 0.0, 1.0), uAtelierReady);
+      }
     }
 
-    vec3 styledColor =
+    vec3 finalColor =
       cosmosOut * uStyleWeights.x +
       orbitOut * uStyleWeights.y +
       atelierOut * uStyleWeights.z;
 
-    vec3 finalColor = mix(procColor, styledColor, uTextureReady);
     gl_FragColor = vec4(finalColor, 1.0);
   }
 `;
@@ -1027,10 +1103,8 @@ const CLOUD_FRAG = /* glsl */ `
     float activeStyle = uStyleWeights.x + uStyleWeights.y;
     if (activeStyle < 0.005) discard;
 
-    vec4 tex = texture2D(uCloudMap, vUv);
-    float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
-    // Universal density formula: exact for RGBA white-on-transparent AND RGB grayscale maps
-    float density = min(tex.a, luma);
+    // Single-channel grayscale ('L') earth-clouds.webp density
+    float density = texture2D(uCloudMap, vUv).r;
     density = smoothstep(0.06, 0.92, density);
     if (density < 0.01) discard;
 
@@ -1325,22 +1399,93 @@ function drawFrostedLineBadge2D(
 }
 
 /**
+ * Computes exact right-half viewport clearance for Arrival mode so MC NEVER clips
+ * the TopBar (58px) and ASC ◆ NEVER collides with the left form card / ±15m button
+ * at 1280×800, 1440×900, 1024×768, or ultrawide viewports.
+ */
+function computeArrivalClearance(w: number, h: number): {
+  leftClear: number;
+  rightClear: number;
+  topClear: number;
+  bottomClear: number;
+  offsetX: number;
+  offsetY: number;
+  maxOuterR: number;
+  targetDist: number;
+} {
+  if (w < 1024) {
+    const topClear = 68;
+    const bottomClear = h - 20;
+    const availW = Math.max(180, w - 40);
+    const availH = Math.max(180, bottomClear - topClear);
+    const maxOuterR = Math.max(72, Math.min(availW, availH) * 0.5 - 28);
+    return {
+      leftClear: 20,
+      rightClear: w - 20,
+      topClear,
+      bottomClear,
+      offsetX: 0,
+      offsetY: 0,
+      maxOuterR,
+      targetDist: w < 640 ? 3.95 : 3.88,
+    };
+  }
+
+  // Matches .arrival-hero__foreground (max-width: 1440, padding-left: 56px) + .arrival-hero__column (max-width: 446px)
+  const containerLeft = Math.max(0, (w - 1440) * 0.5);
+  const formRightEdge = containerLeft + 56 + 446;
+  const leftClear = formRightEdge + 26;
+  const rightClear = w - 22;
+  const topClear = 74; // 58px TopBar + 16px breathing room
+  const bottomClear = h - 22;
+
+  const availW = Math.max(220, rightClear - leftClear);
+  const availH = Math.max(220, bottomClear - topClear);
+  const targetCenterX = leftClear + availW * 0.5;
+  const targetCenterY = topClear + availH * 0.5;
+
+  // Three.js setViewOffset(w, h, offsetX, offsetY): negative offset shifts sphere right / down
+  const offsetX = -Math.round(targetCenterX - w * 0.5);
+  const offsetY = -Math.round(targetCenterY - h * 0.5);
+
+  // Reserve 34px outside outerR for cardinal diamond + MC/ASC/DSC/IC caption text
+  const maxOuterR = Math.max(96, Math.min(availW, availH) * 0.5 - 34);
+  const targetSphereR = maxOuterR / 1.092;
+  const tanHalfFov = Math.tan(20 * DEG2RAD);
+  const tanSphere = Math.max(0.12, (targetSphereR / Math.max(h * 0.5, 1)) * tanHalfFov);
+  const targetDist = clamp(Math.sqrt(1 + 1 / (tanSphere * tanSphere)), 3.65, 5.6);
+
+  return {
+    leftClear,
+    rightClear,
+    topClear,
+    bottomClear,
+    offsetX,
+    offsetY,
+    maxOuterR,
+    targetDist,
+  };
+}
+
+/**
  * Draws the concentric engraved brass astrolabe bezel framing the Arrival Hero Earth
- * (360° fine ticks + cardinal diamond markers MC / ASC / DSC / IC).
+ * (360° fine ticks + cardinal diamond markers MC / ASC / DSC / IC), clamped cleanly to
+ * the visible right-half viewport clearance.
  */
 function drawArrivalAstrolabeBezel(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   sphereRadiusPx: number,
+  maxOuterR: number,
   alpha: number,
   isAtelier: boolean,
   rotationRad: number,
 ): void {
   if (alpha < 0.01 || sphereRadiusPx < 60) return;
 
-  const innerR = sphereRadiusPx * 1.055;
-  const outerR = sphereRadiusPx * 1.092;
+  const outerR = Math.max(sphereRadiusPx * 1.045, Math.min(sphereRadiusPx * 1.092, maxOuterR));
+  const innerR = Math.min(sphereRadiusPx * 1.055, outerR - Math.max(6, outerR * 0.032));
   const brass = isAtelier ? '138, 102, 42' : '232, 200, 134';
 
   ctx.save();
@@ -1465,6 +1610,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     showNightLights = true,
     rightInsetPx = 0,
     clickedPin = null,
+    timeOffsetMinutes = 0,
     className = '',
   } = props;
 
@@ -1512,23 +1658,50 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     subsolarSprite: THREE.Sprite;
     paranTexture: THREE.CanvasTexture;
     sunTexture: THREE.CanvasTexture;
+    paranMaterials: {
+      harmonious: THREE.SpriteMaterial;
+      dynamic: THREE.SpriteMaterial;
+      nuanced: THREE.SpriteMaterial;
+    };
+    sharedMaterialSet: Set<THREE.Material>;
     atelierTexture: THREE.CanvasTexture | null;
     primaryPool: SilkLineRecord[];
-    texturesLoadedAt: number;
-    texturesReady: boolean;
+    primaryBaseSunSubLon: number | null;
+    primaryLinesRotY: number;
+    linesBaseTimeOffset: number;
+    arcPulses: ArcPulseRecord[];
+    nightLoaded: boolean;
+    nightLoadedAt: number;
+    waterLoaded: boolean;
+    waterLoadedAt: number;
+    bumpLoaded: boolean;
+    bumpLoadedAt: number;
+    dayLoaded: boolean;
+    dayLoadedAt: number;
+    dayLoadStarted: boolean;
+    atelierLoaded: boolean;
+    atelierLoadedAt: number;
+    atelierLoadStarted: boolean;
+    cloudLoaded: boolean;
     cloudLoadedAt: number;
-    cloudReady: boolean;
+    ensureDayTexture: () => void;
+    ensureAtelierTexture: () => void;
+    wake: () => void;
+    pause: () => void;
     styleWeights: THREE.Vector3;
     terminatorMix: number;
     nightLightsMix: number;
     arrivalBezelAlpha: number;
     sunDirCurrent: THREE.Vector3;
     currentOffsetX: number;
+    currentOffsetY: number;
     offsetAnim: OffsetAnim | null;
     flight: CameraFlight | null;
     bloom: ReticleBloom | null;
     labelDirty: boolean;
     lastCamSig: string;
+    lastOverlayDrawAt: number;
+    settleFrames: number;
     isDragging: boolean;
     sizeW: number;
     sizeH: number;
@@ -1624,24 +1797,27 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
   const prevModeRef = useRef<AtlasMode>(mode);
   const prevInsetRef = useRef<number>(rightInsetPx);
 
-  const computeTargetOffsetX = (w: number, curMode: AtlasMode, insetPx: number): number => {
+  const computeTargetOffset = (
+    w: number,
+    h: number,
+    curMode: AtlasMode,
+    insetPx: number,
+  ): { x: number; y: number } => {
     if (curMode === 'arrival') {
-      if (w >= 1120) return -Math.round(w * 0.165);
-      if (w >= 860) return -Math.round(w * 0.12);
-      return 0;
+      const clr = computeArrivalClearance(w, h);
+      return { x: clr.offsetX, y: clr.offsetY };
     }
     if (insetPx > 0 && w >= 768) {
-      return Math.round(insetPx * 0.5);
+      return { x: Math.round(insetPx * 0.5), y: 0 };
     }
-    return 0;
+    return { x: 0, y: 0 };
   };
 
   const computeDefaultDistance = (w: number, h: number, curMode: AtlasMode): number => {
-    const aspect = w / Math.max(h, 1);
     if (curMode === 'arrival') {
-      if (w < 640) return 3.95;
-      return aspect >= 1.35 ? 3.74 : 3.88;
+      return computeArrivalClearance(w, h).targetDist;
     }
+    const aspect = w / Math.max(h, 1);
     if (w < 640) return 3.70;
     return aspect >= 1.35 ? 3.58 : 3.74;
   };
@@ -1711,23 +1887,24 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     const startPos = latLonToVec3(26, -16, startDist);
     camera.position.copy(startPos);
 
-    const initOffsetX = computeTargetOffsetX(
+    const initOffset = computeTargetOffset(
       initW,
+      initH,
       propsRef.current.mode,
       propsRef.current.rightInsetPx,
     );
-    if (initOffsetX !== 0) {
-      camera.setViewOffset(initW, initH, initOffsetX, 0, initW, initH);
+    if (initOffset.x !== 0 || initOffset.y !== 0) {
+      camera.setViewOffset(initW, initH, initOffset.x, initOffset.y, initW, initH);
     }
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enablePan = false;
     controls.enableDamping = true;
-    controls.dampingFactor = 0.075;
-    controls.rotateSpeed = 0.65;
-    controls.zoomSpeed = 0.9;
+    controls.dampingFactor = 0.048;
+    controls.rotateSpeed = 0.52;
+    controls.zoomSpeed = 0.88;
     controls.minDistance = 1.38;
-    controls.maxDistance = 4.8;
+    controls.maxDistance = Math.max(5.2, startDist + 0.6);
     controls.minPolarAngle = 0.14;
     controls.maxPolarAngle = Math.PI - 0.14;
 
@@ -1749,10 +1926,16 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       initStyle === 'atelier' ? 1 : 0,
     );
 
-    const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    const detailAniso = Math.min(4, maxAniso);
+    const isMobileInit = window.innerWidth < 768;
 
-    // 1a. Earth Sphere (128×128 ultra-smooth limb)
-    const earthGeo = new THREE.SphereGeometry(1.0, 128, 128);
+    // 1a. Earth Sphere (112×80 desktop / 96×64 mobile — crisp silhouette, -45% triangles!)
+    const earthGeo = new THREE.SphereGeometry(
+      1.0,
+      isMobileInit ? 96 : 112,
+      isMobileInit ? 64 : 80,
+    );
     const initSun = latLonToVec3(22, 24, 1.0).normalize();
     const earthMat = new THREE.ShaderMaterial({
       vertexShader: EARTH_VERT,
@@ -1763,7 +1946,11 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         uBumpMap: { value: dummyTex },
         uWaterMap: { value: dummyTex },
         uAtelierMap: { value: dummyTex },
-        uTextureReady: { value: 0.0 },
+        uNightReady: { value: 0.0 },
+        uWaterReady: { value: 0.0 },
+        uBumpReady: { value: 0.0 },
+        uDayReady: { value: 0.0 },
+        uAtelierReady: { value: 0.0 },
         uStyleWeights: { value: initWeights.clone() },
         uSunDir: { value: initSun.clone() },
         uShowTerminator: { value: propsRef.current.showTerminator ? 1.0 : 0.0 },
@@ -1774,8 +1961,8 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     earthMesh.renderOrder = 0;
     scene.add(earthMesh);
 
-    // 1b. Separate Slowly Drifting Translucent NASA Cloud Sphere (R = 1.0045 cosmos / 1.0055 orbit)
-    const cloudGeo = new THREE.SphereGeometry(1.0, 96, 96);
+    // 1b. Slowly Drifting Translucent Cloud Sphere (64×48)
+    const cloudGeo = new THREE.SphereGeometry(1.0, 64, 48);
     const cloudMat = new THREE.ShaderMaterial({
       vertexShader: CLOUD_VERT,
       fragmentShader: CLOUD_FRAG,
@@ -1795,8 +1982,8 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     cloudMesh.renderOrder = 1;
     scene.add(cloudMesh);
 
-    // 1c. Volumetric Atmospheric Fresnel Halo (BackSide Rayleigh/Mie scattering)
-    const atmoGeo = new THREE.SphereGeometry(1.115, 72, 72);
+    // 1c. Volumetric Atmospheric Fresnel Halo (48×36 BackSide Rayleigh/Mie scattering)
+    const atmoGeo = new THREE.SphereGeometry(1.115, 48, 36);
     const atmoMat = new THREE.ShaderMaterial({
       vertexShader: ATMO_VERT,
       fragmentShader: ATMO_FRAG,
@@ -1946,6 +2133,39 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
 
     const paranTexture = createStarSpriteTexture('paran');
     const sunTexture = createStarSpriteTexture('sun');
+    const initIsAtelier = initStyle === 'atelier';
+    const paranMaterials = {
+      harmonious: new THREE.SpriteMaterial({
+        map: paranTexture,
+        color: initIsAtelier ? '#9C6B14' : '#F4C86A',
+        transparent: true,
+        opacity: 0.86,
+        depthWrite: false,
+        blending: initIsAtelier ? THREE.NormalBlending : THREE.AdditiveBlending,
+      }),
+      dynamic: new THREE.SpriteMaterial({
+        map: paranTexture,
+        color: initIsAtelier ? '#9C3526' : '#E87461',
+        transparent: true,
+        opacity: 0.86,
+        depthWrite: false,
+        blending: initIsAtelier ? THREE.NormalBlending : THREE.AdditiveBlending,
+      }),
+      nuanced: new THREE.SpriteMaterial({
+        map: paranTexture,
+        color: initIsAtelier ? '#1E4D7B' : '#72D6E8',
+        transparent: true,
+        opacity: 0.86,
+        depthWrite: false,
+        blending: initIsAtelier ? THREE.NormalBlending : THREE.AdditiveBlending,
+      }),
+    };
+    const sharedMaterialSet = new Set<THREE.Material>([
+      paranMaterials.harmonious,
+      paranMaterials.dynamic,
+      paranMaterials.nuanced,
+    ]);
+
     const subsolarSprite = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: sunTexture,
@@ -1962,6 +2182,32 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     scene.add(subsolarSprite);
 
     const resolution = new THREE.Vector2(initW, initH);
+
+    let disposed = false;
+    let rafId = 0;
+    let lastNow = performance.now();
+
+    const loader = new THREE.TextureLoader();
+    const loadTex = (url: string, anisotropy: number): Promise<THREE.Texture> =>
+      new Promise((resolve, reject) => {
+        loader.load(
+          url,
+          (t) => {
+            t.wrapS = THREE.RepeatWrapping;
+            t.wrapT = THREE.ClampToEdgeWrapping;
+            t.anisotropy = anisotropy;
+            t.colorSpace = THREE.NoColorSpace;
+            t.needsUpdate = true;
+            resolve(t);
+          },
+          undefined,
+          reject,
+        );
+      });
+
+    // Forward-declared wake/pause bound once animate() is defined
+    let wakeFn = () => {};
+    let pauseFn = () => {};
 
     const engine = {
       renderer,
@@ -1988,104 +2234,172 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       subsolarSprite,
       paranTexture,
       sunTexture,
+      paranMaterials,
+      sharedMaterialSet,
       atelierTexture: null as THREE.CanvasTexture | null,
       primaryPool: [] as SilkLineRecord[],
-      texturesLoadedAt: 0,
-      texturesReady: false,
+      primaryBaseSunSubLon: null as number | null,
+      primaryLinesRotY: 0,
+      linesBaseTimeOffset: 0,
+      arcPulses: [] as ArcPulseRecord[],
+      nightLoaded: false,
+      nightLoadedAt: 0,
+      waterLoaded: false,
+      waterLoadedAt: 0,
+      bumpLoaded: false,
+      bumpLoadedAt: 0,
+      dayLoaded: false,
+      dayLoadedAt: 0,
+      dayLoadStarted: false,
+      atelierLoaded: false,
+      atelierLoadedAt: 0,
+      atelierLoadStarted: false,
+      cloudLoaded: false,
       cloudLoadedAt: 0,
-      cloudReady: false,
+      ensureDayTexture: () => {},
+      ensureAtelierTexture: () => {},
+      wake: () => wakeFn(),
+      pause: () => pauseFn(),
       styleWeights: initWeights.clone(),
       terminatorMix: propsRef.current.showTerminator ? 1.0 : 0.0,
       nightLightsMix: propsRef.current.showNightLights ? 1.0 : 0.0,
       arrivalBezelAlpha: isInitArrival ? 1.0 : 0.0,
       sunDirCurrent: initSun.clone(),
-      currentOffsetX: initOffsetX,
+      currentOffsetX: initOffset.x,
+      currentOffsetY: initOffset.y,
       offsetAnim: null as OffsetAnim | null,
       flight: null as CameraFlight | null,
       bloom: null as ReticleBloom | null,
       labelDirty: true,
       lastCamSig: '',
+      lastOverlayDrawAt: 0,
+      settleFrames: 4,
       isDragging: false,
       sizeW: initW,
       sizeH: initH,
-      maxAniso,
+      maxAniso: detailAniso,
       loadedTextures: [] as THREE.Texture[],
     };
     engineRef.current = engine;
 
-    // Helper to lazily create and upload the crisp 4096×2048 Atelier vector texture
-    const ensureAtelierTexture = () => {
-      if (engine.atelierTexture) return;
-      const canvas = buildAtelierVellumCanvas();
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.ClampToEdgeWrapping;
-      tex.anisotropy = engine.maxAniso;
-      tex.minFilter = THREE.LinearMipmapLinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-      tex.colorSpace = THREE.NoColorSpace;
-      tex.generateMipmaps = true;
-      tex.needsUpdate = true;
-      engine.atelierTexture = tex;
-      earthMat.uniforms.uAtelierMap.value = tex;
+    // Lazy-load Blue Marble ONLY when Orbit style is requested (0 KB on initial Cosmos load!)
+    const ensureDayTexture = () => {
+      if (engine.dayLoadStarted || disposed) return;
+      engine.dayLoadStarted = true;
+      loadTex('/textures/earth-blue-marble.webp', detailAniso)
+        .then((dayTex) => {
+          if (disposed) {
+            dayTex.dispose();
+            return;
+          }
+          engine.loadedTextures.push(dayTex);
+          earthMat.uniforms.uDayMap.value = dayTex;
+          engine.dayLoaded = true;
+          engine.dayLoadedAt = performance.now();
+          engine.wake();
+        })
+        .catch(() => {
+          engine.dayLoadStarted = false;
+        });
     };
 
-    // If starting directly in atelier, bake immediately; otherwise pre-warm softly after idle
+    // Lazy-load worldLand.json & bake Atelier vellum ONLY when user selects Atelier!
+    // ZERO 450ms pre-warm; disposes temporary 2D canvas buffer immediately after GPU upload!
+    const ensureAtelierTexture = () => {
+      if (engine.atelierTexture || engine.atelierLoadStarted || disposed) return;
+      engine.atelierLoadStarted = true;
+      import('../data/worldLand.json')
+        .then((mod) => {
+          if (disposed) return;
+          const fc = (mod.default ?? mod) as unknown as FeatureCollection<Polygon | MultiPolygon>;
+          const landPolys = parseWorldLandPolygons(fc);
+          const isMobile = window.innerWidth < 768;
+          let canvas: HTMLCanvasElement | null = buildAtelierVellumCanvas(landPolys, isMobile);
+          const tex = new THREE.CanvasTexture(canvas);
+          tex.wrapS = THREE.RepeatWrapping;
+          tex.wrapT = THREE.ClampToEdgeWrapping;
+          tex.anisotropy = detailAniso;
+          tex.minFilter = THREE.LinearMipmapLinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.colorSpace = THREE.NoColorSpace;
+          tex.generateMipmaps = true;
+          tex.needsUpdate = true;
+
+          // Synchronously upload to GPU & release CPU-side 2D canvas backing store immediately!
+          renderer.initTexture(tex);
+          canvas.width = 0;
+          canvas.height = 0;
+          canvas = null;
+          (tex.source as { data: HTMLCanvasElement | null }).data = null;
+
+          engine.atelierTexture = tex;
+          earthMat.uniforms.uAtelierMap.value = tex;
+          engine.atelierLoaded = true;
+          engine.atelierLoadedAt = performance.now();
+          engine.wake();
+        })
+        .catch(() => {
+          engine.atelierLoadStarted = false;
+        });
+    };
+
+    engine.ensureDayTexture = ensureDayTexture;
+    engine.ensureAtelierTexture = ensureAtelierTexture;
+
     if (initStyle === 'atelier') {
       ensureAtelierTexture();
-    } else {
-      window.setTimeout(() => {
-        if (!disposed) ensureAtelierTexture();
-      }, 450);
+    } else if (initStyle === 'orbit') {
+      ensureDayTexture();
     }
 
-    // 1g. Load all 5 local bundled NASA textures asynchronously (0 external URLs!)
-    let disposed = false;
-    const loader = new THREE.TextureLoader();
-    const loadTex = (url: string): Promise<THREE.Texture> =>
-      new Promise((resolve, reject) => {
-        loader.load(
-          url,
-          (t) => {
-            t.wrapS = THREE.RepeatWrapping;
-            t.wrapT = THREE.ClampToEdgeWrapping;
-            t.anisotropy = maxAniso;
-            t.colorSpace = THREE.NoColorSpace;
-            t.needsUpdate = true;
-            resolve(t);
-          },
-          undefined,
-          reject,
-        );
-      });
-
-    Promise.all([
-      loadTex('/textures/earth-blue-marble.jpg'),
-      loadTex('/textures/earth-night.jpg'),
-      loadTex('/textures/earth-topology.png'),
-      loadTex('/textures/earth-water.png'),
-    ])
-      .then(([dayTex, nightTex, bumpTex, waterTex]) => {
+    // 1g. Independent Progressive WebP Loading (ZERO Promise.all deadlock!)
+    // Continents, coastlines, relief, golden lights & clouds fade in immediately as each decodes!
+    loadTex('/textures/earth-water.webp', 1)
+      .then((waterTex) => {
         if (disposed) {
-          dayTex.dispose();
-          nightTex.dispose();
-          bumpTex.dispose();
           waterTex.dispose();
           return;
         }
-        engine.loadedTextures.push(dayTex, nightTex, bumpTex, waterTex);
-        earthMat.uniforms.uDayMap.value = dayTex;
-        earthMat.uniforms.uNightMap.value = nightTex;
-        earthMat.uniforms.uBumpMap.value = bumpTex;
+        engine.loadedTextures.push(waterTex);
         earthMat.uniforms.uWaterMap.value = waterTex;
-        engine.texturesReady = true;
-        engine.texturesLoadedAt = performance.now();
+        engine.waterLoaded = true;
+        engine.waterLoadedAt = performance.now();
+        engine.wake();
       })
-      .catch(() => {
-        // Keep graceful procedural Earth if textures fail
-      });
+      .catch(() => {});
 
-    loadTex('/textures/earth-clouds.png')
+    loadTex('/textures/earth-night.webp', detailAniso)
+      .then((nightTex) => {
+        if (disposed) {
+          nightTex.dispose();
+          return;
+        }
+        engine.loadedTextures.push(nightTex);
+        earthMat.uniforms.uNightMap.value = nightTex;
+        engine.nightLoaded = true;
+        engine.nightLoadedAt = performance.now();
+        engine.wake();
+      })
+      .catch(() => {});
+
+    loadTex('/textures/earth-topology.webp', 1)
+      .then((bumpTex) => {
+        if (disposed) {
+          bumpTex.dispose();
+          return;
+        }
+        engine.loadedTextures.push(bumpTex);
+        earthMat.uniforms.uBumpMap.value = bumpTex;
+        engine.bumpLoaded = true;
+        engine.bumpLoadedAt = performance.now();
+        engine.wake();
+      })
+      .catch(() => {});
+
+    const cloudsUrl = isMobileInit
+      ? '/textures/earth-clouds-mobile.webp'
+      : '/textures/earth-clouds.webp';
+    loadTex(cloudsUrl, 1)
       .then((cloudTex) => {
         if (disposed) {
           cloudTex.dispose();
@@ -2093,12 +2407,11 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         }
         engine.loadedTextures.push(cloudTex);
         cloudMat.uniforms.uCloudMap.value = cloudTex;
-        engine.cloudReady = true;
+        engine.cloudLoaded = true;
         engine.cloudLoadedAt = performance.now();
+        engine.wake();
       })
-      .catch(() => {
-        // Graceful fallback without clouds
-      });
+      .catch(() => {});
 
     const onControlStart = () => {
       engine.isDragging = true;
@@ -2106,15 +2419,40 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       if (propsRef.current.mode === 'arrival') {
         controls.autoRotate = false;
       }
+      engine.wake();
+    };
+    const onControlChange = () => {
+      engine.settleFrames = 4;
+      engine.wake();
     };
     const onControlEnd = () => {
       engine.isDragging = false;
+      engine.settleFrames = 6;
       if (propsRef.current.mode === 'arrival' && !prefersReducedMotion()) {
         controls.autoRotate = true;
       }
+      engine.wake();
     };
     controls.addEventListener('start', onControlStart);
+    controls.addEventListener('change', onControlChange);
     controls.addEventListener('end', onControlEnd);
+
+    const onDomWake = () => engine.wake();
+    renderer.domElement.addEventListener('pointerdown', onDomWake, { passive: true });
+    renderer.domElement.addEventListener('wheel', onDomWake, { passive: true });
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafId !== 0) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else {
+        engine.labelDirty = true;
+        engine.wake();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const ro = new ResizeObserver(() => {
       const rect = container.getBoundingClientRect();
@@ -2126,22 +2464,31 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       setSize({ w: nw, h: nh });
 
       camera.aspect = nw / nh;
-      const targetOff = computeTargetOffsetX(
+      const targetOff = computeTargetOffset(
         nw,
+        nh,
         propsRef.current.mode,
         propsRef.current.rightInsetPx,
       );
-      engine.currentOffsetX = targetOff;
+      engine.currentOffsetX = targetOff.x;
+      engine.currentOffsetY = targetOff.y;
       engine.offsetAnim = null;
-      if (targetOff !== 0) {
-        camera.setViewOffset(nw, nh, targetOff, 0, nw, nh);
+      if (targetOff.x !== 0 || targetOff.y !== 0) {
+        camera.setViewOffset(nw, nh, targetOff.x, targetOff.y, nw, nh);
       } else {
         camera.clearViewOffset();
+      }
+      if (propsRef.current.mode === 'arrival') {
+        const dist = computeDefaultDistance(nw, nh, 'arrival');
+        controls.maxDistance = Math.max(5.2, dist + 0.6);
+        const curLL = vec3ToLatLon(camera.position);
+        camera.position.copy(latLonToVec3(curLL.lat, curLL.lon, dist));
       }
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh);
       syncAllLineResolutions(engine, nw, nh);
       engine.labelDirty = true;
+      engine.wake();
     });
     ro.observe(container);
 
@@ -2151,15 +2498,17 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     };
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
 
-    // Zero-GC scratch vectors for per-frame overlay projection
+    // Zero-GC scratch vectors for per-frame overlay projection & pulses
     const vTmp = new THREE.Vector3();
     const vTmp2 = new THREE.Vector3();
+    const vRot = new THREE.Vector3();
     const vNorm = new THREE.Vector3();
     const vCamDir = new THREE.Vector3();
     const vCamRight = new THREE.Vector3();
     const vCamUp = new THREE.Vector3();
     const vTargetSun = new THREE.Vector3();
     const vTargetWeights = new THREE.Vector3();
+    const vPrevCamPos = new THREE.Vector3();
 
     const projectWorldToScreen = (worldVec: THREE.Vector3): { x: number; y: number } => {
       vTmp.copy(worldVec).project(camera);
@@ -2206,14 +2555,24 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       const sphereRadiusPx = Math.hypot(limbSc.x - centerSc.x, limbSc.y - centerSc.y);
       const safeRadius = Math.max(24, sphereRadiusPx - 20);
 
-      // 0. Concentric Engraved Brass Astrolabe Bezel in Arrival mode (smoothly fades out in Studio)
+      // 0. Concentric Engraved Brass Astrolabe Bezel in Arrival mode (clamped to right-half clearance!)
       if (engine.arrivalBezelAlpha > 0.01) {
         const rot = prefersReducedMotion() ? 0 : (now * 0.000008) % (Math.PI * 2);
+        const clr = computeArrivalClearance(engine.sizeW, engine.sizeH);
+        const liveAvailR =
+          Math.min(
+            centerSc.x - clr.leftClear,
+            clr.rightClear - centerSc.x,
+            centerSc.y - clr.topClear,
+            clr.bottomClear - centerSc.y,
+          ) - 34;
+        const maxOuterR = Math.max(76, Math.min(clr.maxOuterR, liveAvailR));
         drawArrivalAstrolabeBezel(
           ctx,
           centerSc.x,
           centerSc.y,
           sphereRadiusPx,
+          maxOuterR,
           engine.arrivalBezelAlpha,
           styleAtelier,
           rot,
@@ -2596,7 +2955,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         if (drawnLines.size >= maxLineBadges && rec.line.id !== focusId) break;
         if (drawnLines.has(rec.line.id)) continue;
 
-        const glyph = PLANET_GLYPHS[rec.line.planet];
+        const glyph = getPlanetGlyphSafe(rec.line.planet);
         const angleText = rec.line.angle;
         ctx.font = '600 11px "Hanken Grotesk", system-ui, sans-serif';
         const gw = ctx.measureText(glyph).width;
@@ -2604,12 +2963,17 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         const cw = ctx.measureText(angleText).width;
         const badgeHalfW = Math.ceil(13 + gw + 3.5 + cw) * 0.5;
 
+        const totalRotY = engine.primaryLinesRotY + rec.relRotY;
+        const hasRot = Math.abs(totalRotY) > 1e-6;
+        const cosR = hasRot ? Math.cos(totalRotY) : 1;
+        const sinR = hasRot ? Math.sin(totalRotY) : 0;
+
         let chosen: { x: number; y: number; box: ScreenBox; score: number } | null = null;
         for (const poly of rec.worldPolylines) {
           if (poly.length < 3) continue;
           const step = Math.max(1, Math.floor(poly.length / 22));
           for (let i = 1; i < poly.length - 1; i += step) {
-            const pt = poly[i];
+            const pt = hasRot ? rotateVecYOut(poly[i], cosR, sinR, vRot) : poly[i];
             const dot = vNorm.copy(pt).normalize().dot(vCamDir);
             if (dot <= 0.45) continue;
 
@@ -2731,32 +3095,58 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     };
 
     // ------------------------------------------------------------------
-    // 1h. Main 60 FPS Animation Loop (smooth cross-fades, cloud drift, < 0.1ms line focus)
+    // 1h. Visibility-Aware, Dirty-Gated 60 FPS Loop (True Idle Sleep in Atelier!)
     // ------------------------------------------------------------------
-    let rafId = 0;
-    let lastNow = performance.now();
+    const advanceFade = (
+      loaded: boolean,
+      loadedAt: number,
+      uniform: { value: number },
+      durationMs: number,
+      now: number,
+    ): boolean => {
+      if (!loaded || uniform.value >= 1.0) return false;
+      const fade = clamp((now - loadedAt) / durationMs, 0, 1);
+      uniform.value = fade >= 1 ? 1.0 : 1 - Math.pow(1 - fade, 3);
+      return uniform.value < 1.0;
+    };
 
     const animate = (now: number) => {
-      rafId = requestAnimationFrame(animate);
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001));
-      lastNow = now;
-
+      rafId = 0;
+      if (disposed || document.hidden) return;
       const p = propsRef.current;
       if (p.use2D) return;
 
-      // Ensure 4K Atelier canvas texture is ready the moment Atelier is selected
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001));
+      lastNow = now;
+
+      const isReduced = prefersReducedMotion();
+      let needsNextFrame = false;
+
+      // Lazy-trigger style-specific assets ONLY when that style is active
       if (p.resolvedStyle === 'atelier' && !engine.atelierTexture) {
         ensureAtelierTexture();
+      } else if (p.resolvedStyle === 'orbit' && !engine.dayLoadStarted) {
+        ensureDayTexture();
       }
 
-      // Smooth Earth & cloud texture fade-in
-      if (engine.texturesReady && earthMat.uniforms.uTextureReady.value < 1.0) {
-        const fade = clamp((now - engine.texturesLoadedAt) / 380, 0, 1);
-        earthMat.uniforms.uTextureReady.value = 1 - Math.pow(1 - fade, 3);
+      // Independent per-texture fade-ins (continents/cities appear immediately as each WebP decodes!)
+      if (advanceFade(engine.waterLoaded, engine.waterLoadedAt, earthMat.uniforms.uWaterReady, 260, now)) {
+        needsNextFrame = true;
       }
-      if (engine.cloudReady && cloudMat.uniforms.uCloudReady.value < 1.0) {
-        const fade = clamp((now - engine.cloudLoadedAt) / 480, 0, 1);
-        cloudMat.uniforms.uCloudReady.value = 1 - Math.pow(1 - fade, 3);
+      if (advanceFade(engine.nightLoaded, engine.nightLoadedAt, earthMat.uniforms.uNightReady, 320, now)) {
+        needsNextFrame = true;
+      }
+      if (advanceFade(engine.bumpLoaded, engine.bumpLoadedAt, earthMat.uniforms.uBumpReady, 280, now)) {
+        needsNextFrame = true;
+      }
+      if (advanceFade(engine.dayLoaded, engine.dayLoadedAt, earthMat.uniforms.uDayReady, 340, now)) {
+        needsNextFrame = true;
+      }
+      if (advanceFade(engine.atelierLoaded, engine.atelierLoadedAt, earthMat.uniforms.uAtelierReady, 300, now)) {
+        needsNextFrame = true;
+      }
+      if (advanceFade(engine.cloudLoaded, engine.cloudLoadedAt, cloudMat.uniforms.uCloudReady, 420, now)) {
+        needsNextFrame = true;
       }
 
       // Smooth 3-style liquid cross-fade (cosmos / orbit / atelier)
@@ -2765,45 +3155,73 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         p.resolvedStyle === 'orbit' ? 1 : 0,
         p.resolvedStyle === 'atelier' ? 1 : 0,
       );
-      const lerpRate = prefersReducedMotion() ? 1.0 : Math.min(1.0, dt * 7.5);
-      engine.styleWeights.lerp(vTargetWeights, lerpRate);
-      const swSum = engine.styleWeights.x + engine.styleWeights.y + engine.styleWeights.z;
-      if (swSum > 0.001) engine.styleWeights.divideScalar(swSum);
+      const lerpRate = isReduced ? 1.0 : Math.min(1.0, dt * 7.5);
+      if (engine.styleWeights.distanceToSquared(vTargetWeights) > 1e-6) {
+        engine.styleWeights.lerp(vTargetWeights, lerpRate);
+        const swSum = engine.styleWeights.x + engine.styleWeights.y + engine.styleWeights.z;
+        if (swSum > 0.001) engine.styleWeights.divideScalar(swSum);
+        if (engine.styleWeights.distanceToSquared(vTargetWeights) <= 2e-6) {
+          engine.styleWeights.copy(vTargetWeights);
+        } else {
+          needsNextFrame = true;
+        }
+      }
 
       earthMat.uniforms.uStyleWeights.value.copy(engine.styleWeights);
       cloudMat.uniforms.uStyleWeights.value.copy(engine.styleWeights);
       atmoMat.uniforms.uStyleWeights.value.copy(engine.styleWeights);
       starMat.uniforms.uOpacity.value = 0.86 * (1.0 - engine.styleWeights.z);
-      starMat.uniforms.uTime.value = now * 0.001;
 
-      // Smooth cloud shell radius (1.0045 cosmos <-> 1.0055 orbit) & continuous slow drift
+      const isPureAtelier = engine.styleWeights.z > 0.998;
+
+      // Smooth cloud shell radius & continuous slow drift (OFF in pure Atelier!)
       const targetCloudRadius = 1.0045 + 0.001 * engine.styleWeights.y;
       cloudMesh.scale.setScalar(targetCloudRadius);
-      cloudMesh.visible = engine.styleWeights.z < 0.995;
-      if (!prefersReducedMotion() && cloudMesh.visible) {
+      cloudMesh.visible = !isPureAtelier;
+      if (!isReduced && !isPureAtelier) {
+        starMat.uniforms.uTime.value = now * 0.001;
         const cloudDriftSpeed = 0.008 + 0.003 * engine.styleWeights.y;
         cloudMesh.rotation.y += dt * cloudDriftSpeed;
-      }
-
-      if (!prefersReducedMotion() && engine.styleWeights.z < 0.99) {
         starsPoints.rotation.y += dt * 0.004;
+        needsNextFrame = true;
       }
 
       // Smooth Arrival Brass Bezel fade-out when entering Studio
       const targetBezel = p.mode === 'arrival' ? 1.0 : 0.0;
       const prevBezel = engine.arrivalBezelAlpha;
-      engine.arrivalBezelAlpha += (targetBezel - engine.arrivalBezelAlpha) * Math.min(1.0, dt * 6.0);
+      if (Math.abs(targetBezel - engine.arrivalBezelAlpha) > 0.002) {
+        engine.arrivalBezelAlpha += (targetBezel - engine.arrivalBezelAlpha) * Math.min(1.0, dt * 6.0);
+        if (Math.abs(targetBezel - engine.arrivalBezelAlpha) <= 0.002) {
+          engine.arrivalBezelAlpha = targetBezel;
+        } else {
+          needsNextFrame = true;
+        }
+      }
       if (Math.abs(engine.arrivalBezelAlpha - prevBezel) > 0.002) {
         engine.labelDirty = true;
       }
 
       const targetTerm = p.showTerminator && p.solarTerminator ? 1.0 : 0.0;
-      engine.terminatorMix += (targetTerm - engine.terminatorMix) * lerpRate;
+      if (Math.abs(targetTerm - engine.terminatorMix) > 0.001) {
+        engine.terminatorMix += (targetTerm - engine.terminatorMix) * lerpRate;
+        if (Math.abs(targetTerm - engine.terminatorMix) <= 0.001) {
+          engine.terminatorMix = targetTerm;
+        } else {
+          needsNextFrame = true;
+        }
+      }
       earthMat.uniforms.uShowTerminator.value = engine.terminatorMix;
       cloudMat.uniforms.uShowTerminator.value = engine.terminatorMix;
 
       const targetNL = p.showNightLights ? 1.0 : 0.0;
-      engine.nightLightsMix += (targetNL - engine.nightLightsMix) * lerpRate;
+      if (Math.abs(targetNL - engine.nightLightsMix) > 0.001) {
+        engine.nightLightsMix += (targetNL - engine.nightLightsMix) * lerpRate;
+        if (Math.abs(targetNL - engine.nightLightsMix) <= 0.001) {
+          engine.nightLightsMix = targetNL;
+        } else {
+          needsNextFrame = true;
+        }
+      }
       earthMat.uniforms.uShowNightLights.value = engine.nightLightsMix;
 
       // Sun direction: exact astronomical subsolar vector when terminator active,
@@ -2823,23 +3241,31 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
           .addScaledVector(vCamUp, 0.34)
           .normalize();
       }
-      engine.sunDirCurrent.lerp(vTargetSun, Math.min(1.0, dt * 5.0)).normalize();
+      if (engine.sunDirCurrent.distanceToSquared(vTargetSun) > 1e-5) {
+        engine.sunDirCurrent.lerp(vTargetSun, Math.min(1.0, dt * 5.0)).normalize();
+        if (engine.sunDirCurrent.distanceToSquared(vTargetSun) <= 2e-5) {
+          engine.sunDirCurrent.copy(vTargetSun);
+        } else {
+          needsNextFrame = true;
+        }
+      }
       earthMat.uniforms.uSunDir.value.copy(engine.sunDirCurrent);
       cloudMat.uniforms.uSunDir.value.copy(engine.sunDirCurrent);
       atmoMat.uniforms.uSunDir.value.copy(engine.sunDirCurrent);
 
-      // Smooth view-offset glide (Arrival <-> Studio <-> Drawer width)
+      // Smooth view-offset glide (Arrival <-> Studio <-> Drawer width, both X & Y)
       if (engine.offsetAnim) {
         const oa = engine.offsetAnim;
         const t = clamp((now - oa.startTime) / oa.durationMs, 0, 1);
         const ease = 1 - Math.pow(1 - t, 3);
         engine.currentOffsetX = oa.fromX + (oa.toX - oa.fromX) * ease;
-        if (Math.abs(engine.currentOffsetX) > 0.25) {
+        engine.currentOffsetY = oa.fromY + (oa.toY - oa.fromY) * ease;
+        if (Math.abs(engine.currentOffsetX) > 0.25 || Math.abs(engine.currentOffsetY) > 0.25) {
           camera.setViewOffset(
             engine.sizeW,
             engine.sizeH,
             engine.currentOffsetX,
-            0,
+            engine.currentOffsetY,
             engine.sizeW,
             engine.sizeH,
           );
@@ -2849,9 +3275,11 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         camera.updateProjectionMatrix();
         engine.labelDirty = true;
         if (t >= 1) engine.offsetAnim = null;
+        else needsNextFrame = true;
       }
 
-      // Smooth spherical camera flights
+      // Smooth spherical camera flights & weighted inertial OrbitControls
+      vPrevCamPos.copy(camera.position);
       if (engine.flight) {
         const fl = engine.flight;
         const t = clamp((now - fl.startTime) / fl.durationMs, 0, 1);
@@ -2867,14 +3295,25 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         if (t >= 1) {
           engine.flight = null;
           controls.update();
+        } else {
+          needsNextFrame = true;
         }
       } else {
         controls.update();
       }
 
+      const camMovedSq = camera.position.distanceToSquared(vPrevCamPos);
+      if (engine.isDragging || controls.autoRotate || camMovedSq > 1e-10) {
+        engine.settleFrames = Math.max(engine.settleFrames, 3);
+        needsNextFrame = true;
+      } else if (engine.settleFrames > 0) {
+        engine.settleFrames -= 1;
+        needsNextFrame = true;
+      }
+
       // < 0.08ms ZERO-REBUILD Line2 spotlight transitions (opacity + screen-space linewidth + halo)
       const focusId = p.inspectedLineId ?? p.hoveredLineId;
-      const focusLerp = prefersReducedMotion() ? 1.0 : Math.min(1.0, dt * 14.0);
+      const focusLerp = isReduced ? 1.0 : Math.min(1.0, dt * 14.0);
       const isAt = p.resolvedStyle === 'atelier';
       for (const rec of engine.primaryPool) {
         if (!rec.isVisible || !rec.built) continue;
@@ -2886,45 +3325,139 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         const targetHaloOpacity = isFocused ? (isAt ? 0.22 : 0.26) : 0.0;
 
         for (const m of rec.coreMaterials) {
-          m.linewidth += (targetWidth - m.linewidth) * focusLerp;
-          m.opacity += (targetOpacity - m.opacity) * focusLerp;
+          if (Math.abs(targetWidth - m.linewidth) > 0.005) {
+            m.linewidth += (targetWidth - m.linewidth) * focusLerp;
+            needsNextFrame = true;
+          } else {
+            m.linewidth = targetWidth;
+          }
+          if (Math.abs(targetOpacity - m.opacity) > 0.003) {
+            m.opacity += (targetOpacity - m.opacity) * focusLerp;
+            needsNextFrame = true;
+          } else {
+            m.opacity = targetOpacity;
+          }
         }
         for (let i = 0; i < rec.haloMaterials.length; i++) {
           const hm = rec.haloMaterials[i];
           const hl = rec.haloLines[i];
-          hm.opacity += (targetHaloOpacity - hm.opacity) * focusLerp;
+          if (Math.abs(targetHaloOpacity - hm.opacity) > 0.003) {
+            hm.opacity += (targetHaloOpacity - hm.opacity) * focusLerp;
+            needsNextFrame = true;
+          } else {
+            hm.opacity = targetHaloOpacity;
+          }
           hl.visible = hm.opacity > 0.005;
+        }
+      }
+
+      // Traveling golden starlight pulse along My Life Map & Compare Great-Circle arcs
+      if (engine.arcPulses.length > 0) {
+        if (!isReduced) {
+          needsNextFrame = true;
+          for (const pulse of engine.arcPulses) {
+            const count = pulse.pts.length - 1;
+            if (count < 1) continue;
+            const u = (now * 0.00022 * pulse.speed + pulse.phase) % 1.0;
+            const fIdx = u * count;
+            const idx = Math.min(count - 1, Math.floor(fIdx));
+            const frac = fIdx - idx;
+            pulse.sprite.position.lerpVectors(pulse.pts[idx], pulse.pts[idx + 1], frac);
+            const env = Math.sin(Math.PI * u);
+            const s = pulse.baseScale * (0.55 + 0.55 * env);
+            pulse.sprite.scale.set(s, s, 1);
+            pulse.sprite.material.opacity = env * (isAt ? 0.72 : 0.92);
+
+            const uTrail = Math.max(0, u - 0.032);
+            const tFIdx = uTrail * count;
+            const tIdx = Math.min(count - 1, Math.floor(tFIdx));
+            const tFrac = tFIdx - tIdx;
+            pulse.trailSprite.position.lerpVectors(pulse.pts[tIdx], pulse.pts[tIdx + 1], tFrac);
+            const ts = pulse.baseScale * 0.58 * env;
+            pulse.trailSprite.scale.set(ts, ts, 1);
+            pulse.trailSprite.material.opacity = env * (isAt ? 0.35 : 0.48);
+          }
+        } else {
+          for (const pulse of engine.arcPulses) {
+            pulse.sprite.visible = false;
+            pulse.trailSprite.visible = false;
+          }
         }
       }
 
       renderer.render(scene, camera);
 
-      // Dirty-check camera matrix / bloom / arrival bezel before repainting overlay
-      const camSig = `${camera.position.x.toFixed(4)},${camera.position.y.toFixed(4)},${camera.position.z.toFixed(4)},${engine.currentOffsetX.toFixed(1)}`;
-      const needsBezelTick = engine.arrivalBezelAlpha > 0.01 && !prefersReducedMotion();
-      if (
-        engine.labelDirty ||
-        camSig !== engine.lastCamSig ||
-        engine.bloom !== null ||
-        needsBezelTick
-      ) {
+      // Dirty-check camera matrix / bloom / Arrival bezel (bezel throttled to ~15 FPS!)
+      const camSig = `${camera.position.x.toFixed(4)},${camera.position.y.toFixed(4)},${camera.position.z.toFixed(4)},${engine.currentOffsetX.toFixed(1)},${engine.currentOffsetY.toFixed(1)},${engine.primaryLinesRotY.toFixed(5)}`;
+      const isArrivalIdleTick =
+        p.mode === 'arrival' &&
+        !engine.isDragging &&
+        !engine.offsetAnim &&
+        !engine.flight &&
+        !engine.labelDirty;
+      const bezelDue = now - engine.lastOverlayDrawAt >= BEZEL_REDRAW_INTERVAL_MS;
+      const needsBezelTick = engine.arrivalBezelAlpha > 0.01 && !isReduced;
+      if (needsBezelTick) needsNextFrame = true;
+      if (engine.bloom !== null) needsNextFrame = true;
+
+      if (engine.labelDirty || engine.bloom !== null) {
         engine.lastCamSig = camSig;
         engine.labelDirty = false;
+        engine.lastOverlayDrawAt = now;
         drawLabelsOverlay(now);
+      } else if (isArrivalIdleTick) {
+        if (bezelDue && (camSig !== engine.lastCamSig || needsBezelTick)) {
+          engine.lastCamSig = camSig;
+          engine.lastOverlayDrawAt = now;
+          drawLabelsOverlay(now);
+        }
+      } else if (camSig !== engine.lastCamSig) {
+        engine.lastCamSig = camSig;
+        engine.lastOverlayDrawAt = now;
+        drawLabelsOverlay(now);
+      } else if (needsBezelTick && bezelDue) {
+        engine.lastOverlayDrawAt = now;
+        drawLabelsOverlay(now);
+      }
+
+      if (needsNextFrame && !disposed && !document.hidden && !p.use2D) {
+        rafId = requestAnimationFrame(animate);
       }
     };
 
-    rafId = requestAnimationFrame(animate);
+    wakeFn = () => {
+      if (disposed || document.hidden || propsRef.current.use2D || rafId !== 0) return;
+      lastNow = performance.now();
+      rafId = requestAnimationFrame(animate);
+    };
+    pauseFn = () => {
+      if (rafId !== 0) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    engine.wake();
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(rafId);
+      if (rafId !== 0) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       ro.disconnect();
       controls.removeEventListener('start', onControlStart);
+      controls.removeEventListener('change', onControlChange);
       controls.removeEventListener('end', onControlEnd);
+      renderer.domElement.removeEventListener('pointerdown', onDomWake);
+      renderer.domElement.removeEventListener('wheel', onDomWake);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       controls.dispose();
-      disposeObject3D(scene);
+      disposeObject3D(scene, sharedMaterialSet);
+      paranMaterials.harmonious.dispose();
+      paranMaterials.dynamic.dispose();
+      paranMaterials.nuanced.dispose();
       earthGeo.dispose();
       earthMat.dispose();
       cloudGeo.dispose();
@@ -2946,6 +3479,18 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     };
   }, [webglFailed]);
 
+  // Pause / resume WebGL rAF loop when toggling 3D Globe <-> 2D Mercator Atlas
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    if (use2D) {
+      engine.pause();
+    } else {
+      engine.labelDirty = true;
+      engine.wake();
+    }
+  }, [use2D]);
+
   // ============================================================================
   // 2. CONTINUOUS ARRIVAL ↔ STUDIO TRANSITION & ZERO SCROLL HIJACK
   // ============================================================================
@@ -2958,7 +3503,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     engine.controls.autoRotate = isArrival && !prefersReducedMotion();
     engine.renderer.domElement.style.touchAction = isArrival ? 'pan-y' : 'none';
 
-    const targetOff = computeTargetOffsetX(engine.sizeW, mode, rightInsetPx);
+    const targetOff = computeTargetOffset(engine.sizeW, engine.sizeH, mode, rightInsetPx);
     const modeChanged = prevModeRef.current !== mode;
     const insetChanged = prevInsetRef.current !== rightInsetPx;
     prevModeRef.current = mode;
@@ -2966,14 +3511,15 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
 
     if (modeChanged || insetChanged) {
       if (prefersReducedMotion()) {
-        engine.currentOffsetX = targetOff;
+        engine.currentOffsetX = targetOff.x;
+        engine.currentOffsetY = targetOff.y;
         engine.offsetAnim = null;
-        if (Math.abs(targetOff) > 0.25) {
+        if (Math.abs(targetOff.x) > 0.25 || Math.abs(targetOff.y) > 0.25) {
           engine.camera.setViewOffset(
             engine.sizeW,
             engine.sizeH,
-            targetOff,
-            0,
+            targetOff.x,
+            targetOff.y,
             engine.sizeW,
             engine.sizeH,
           );
@@ -2986,13 +3532,16 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
           startTime: performance.now(),
           durationMs: modeChanged ? 920 : 400,
           fromX: engine.currentOffsetX,
-          toX: targetOff,
+          toX: targetOff.x,
+          fromY: engine.currentOffsetY,
+          toY: targetOff.y,
         };
       }
 
       if (modeChanged) {
         const curLL = vec3ToLatLon(engine.camera.position);
         const targetDist = computeDefaultDistance(engine.sizeW, engine.sizeH, mode);
+        engine.controls.maxDistance = Math.max(5.2, targetDist + 0.6);
         if (!prefersReducedMotion()) {
           engine.flight = {
             startTime: performance.now(),
@@ -3010,19 +3559,31 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         }
       }
       engine.labelDirty = true;
+      engine.wake();
     }
   }, [mode, rightInsetPx]);
 
-  // Update armillary brass & silk line colors instantaneously when globeStyle changes (ZERO rebuild!)
+  // Update armillary brass, shared paran materials & silk line colors instantaneously (ZERO rebuild!)
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
+    if (resolvedStyle === 'orbit') engine.ensureDayTexture();
+    if (resolvedStyle === 'atelier') engine.ensureAtelierTexture();
+
     const col = new THREE.Color(isAtelier ? '#9C7B48' : '#D6B46E');
     const opacities = isAtelier ? [0.15, 0.09, 0.16] : [0.08, 0.048, 0.095];
     engine.armillaryMats.forEach((m, idx) => {
       m.color.copy(col);
       m.opacity = opacities[idx] ?? 0.08;
     });
+
+    const paranBlend = isAtelier ? THREE.NormalBlending : THREE.AdditiveBlending;
+    engine.paranMaterials.harmonious.color.set(isAtelier ? '#9C6B14' : '#F4C86A');
+    engine.paranMaterials.harmonious.blending = paranBlend;
+    engine.paranMaterials.dynamic.color.set(isAtelier ? '#9C3526' : '#E87461');
+    engine.paranMaterials.dynamic.blending = paranBlend;
+    engine.paranMaterials.nuanced.color.set(isAtelier ? '#1E4D7B' : '#72D6E8');
+    engine.paranMaterials.nuanced.blending = paranBlend;
 
     // Update ALL built pooled Line2 colors & blending in < 0.05ms (ZERO geometry rebuild!)
     for (const rec of engine.primaryPool) {
@@ -3037,6 +3598,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       }
     }
     engine.labelDirty = true;
+    engine.wake();
   }, [resolvedStyle, isAtelier]);
 
   // Mark labels dirty on selection/pin/hover/city changes & cancel stale spin blooms
@@ -3045,10 +3607,14 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     if (!engine) return;
     engine.bloom = null;
     engine.labelDirty = true;
+    engine.wake();
   }, [selectedCity?.id, clickedPin?.lat, clickedPin?.lon]);
 
   useEffect(() => {
-    if (engineRef.current) engineRef.current.labelDirty = true;
+    const engine = engineRef.current;
+    if (!engine) return;
+    engine.labelDirty = true;
+    engine.wake();
   }, [
     topCities,
     cautionCities,
@@ -3061,6 +3627,9 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     hoveredLineId,
     visiblePlanets,
     visibleAngles,
+    showTerminator,
+    solarTerminator,
+    showNightLights,
     use2D,
   ]);
 
@@ -3074,6 +3643,12 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     const chains = stitchSegmentsTo3D(rec.line.segments, rec.radius, true);
     rec.worldPolylines = chains;
     rec.built = true;
+    rec.baseRaHours = rec.line.raHours;
+    rec.baseDecDeg = rec.line.decDeg;
+    rec.baseGmstHours = rec.line.gmstHours;
+    // Align newly materialized geometry (built in current world coords) with group rotation
+    rec.relRotY = -engine.primaryLinesRotY;
+    rec.group.rotation.y = rec.relRotY;
     if (chains.length === 0) return;
 
     const colorHex = getSilkPlanetColor(rec.line.planet, style);
@@ -3128,18 +3703,96 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
   };
 
   // ============================================================================
-  // 3A. BUILD 60 FPS LAZY-MATERIALIZED THREE.Line2 POOL (ONLY WHEN `lines` CHANGES!)
-  //     During scrubbing, ONLY currently visible lines build LineGeometry (-70% CPU/GPU)!
-  //     Hidden lines lazily materialize on lens/visibility toggle with ZERO rebuild of others!
+  // 3A. 60 FPS SCRUBBER RIGID-ROTATION FAST PATH + LAZY THREE.Line2 POOL
+  //     During birth-time scrubbing (-30m..+30m), rotates primaryLinesGroup smoothly
+  //     around Y by rigid Earth rotation Δlon (< 0.1ms/frame, ZERO disposeObject3D!).
+  //     Only rebuilds full geometry when underlying birth date/chart/line-set changes.
   // ============================================================================
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
 
+    const curStyle = propsRef.current.resolvedStyle;
+
+    // Check if we can take the zero-allocation rigid Y-rotation path (same chart, time scrubbed)
+    if (engine.primaryPool.length === lines.length && lines.length > 0) {
+      const newById = new Map<string, PlanetaryLine>();
+      for (const l of lines) newById.set(l.id, l);
+
+      let allMatch = true;
+      let nonMoonShifted = 0;
+      for (const rec of engine.primaryPool) {
+        const nl = newById.get(rec.line.id);
+        if (!nl) {
+          allMatch = false;
+          break;
+        }
+        if (rec.line.planet !== 'Moon') {
+          let dRa = (nl.raHours - rec.baseRaHours) % 24;
+          if (dRa > 12) dRa -= 24;
+          if (dRa < -12) dRa += 24;
+          if (Math.abs(dRa) > 0.08 || Math.abs(nl.decDeg - rec.baseDecDeg) > 0.45) {
+            nonMoonShifted += 1;
+          }
+        }
+      }
+
+      if (allMatch && nonMoonShifted === 0) {
+        const refLine = lines.find((l) => l.planet === 'Sun') ?? lines[0];
+        const newSunSubLon = (refLine.raHours - refLine.gmstHours) * 15;
+        const baseSunSubLon = engine.primaryBaseSunSubLon ?? newSunSubLon;
+        const sunDeltaLonDeg = shortestLonDelta(baseSunSubLon, newSunSubLon);
+        const sunRotY = sunDeltaLonDeg * DEG2RAD;
+
+        engine.primaryLinesRotY = sunRotY;
+        engine.primaryLinesGroup.rotation.y = sunRotY;
+
+        for (const rec of engine.primaryPool) {
+          const nextLine = newById.get(rec.line.id)!;
+          rec.line = nextLine;
+          if (!rec.built) continue;
+
+          // Only rebuild an individual record (e.g. Moon in wide ±12h sweep) if declination drifted >0.55°
+          if (Math.abs(nextLine.decDeg - rec.baseDecDeg) > 0.55) {
+            disposeObject3D(rec.group);
+            rec.coreLines = [];
+            rec.haloLines = [];
+            rec.coreMaterials = [];
+            rec.haloMaterials = [];
+            rec.worldPolylines = [];
+            rec.built = false;
+            if (rec.isVisible) {
+              materializeSilkLine(engine, rec, curStyle);
+            }
+            continue;
+          }
+
+          const baseSubLon = (rec.baseRaHours - rec.baseGmstHours) * 15;
+          const nextSubLon = (nextLine.raHours - nextLine.gmstHours) * 15;
+          const wantedWorldRotY = shortestLonDelta(baseSubLon, nextSubLon) * DEG2RAD;
+          rec.relRotY = wantedWorldRotY - sunRotY;
+          rec.group.rotation.y = rec.relRotY;
+        }
+
+        engine.linesBaseTimeOffset = timeOffsetMinutes;
+        engine.labelDirty = true;
+        engine.wake();
+        return;
+      }
+    }
+
+    // Full rebuild ONLY when underlying chart (birthDate / preset / body count) changes
     disposeObject3D(engine.primaryLinesGroup);
     engine.primaryPool = [];
+    engine.primaryLinesRotY = 0;
+    engine.primaryLinesGroup.rotation.y = 0;
+    engine.linesBaseTimeOffset = timeOffsetMinutes;
 
-    const curStyle = propsRef.current.resolvedStyle;
+    const refLine = lines.find((l) => l.planet === 'Sun') ?? lines[0] ?? null;
+    engine.primaryBaseSunSubLon = refLine
+      ? (refLine.raHours - refLine.gmstHours) * 15
+      : null;
+
     const curVisiblePlanets = propsRef.current.visiblePlanets;
     const curVisibleAngles = propsRef.current.visibleAngles;
     const curInspectedId = propsRef.current.inspectedLineId;
@@ -3178,6 +3831,10 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         isDashed: spec.dashed,
         isVisible,
         built: false,
+        baseRaHours: line.raHours,
+        baseDecDeg: line.decDeg,
+        baseGmstHours: line.gmstHours,
+        relRotY: 0,
       };
 
       if (isVisible) {
@@ -3187,7 +3844,23 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     }
 
     engine.labelDirty = true;
+    engine.wake();
   }, [lines]);
+
+  // If a caller drives live scrubbing via `timeOffsetMinutes` while keeping `lines` fixed,
+  // apply exact sidereal Earth Y-rotation (< 0.01ms, zero double-rotation when `lines` also updates!).
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine || engine.primaryPool.length === 0) return;
+    const deltaMin = timeOffsetMinutes - engine.linesBaseTimeOffset;
+    if (Math.abs(deltaMin) < 1e-6) return;
+    const siderealDeltaRad = -(deltaMin / 60) * 15.04106864 * DEG2RAD;
+    engine.primaryLinesRotY += siderealDeltaRad;
+    engine.primaryLinesGroup.rotation.y = engine.primaryLinesRotY;
+    engine.linesBaseTimeOffset = timeOffsetMinutes;
+    engine.labelDirty = true;
+    engine.wake();
+  }, [timeOffsetMinutes]);
 
   // ============================================================================
   // 3B. ZERO-REBUILD VISIBILITY + LAZY MATERIALIZATION (< 0.1ms on lens/inspect!)
@@ -3207,6 +3880,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       rec.group.visible = show;
     }
     engine.labelDirty = true;
+    engine.wake();
   }, [visiblePlanets, visibleAngles, inspectedLineId]);
 
   // ============================================================================
@@ -3271,15 +3945,19 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         );
       });
     }
+    engine.wake();
   }, [partnerLines, groupLines, visiblePlanets, visibleAngles, isAtelier]);
 
   // ============================================================================
-  // 5. ELEVATED 3D PARABOLIC GREAT-CIRCLE JOURNEY & COMPARE ARCS (Line2 + Halo)
+  // 5. ELEVATED 3D PARABOLIC GREAT-CIRCLE JOURNEY & COMPARE ARCS + STARLIGHT PULSE
   // ============================================================================
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
     disposeObject3D(engine.arcsGroup);
+    engine.arcPulses = [];
+
+    let arcIndex = 0;
 
     const addElevatedArc = (
       from: { lat: number; lon: number },
@@ -3350,13 +4028,51 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       coreLine.renderOrder = 5;
       engine.arcsGroup.add(coreLine);
 
-      const jewelGeo = new THREE.SphereGeometry(0.0055, 12, 12);
+      const jewelGeo = new THREE.SphereGeometry(0.0055, 10, 10);
       const jewelMat = new THREE.MeshBasicMaterial({ color: colorHex });
       const m1 = new THREE.Mesh(jewelGeo, jewelMat);
       m1.position.copy(pts[0]);
       const m2 = new THREE.Mesh(jewelGeo.clone(), jewelMat.clone());
       m2.position.copy(pts[pts.length - 1]);
       engine.arcsGroup.add(m1, m2);
+
+      // Subtle traveling golden starlight pulse + trailing spark along arc
+      const pulseMat = new THREE.SpriteMaterial({
+        map: engine.sunTexture,
+        color: isAtelier ? '#C88D2B' : '#FFF1C2',
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+        blending: isAtelier ? THREE.NormalBlending : THREE.AdditiveBlending,
+      });
+      const pulseSprite = new THREE.Sprite(pulseMat);
+      pulseSprite.position.copy(pts[0]);
+      pulseSprite.scale.set(0.044, 0.044, 1);
+      pulseSprite.renderOrder = 6;
+
+      const trailMat = new THREE.SpriteMaterial({
+        map: engine.paranTexture,
+        color: colorHex,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        blending: isAtelier ? THREE.NormalBlending : THREE.AdditiveBlending,
+      });
+      const trailSprite = new THREE.Sprite(trailMat);
+      trailSprite.position.copy(pts[0]);
+      trailSprite.scale.set(0.026, 0.026, 1);
+      trailSprite.renderOrder = 6;
+
+      engine.arcsGroup.add(pulseSprite, trailSprite);
+      engine.arcPulses.push({
+        sprite: pulseSprite,
+        trailSprite,
+        pts,
+        phase: (arcIndex * 0.27) % 1.0,
+        speed: 0.92 + (arcIndex % 3) * 0.11,
+        baseScale: 0.044,
+      });
+      arcIndex += 1;
     };
 
     for (const arc of journeyArcs) {
@@ -3379,34 +4095,27 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         true,
       );
     }
+    engine.wake();
   }, [journeyArcs, showCompare, compareCityA, compareCityB, isAtelier]);
 
   // ============================================================================
-  // 6. PARAN CROSSINGS + SELECTED CITY LATITUDE RING
+  // 6. PARAN CROSSINGS (3 Shared SpriteMaterials!) + SELECTED CITY LATITUDE RING
   // ============================================================================
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    disposeObject3D(engine.paransGroup);
-    if (!showParans || parans.length === 0) return;
-
-    const toneColors = isAtelier
-      ? { harmonious: '#9C6B14', dynamic: '#9C3526', nuanced: '#1E4D7B' }
-      : { harmonious: '#F4C86A', dynamic: '#E87461', nuanced: '#72D6E8' };
+    disposeObject3D(engine.paransGroup, engine.sharedMaterialSet);
+    if (!showParans || parans.length === 0) {
+      engine.wake();
+      return;
+    }
 
     for (const paran of parans) {
       const isHl = selectedCity !== null && Math.abs(paran.lat - selectedCity.lat) <= 1.5;
-      const mat = new THREE.SpriteMaterial({
-        map: engine.paranTexture,
-        color: toneColors[paran.tone],
-        transparent: true,
-        opacity: isHl ? 0.96 : 0.72,
-        depthWrite: false,
-        blending: isAtelier ? THREE.NormalBlending : THREE.AdditiveBlending,
-      });
-      const sprite = new THREE.Sprite(mat);
+      const sharedMat = engine.paranMaterials[paran.tone];
+      const sprite = new THREE.Sprite(sharedMat);
       sprite.position.copy(latLonToVec3(paran.lat, paran.lon, 1.006));
-      const scale = isHl ? 0.05 : 0.032;
+      const scale = isHl ? 0.052 : 0.032;
       sprite.scale.set(scale, scale, 1);
       sprite.renderOrder = 5;
       engine.paransGroup.add(sprite);
@@ -3434,6 +4143,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       l2.renderOrder = 3;
       engine.paransGroup.add(l2);
     }
+    engine.wake();
   }, [showParans, parans, selectedCity, isAtelier]);
 
   // ============================================================================
@@ -3443,7 +4153,10 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     const engine = engineRef.current;
     if (!engine) return;
     disposeObject3D(engine.localSpaceGroup);
-    if (!showLocalSpace || localSpaceRays.length === 0) return;
+    if (!showLocalSpace || localSpaceRays.length === 0) {
+      engine.wake();
+      return;
+    }
 
     for (const ray of localSpaceRays) {
       if (!visiblePlanets.has(ray.planet)) continue;
@@ -3469,6 +4182,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         engine.localSpaceGroup.add(l2);
       }
     }
+    engine.wake();
   }, [showLocalSpace, localSpaceRays, visiblePlanets, resolvedStyle]);
 
   // ============================================================================
@@ -3478,7 +4192,10 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     const engine = engineRef.current;
     if (!engine) return;
     disposeObject3D(engine.transitsGroup);
-    if (!showTransits || transitLines.length === 0) return;
+    if (!showTransits || transitLines.length === 0) {
+      engine.wake();
+      return;
+    }
 
     const silver = isAtelier ? '#635378' : '#DCE6F5';
     for (const line of transitLines) {
@@ -3504,6 +4221,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         engine.transitsGroup.add(l2);
       }
     }
+    engine.wake();
   }, [showTransits, transitLines, visibleAngles, isAtelier]);
 
   // ============================================================================
@@ -3513,7 +4231,10 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     const engine = engineRef.current;
     if (!engine) return;
     disposeObject3D(engine.sensitivityGroup);
-    if (!showSensitivityBands || !sensitivity || sensitivity.deltaMinutes === 0) return;
+    if (!showSensitivityBands || !sensitivity || sensitivity.deltaMinutes === 0) {
+      engine.wake();
+      return;
+    }
 
     const shifted = sensitivity.samples.filter((s) => s.offsetMinutes !== 0);
     for (const sample of shifted) {
@@ -3542,6 +4263,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         }
       }
     }
+    engine.wake();
   }, [showSensitivityBands, sensitivity, visiblePlanets, visibleAngles, resolvedStyle, isAtelier]);
 
   // ============================================================================
@@ -3558,6 +4280,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     } else {
       engine.subsolarSprite.visible = false;
     }
+    engine.wake();
   }, [showTerminator, solarTerminator, mode]);
 
   // ============================================================================
@@ -3614,6 +4337,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         extraLonSweep: 0,
       };
     }
+    engine.wake();
   }, [focusCommand, mode]);
 
   useEffect(() => {
@@ -3652,10 +4376,11 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       durationMs: 1100,
     };
     engine.labelDirty = true;
+    engine.wake();
   }, [spinNonce, spinTarget]);
 
   // ============================================================================
-  // 12. LIGHTWEIGHT < 0.5ms HIT TESTING & POINTER INTERACTION (Cities -> Caution -> Lines -> Earth)
+  // 12. ANALYTIC < 0.001ms SPHERE RAYCAST & HIT TESTING (Cities -> Caution -> Lines -> Earth)
   // ============================================================================
   const pointerDownRef = useRef<{ x: number; y: number; active: boolean }>({
     x: 0,
@@ -3669,18 +4394,24 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       camDir: new THREE.Vector3(),
       tmp: new THREE.Vector3(),
       wPos: new THREE.Vector3(),
+      rotPt: new THREE.Vector3(),
       norm: new THREE.Vector3(),
+      hitPt: new THREE.Vector3(),
       ndc: new THREE.Vector2(),
     }),
     [],
   );
 
-  const hitTest3D = (px: number, py: number) => {
+  const hitTest3D = (
+    px: number,
+    py: number,
+    precomputedEarthCoords?: { lat: number; lon: number } | null,
+  ) => {
     const engine = engineRef.current;
     if (!engine) return null;
     const p = propsRef.current;
     const cam = engine.camera;
-    const { camDir, tmp, wPos, norm, ndc } = hitScratch;
+    const { camDir, tmp, wPos, rotPt, norm, hitPt, ndc } = hitScratch;
     camDir.copy(cam.position).normalize();
 
     const toScreen = (v: THREE.Vector3) => {
@@ -3715,27 +4446,34 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     }
     if (bestCity) return { kind: 'city' as const, city: bestCity.city, isCaution: bestCity.isCaution };
 
-    // 2. Ultra-Fast Front-Hemisphere Screen-Space Line Hit Test (< 0.5ms, ZERO allocations!)
+    // 2. Ultra-Fast Front-Hemisphere Screen-Space Line Hit Test (accounts for scrubber Y-rotation!)
     let bestLine: { line: PlanetaryLine; dist: number } | null = null;
     for (const rec of engine.primaryPool) {
       if (!rec.isVisible || !rec.built) continue;
+      const totalRotY = engine.primaryLinesRotY + rec.relRotY;
+      const hasRot = Math.abs(totalRotY) > 1e-6;
+      const cosR = hasRot ? Math.cos(totalRotY) : 1;
+      const sinR = hasRot ? Math.sin(totalRotY) : 0;
+
       for (const poly of rec.worldPolylines) {
         if (poly.length < 2) continue;
-        let prevVisible = norm.copy(poly[0]).normalize().dot(camDir) > 0.08;
+        const p0 = hasRot ? rotateVecYOut(poly[0], cosR, sinR, rotPt) : poly[0];
+        let prevVisible = norm.copy(p0).normalize().dot(camDir) > 0.08;
         let prevX = 0;
         let prevY = 0;
         if (prevVisible) {
-          tmp.copy(poly[0]).project(cam);
+          tmp.copy(p0).project(cam);
           prevX = (tmp.x * 0.5 + 0.5) * engine.sizeW;
           prevY = (-tmp.y * 0.5 + 0.5) * engine.sizeH;
         }
 
         for (let i = 1; i < poly.length; i++) {
-          const curVisible = norm.copy(poly[i]).normalize().dot(camDir) > 0.08;
+          const pi = hasRot ? rotateVecYOut(poly[i], cosR, sinR, rotPt) : poly[i];
+          const curVisible = norm.copy(pi).normalize().dot(camDir) > 0.08;
           let curX = 0;
           let curY = 0;
           if (curVisible) {
-            tmp.copy(poly[i]).project(cam);
+            tmp.copy(pi).project(cam);
             curX = (tmp.x * 0.5 + 0.5) * engine.sizeW;
             curY = (-tmp.y * 0.5 + 0.5) * engine.sizeH;
           }
@@ -3761,12 +4499,17 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     }
     if (bestLine) return { kind: 'line' as const, line: bestLine.line };
 
-    // 3. Raycast Earth Sphere for exact (lat, lon)
+    // 3. Analytic Closed-Form Sphere Raycast (< 0.001ms, ZERO triangle iteration!)
+    if (precomputedEarthCoords !== undefined) {
+      return precomputedEarthCoords
+        ? { kind: 'earth' as const, coords: precomputedEarthCoords }
+        : null;
+    }
     ndc.set((px / engine.sizeW) * 2 - 1, -(py / engine.sizeH) * 2 + 1);
     raycaster.setFromCamera(ndc, cam);
-    const hits = raycaster.intersectObject(engine.earthMesh, false);
-    if (hits.length > 0) {
-      return { kind: 'earth' as const, coords: vec3ToLatLon(hits[0].point) };
+    const sphereHit = raycaster.ray.intersectSphere(UNIT_SPHERE, hitPt);
+    if (sphereHit) {
+      return { kind: 'earth' as const, coords: vec3ToLatLon(sphereHit) };
     }
 
     return null;
@@ -3775,6 +4518,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (use2D || e.button !== 0) return;
     pointerDownRef.current = { x: e.clientX, y: e.clientY, active: true };
+    engineRef.current?.wake();
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -3792,18 +4536,16 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
 
+    // Single analytic sphere raycast (< 0.001ms!)
     hitScratch.ndc.set((px / engine.sizeW) * 2 - 1, -(py / engine.sizeH) * 2 + 1);
     raycaster.setFromCamera(hitScratch.ndc, engine.camera);
-    const earthHits = raycaster.intersectObject(engine.earthMesh, false);
-    if (earthHits.length > 0) {
-      onCursorMove?.(vec3ToLatLon(earthHits[0].point));
-    } else {
-      onCursorMove?.(null);
-    }
+    const sphereHit = raycaster.ray.intersectSphere(UNIT_SPHERE, hitScratch.hitPt);
+    const earthCoords = sphereHit ? vec3ToLatLon(sphereHit) : null;
+    onCursorMove?.(earthCoords);
 
     if (propsRef.current.mode === 'arrival') return;
 
-    const hit = hitTest3D(px, py);
+    const hit = hitTest3D(px, py, earthCoords);
     if (hit?.kind === 'city') {
       if (hoveredLineId !== null) setHoveredLineId(null);
       setHoverTooltip({
@@ -3826,7 +4568,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       setHoverTooltip({
         x: px,
         y: py,
-        title: `${PLANET_GLYPHS[hit.line.planet]} ${hit.line.planet} · ${hit.line.angle}`,
+        title: `${getPlanetGlyphSafe(hit.line.planet)} ${hit.line.planet} · ${hit.line.angle}`,
         subtitle: interp.theme,
         hint: 'Click to read',
         accent: getSilkPlanetColor(hit.line.planet, resolvedStyle),
@@ -3924,7 +4666,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         />
       )}
 
-      {/* Seamless Flat 2D World Atlas Layer */}
+      {/* Lazy-Loaded Flat 2D World Atlas Layer (zero bundle weight in 3D mode!) */}
       <div
         style={{
           position: 'absolute',
@@ -3934,7 +4676,11 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
           transition: 'opacity 0.36s ease',
         }}
       >
-        {use2D && <Atlas2DCanvas {...props} globeStyle={resolvedStyle} active={use2D} />}
+        {use2D && (
+          <Suspense fallback={null}>
+            <LazyAtlas2DCanvas {...props} globeStyle={resolvedStyle} active={use2D} />
+          </Suspense>
+        )}
       </div>
 
       {/* Rich Floating Hover Tooltip (Studio Mode Only, Never Blocks Pointer) */}

@@ -1,7 +1,8 @@
-import { memo, useId, useMemo, useState } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeftRight,
+  ArrowRight,
   Bookmark,
   CalendarClock,
   Check,
@@ -19,11 +20,15 @@ import {
   MapPin,
   Orbit,
   Plus,
+  Search,
+  SlidersHorizontal,
   Sparkles,
+  Sun,
   Ticket,
   Trash2,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import type {
   Angle,
@@ -36,9 +41,14 @@ import type {
   CoupleCityScoreResult,
   Dimension,
   ParanCrossing,
+  PersonalTransitWindow,
   Planet,
   PlanetaryLine,
+  RelocatedAspect,
   RelocatedChartResult,
+  RelocatedDiffResult,
+  RelocatedHouseShift,
+  RelocatedPlanetPosition,
   TimingHighlight,
   TransitActivation,
 } from '../engine/types';
@@ -61,6 +71,8 @@ import {
   getCityAnswerSummary,
   getLineInterpretation,
   getParanNarrative,
+  getPastCityProofNarrative,
+  getRelocatedRisingShiftNarrative,
   getRelocatedSignNarrative,
   getTransitNarrative,
 } from '../data/interpretations';
@@ -84,6 +96,9 @@ export type ContinentFilter =
   | 'Latin America'
   | 'Oceania'
   | 'Africa & Middle East';
+
+export type ClimateFilter = 'all' | 'warm' | 'four-seasons' | 'cool';
+export type TerrainFilter = 'all' | 'coastal' | 'mountain' | 'metropolis' | 'sanctuary';
 
 export type FolioDetail =
   | { kind: 'place' }
@@ -116,7 +131,7 @@ export interface GroupCityResult {
   echoPlanets: Planet[];
 }
 
-interface PlaceDossierProps {
+export interface PlaceDossierProps {
   open: boolean;
   onToggleOpen: () => void;
   theme: StudioTheme;
@@ -194,6 +209,14 @@ interface PlaceDossierProps {
   isUnlocked: boolean;
   onOpenUnlock: () => void;
   onOpenSampleReport: () => void;
+
+  // V5 Optional Upgrades (all optional so existing callers compile unchanged)
+  personalTransits?: PersonalTransitWindow[];
+  activeRelocatedDiff?: RelocatedDiffResult | null;
+  onOpenMonograph?: (chapter?: number) => void;
+  initialPastCityPrompt?: boolean;
+  onOpenBirthdayMap?: () => void;
+  onOpenGroupTrip?: () => void;
 }
 
 const CONTINENT_OPTIONS: { value: ContinentFilter; label: string }[] = [
@@ -208,12 +231,91 @@ const CONTINENT_OPTIONS: { value: ContinentFilter; label: string }[] = [
 
 const FOCUS_OPTIONS: FocusDimension[] = ['Overall', ...DIMENSIONS];
 
+const CLIMATE_OPTIONS: { value: ClimateFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'warm', label: 'Warm' },
+  { value: 'four-seasons', label: '4 Seasons' },
+  { value: 'cool', label: 'Cool' },
+];
+
+const TERRAIN_OPTIONS: { value: TerrainFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'coastal', label: 'Coastal' },
+  { value: 'mountain', label: 'Mountain' },
+  { value: 'metropolis', label: 'Metropolis' },
+  { value: 'sanctuary', label: 'Sanctuary' },
+];
+
 const TABS: { id: DossierTab; label: string }[] = [
   { id: 'destinies', label: 'Destinies' },
   { id: 'lifemap', label: 'Life Map' },
   { id: 'compare', label: 'Compare' },
   { id: 'together', label: 'Together' },
 ];
+
+const ORDINAL_HOUSES = [
+  '',
+  '1st',
+  '2nd',
+  '3rd',
+  '4th',
+  '5th',
+  '6th',
+  '7th',
+  '8th',
+  '9th',
+  '10th',
+  '11th',
+  '12th',
+] as const;
+
+const ANGULAR_HOUSE_NUMS = new Set<number>([1, 4, 7, 10]);
+const HIDDEN_HOUSE_NUMS = new Set<number>([6, 8, 12]);
+
+const HOUSE_THEMES_SHORT: Record<number, string> = {
+  1: 'self & visibility',
+  2: 'income & self-worth',
+  3: 'voice & daily circle',
+  4: 'home & sanctuary',
+  5: 'romance & creation',
+  6: 'craft & routine',
+  7: 'partnership & mirrors',
+  8: 'depth & shared ties',
+  9: 'horizons & study',
+  10: 'calling & public stage',
+  11: 'allies & future aims',
+  12: 'solitude & inner life',
+};
+
+const KEY_SHIFT_PRIORITY: Record<Planet, number> = {
+  Sun: 12,
+  Moon: 11,
+  Venus: 10,
+  Jupiter: 9,
+  Mercury: 8,
+  Mars: 7,
+  NorthNode: 6,
+  Saturn: 5,
+  Chiron: 4,
+  Uranus: 3,
+  Neptune: 2,
+  Pluto: 1,
+};
+
+const ASPECT_DEFS: readonly { name: RelocatedAspect['aspect']; angleDeg: number }[] = [
+  { name: 'conjunction', angleDeg: 0 },
+  { name: 'sextile', angleDeg: 60 },
+  { name: 'square', angleDeg: 90 },
+  { name: 'trine', angleDeg: 120 },
+  { name: 'opposition', angleDeg: 180 },
+];
+
+const ASPECT_LABELS: Record<PersonalTransitWindow['aspect'], string> = {
+  conjunction: 'Conjunct',
+  trine: 'Trine',
+  square: 'Square',
+  opposition: 'Opposite',
+};
 
 /**
  * Spoiler-free realistic typographic silhouettes blurred behind glass
@@ -237,6 +339,14 @@ function getPlanetColor(planet: Planet, theme: StudioTheme): string {
     : PLANET_COLORS[planet].color;
 }
 
+function formatPlanetName(planet: Planet): string {
+  return PLANET_COLORS[planet]?.label ?? (planet === 'NorthNode' ? 'North Node' : planet);
+}
+
+function formatOrdinalHouse(h: number): string {
+  return ORDINAL_HOUSES[h] ?? `${h}th`;
+}
+
 function formatCompareSummary(summary: string): string {
   return summary.replace(/\bby 1 pts\b/g, 'by 1 pt');
 }
@@ -249,6 +359,140 @@ function formatSignedLon(lon: number): string {
 function formatSignedLat(lat: number): string {
   const dir = lat >= 0 ? 'N' : 'S';
   return `${Math.abs(lat).toFixed(1)}° ${dir}`;
+}
+
+function getCityLifestyleTags(city: CityLocation): string[] {
+  const tags: string[] = [];
+  if (city.walkableSafe) tags.push('Walkable');
+  if (city.costTier === 'value') tags.push('Value');
+  else if (city.costTier === 'moderate') tags.push('Mid-Cost');
+  if (city.terrain) {
+    const tMap: Record<NonNullable<CityLocation['terrain']>, string> = {
+      coastal: 'Coastal',
+      mountain: 'Mountain',
+      metropolis: 'Metropolis',
+      sanctuary: 'Sanctuary',
+    };
+    tags.push(tMap[city.terrain]);
+  }
+  if (city.climateGroup) {
+    const cMap: Record<NonNullable<CityLocation['climateGroup']>, string> = {
+      warm: 'Warm',
+      'four-seasons': '4 Seasons',
+      cool: 'Cool',
+    };
+    tags.push(cMap[city.climateGroup]);
+  }
+  if (city.nomadFriendly) tags.push('Nomad Ready');
+  return tags;
+}
+
+function shortestAngularSep(a: number, b: number): number {
+  let d = Math.abs((a - b) % 360);
+  if (d > 180) d = 360 - d;
+  return d;
+}
+
+/**
+ * Deterministic fallback builder for RelocatedDiffResult when a caller has not passed
+ * `activeRelocatedDiff` (or when evaluating an ad-hoc Past City Proof destination).
+ */
+function buildRelocatedDiffFromCharts(
+  effectiveUtcDate: Date,
+  natalLat: number,
+  natalLon: number,
+  targetLat: number,
+  targetLon: number,
+): RelocatedDiffResult | null {
+  try {
+    const natalChart = computeRelocatedChart(effectiveUtcDate, natalLat, natalLon);
+    const relocatedChart = computeRelocatedChart(effectiveUtcDate, targetLat, targetLon);
+    const risingShiftLabel =
+      natalChart.ascSign === relocatedChart.ascSign
+        ? `${natalChart.ascSign} Rising (Steady)`
+        : `${natalChart.ascSign} Rising → ${relocatedChart.ascSign} Rising`;
+
+    const natalMap = new Map<Planet, RelocatedPlanetPosition>(
+      natalChart.planets.map((p) => [p.planet, p]),
+    );
+
+    const shifts: RelocatedHouseShift[] = relocatedChart.planets.map((relPos) => {
+      const natPos = natalMap.get(relPos.planet);
+      const natalHouse = natPos?.house ?? relPos.house;
+      const relocatedHouse = relPos.house;
+      const shifted = natalHouse !== relocatedHouse;
+      const pName = formatPlanetName(relPos.planet);
+      const theme = HOUSE_THEMES_SHORT[relocatedHouse] ?? 'relocated focus';
+
+      const summary = !shifted
+        ? `${pName} stays anchored in your ${formatOrdinalHouse(relocatedHouse)} house (${theme}).`
+        : `${pName} shifts from your ${formatOrdinalHouse(natalHouse)} into your ${formatOrdinalHouse(relocatedHouse)} house (${theme}).`;
+
+      return {
+        planet: relPos.planet,
+        natalHouse,
+        relocatedHouse,
+        shifted,
+        summary,
+      };
+    });
+
+    const keyShifts = shifts
+      .filter(
+        (s) =>
+          s.shifted &&
+          (ANGULAR_HOUSE_NUMS.has(s.relocatedHouse) || HIDDEN_HOUSE_NUMS.has(s.natalHouse)),
+      )
+      .sort((a, b) => {
+        const rank = (s: RelocatedHouseShift) =>
+          (ANGULAR_HOUSE_NUMS.has(s.relocatedHouse) ? 200 : 0) +
+          (HIDDEN_HOUSE_NUMS.has(s.natalHouse) ? 100 : 0) +
+          (KEY_SHIFT_PRIORITY[s.planet] ?? 0);
+        return rank(b) - rank(a) || a.planet.localeCompare(b.planet);
+      });
+
+    const aspects: RelocatedAspect[] = [];
+    const pts = relocatedChart.planets;
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        const sep = shortestAngularSep(pts[i].eclipticLon, pts[j].eclipticLon);
+        let best: { name: RelocatedAspect['aspect']; orb: number } | null = null;
+        for (const def of ASPECT_DEFS) {
+          const orb = Math.abs(sep - def.angleDeg);
+          if (orb <= 5.0 && (!best || orb < best.orb)) {
+            best = { name: def.name, orb };
+          }
+        }
+        if (!best) continue;
+        const tone: RelocatedAspect['tone'] =
+          best.name === 'trine' || best.name === 'sextile'
+            ? 'harmonious'
+            : best.name === 'square' || best.name === 'opposition'
+              ? 'dynamic'
+              : 'nuanced';
+        aspects.push({
+          planetA: pts[i].planet,
+          planetB: pts[j].planet,
+          aspect: best.name,
+          orbDeg: Number(best.orb.toFixed(2)),
+          tone,
+        });
+      }
+    }
+
+    aspects.sort((a, b) => a.orbDeg - b.orbDeg);
+
+    return {
+      natalChart,
+      relocatedChart,
+      risingShiftLabel,
+      shifts,
+      keyShifts,
+      aspects,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -556,7 +800,41 @@ export const PlaceDossier = memo(function PlaceDossier({
   isUnlocked,
   onOpenUnlock,
   onOpenSampleReport,
+  personalTransits,
+  activeRelocatedDiff,
+  onOpenMonograph,
+  initialPastCityPrompt = false,
+  onOpenBirthdayMap,
+  onOpenGroupTrip,
 }: PlaceDossierProps) {
+  // Retain lens props in signature without altering honest tightest-line card reporting
+  void visiblePlanets;
+  void visibleAngles;
+
+  // Scrollable dossier body ref for automatic scrollTop = 0 resets
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const pastProofSectionRef = useRef<HTMLElement>(null);
+  const pastSearchWrapRef = useRef<HTMLDivElement>(null);
+  const pastInputRef = useRef<HTMLInputElement>(null);
+
+  // V5 Practical Lifestyle Filter state (filters all 291 destinations live)
+  const [lifestyleExpanded, setLifestyleExpanded] = useState(false);
+  const [filterWalkable, setFilterWalkable] = useState(false);
+  const [filterHighValue, setFilterHighValue] = useState(false);
+  const [filterNomad, setFilterNomad] = useState(false);
+  const [climateFilter, setClimateFilter] = useState<ClimateFilter>('all');
+  const [terrainFilter, setTerrainFilter] = useState<TerrainFilter>('all');
+
+  // V5 Guided Past City Proof state
+  const [pastQuery, setPastQuery] = useState('');
+  const [pastMenuOpen, setPastMenuOpen] = useState(false);
+  const [pastActiveIdx, setPastActiveIdx] = useState(0);
+  const [testedPastCity, setTestedPastCity] = useState<CityLocation | null>(null);
+  const [proofFeedback, setProofFeedback] = useState<'accurate' | 'partly' | 'unexpected' | null>(
+    null,
+  );
+  const [proofSavedCityId, setProofSavedCityId] = useState<string | null>(null);
+
   // Local state for Life Map quick-add
   const [lmQuery, setLmQuery] = useState('');
   const [lmSelectedCityId, setLmSelectedCityId] = useState<string>('');
@@ -568,9 +846,82 @@ export const PlaceDossier = memo(function PlaceDossier({
   const [copiedSync, setCopiedSync] = useState(false);
   const [expandedCompanionId, setExpandedCompanionId] = useState<string | null>(null);
 
+  // 1. Automatic scrollTop = 0 reset on EVERY tab, detail view, or active city change
+  const detailKind = detailView?.kind ?? '';
+  const detailLineId = detailView?.kind === 'line' ? detailView.lineId : '';
+  const activeCityId = activePlaceScore?.city.id ?? '';
+
+  useEffect(() => {
+    if (bodyRef.current) {
+      bodyRef.current.scrollTop = 0;
+    }
+  }, [activeTab, detailKind, detailLineId, activeCityId]);
+
+  // 2. Auto-focus Guided Past City Proof when user arrives via "Test a Past City" intent
+  useEffect(() => {
+    if (!initialPastCityPrompt || !open || detailView !== null || activeTab !== 'destinies') return;
+    const raf = requestAnimationFrame(() => {
+      pastProofSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      pastInputRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [initialPastCityPrompt, open, detailView, activeTab]);
+
+  // Close Past City autocomplete menu on outside click
+  useEffect(() => {
+    if (!pastMenuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (pastSearchWrapRef.current && !pastSearchWrapRef.current.contains(e.target as Node)) {
+        setPastMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [pastMenuOpen]);
+
+  // Active lifestyle filter count & live filtering across rankedCities
+  const activeLifestyleCount =
+    (filterWalkable ? 1 : 0) +
+    (filterHighValue ? 1 : 0) +
+    (filterNomad ? 1 : 0) +
+    (climateFilter !== 'all' ? 1 : 0) +
+    (terrainFilter !== 'all' ? 1 : 0);
+
+  const resetLifestyleFilters = () => {
+    setFilterWalkable(false);
+    setFilterHighValue(false);
+    setFilterNomad(false);
+    setClimateFilter('all');
+    setTerrainFilter('all');
+  };
+
+  const filteredRankedCities = useMemo(() => {
+    if (activeLifestyleCount === 0) return rankedCities;
+    return rankedCities.filter((item) => {
+      const c = item.city;
+      if (filterWalkable && !c.walkableSafe) return false;
+      if (filterHighValue && c.costTier !== 'value') return false;
+      if (filterNomad && !c.nomadFriendly) return false;
+      if (climateFilter !== 'all' && c.climateGroup !== climateFilter) return false;
+      if (terrainFilter !== 'all' && c.terrain !== terrainFilter) return false;
+      return true;
+    });
+  }, [
+    rankedCities,
+    activeLifestyleCount,
+    filterWalkable,
+    filterHighValue,
+    filterNomad,
+    climateFilter,
+    terrainFilter,
+  ]);
+
   const visibleCount = isUnlocked ? 20 : 3;
-  const displayedCities = rankedCities.slice(0, visibleCount);
-  const lockedPreviewCities = useMemo(() => rankedCities.slice(3, 10), [rankedCities]);
+  const displayedCities = filteredRankedCities.slice(0, visibleCount);
+  const lockedPreviewCities = useMemo(
+    () => filteredRankedCities.slice(3, 10),
+    [filteredRankedCities],
+  );
 
   // Precompute deterministic non-spoiling mystery teasers for locked #04–#10
   const lockedTeasers = useMemo(
@@ -583,6 +934,57 @@ export const PlaceDossier = memo(function PlaceDossier({
       })),
     [lockedPreviewCities],
   );
+
+  // Past City Proof autocomplete matches across all 291 destinations
+  const pastCityMatches = useMemo(() => {
+    const q = pastQuery.trim().toLowerCase();
+    if (!q) {
+      return allCities.filter((c) => c.tier !== 'unfiltered').slice(0, 7);
+    }
+    const prefix: CityLocation[] = [];
+    const contains: CityLocation[] = [];
+    for (const c of allCities) {
+      const nameL = c.name.toLowerCase();
+      const full = `${nameL} ${c.country.toLowerCase()}`;
+      if (nameL.startsWith(q)) prefix.push(c);
+      else if (full.includes(q)) contains.push(c);
+      if (prefix.length >= 8) break;
+    }
+    return [...prefix, ...contains].slice(0, 8);
+  }, [allCities, pastQuery]);
+
+  // Past City Proof computed score, parans, relocated diff, and narrative receipt
+  const pastCityProof = useMemo(() => {
+    if (!testedPastCity) return null;
+    const score = scoreCity(primaryLines, testedPastCity);
+    const paransNear = findParansForLatitude(testedPastCity.lat, parans, 1.5);
+    const diff = birthplaceCity
+      ? buildRelocatedDiffFromCharts(
+          effectiveUtcDate,
+          birthplaceCity.lat,
+          birthplaceCity.lon,
+          testedPastCity.lat,
+          testedPastCity.lon,
+        )
+      : null;
+    const narrative = getPastCityProofNarrative(score, diff, paransNear.length);
+    return {
+      city: testedPastCity,
+      score,
+      paransNear,
+      diff,
+      narrative,
+    };
+  }, [testedPastCity, primaryLines, parans, birthplaceCity, effectiveUtcDate]);
+
+  const handleSelectPastCity = (city: CityLocation) => {
+    setTestedPastCity(city);
+    setPastQuery(city.name);
+    setPastMenuOpen(false);
+    setProofFeedback(null);
+    setProofSavedCityId(null);
+    onFlyToCity(city);
+  };
 
   const pricing = useMemo(() => {
     const cfg = getCheckoutConfig();
@@ -602,7 +1004,8 @@ export const PlaceDossier = memo(function PlaceDossier({
   }, [allCities, compareCityA, compareCityB]);
 
   // Active Place Story data
-  const placeTarget = activePlaceScore ?? rankedCities[0] ?? null;
+  const placeTarget = activePlaceScore ?? filteredRankedCities[0] ?? rankedCities[0] ?? null;
+  const leadSanctuaryCity = rankedCities[0]?.city ?? placeTarget?.city ?? null;
 
   const activePlaceCaution = useMemo(() => {
     if (!placeTarget) return null;
@@ -632,19 +1035,77 @@ export const PlaceDossier = memo(function PlaceDossier({
     }
   }, [effectiveUtcDate, placeTarget, detailView]);
 
+  // Use supplied activeRelocatedDiff if matching active place, else compute deterministically
+  const effectiveRelocatedDiff: RelocatedDiffResult | null = useMemo(() => {
+    if (!placeTarget || detailView?.kind !== 'place') return null;
+    if (
+      activeRelocatedDiff &&
+      Math.abs(activeRelocatedDiff.relocatedChart.lat - placeTarget.city.lat) < 0.08 &&
+      Math.abs(activeRelocatedDiff.relocatedChart.lon - placeTarget.city.lon) < 0.08
+    ) {
+      return activeRelocatedDiff;
+    }
+    if (!birthplaceCity) return activeRelocatedDiff ?? null;
+    return buildRelocatedDiffFromCharts(
+      effectiveUtcDate,
+      birthplaceCity.lat,
+      birthplaceCity.lon,
+      placeTarget.city.lat,
+      placeTarget.city.lon,
+    );
+  }, [placeTarget, detailView, activeRelocatedDiff, birthplaceCity, effectiveUtcDate]);
+
+  const placeRisingShiftNarrative = useMemo(() => {
+    if (!effectiveRelocatedDiff || !placeTarget) return null;
+    return getRelocatedRisingShiftNarrative(
+      effectiveRelocatedDiff.natalChart.ascSign,
+      effectiveRelocatedDiff.relocatedChart.ascSign,
+      placeTarget.city.name,
+    );
+  }, [effectiveRelocatedDiff, placeTarget]);
+
+  const placeHouseShiftPills = useMemo(() => {
+    if (!effectiveRelocatedDiff) return [];
+    const primary = effectiveRelocatedDiff.keyShifts.filter((s) => s.shifted);
+    if (primary.length > 0) return primary.slice(0, 6);
+    return effectiveRelocatedDiff.shifts.filter((s) => s.shifted).slice(0, 5);
+  }, [effectiveRelocatedDiff]);
+
   const placeParans: ParanCrossing[] = useMemo(() => {
     if (!placeTarget || detailView?.kind !== 'place') return [];
     return findParansForLatitude(placeTarget.city.lat, parans, 1.5).slice(0, 4);
   }, [placeTarget, parans, detailView]);
 
-  const placeTransits: TransitActivation[] = useMemo(() => {
-    if (!placeTarget || detailView?.kind !== 'place') return [];
+  // Prioritize TRUE personal 2026-2027 transits matching this city + personal natal windows
+  const placePersonalTransits: PersonalTransitWindow[] = useMemo(() => {
+    if (!placeTarget || detailView?.kind !== 'place' || !personalTransits?.length) return [];
+    const citySpecific = personalTransits.filter(
+      (t) =>
+        t.cityId === placeTarget.city.id ||
+        (t.cityName && t.cityName.toLowerCase() === placeTarget.city.name.toLowerCase()),
+    );
+    const natalWide = personalTransits.filter((t) => t.targetType === 'natal-planet');
+    const seen = new Set<string>();
+    const combined: PersonalTransitWindow[] = [];
+    for (const item of [...citySpecific, ...natalWide, ...personalTransits]) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      combined.push(item);
+      if (combined.length >= 6) break;
+    }
+    return combined;
+  }, [placeTarget, detailView, personalTransits]);
+
+  const placeFallbackTransits: TransitActivation[] = useMemo(() => {
+    if (!placeTarget || detailView?.kind !== 'place' || placePersonalTransits.length > 0) {
+      return [];
+    }
     return scoreCityTransits(
       transitLines,
       placeTarget.city.lat,
       placeTarget.city.lon,
     ).slice(0, 4);
-  }, [placeTarget, transitLines, detailView]);
+  }, [placeTarget, transitLines, detailView, placePersonalTransits.length]);
 
   const existingPlaceLifeMap = useMemo(() => {
     if (!placeTarget) return null;
@@ -802,6 +1263,14 @@ export const PlaceDossier = memo(function PlaceDossier({
     }
   };
 
+  const handleOpenChapterOne = () => {
+    if (onOpenMonograph) {
+      onOpenMonograph(1);
+    } else {
+      onOpenSampleReport();
+    }
+  };
+
   const activeTabLabel = TABS.find((t) => t.id === activeTab)?.label ?? 'Destinies';
   const backButtonLabel =
     detailView?.kind === 'line' && detailView.returnToPlace && placeTarget
@@ -810,7 +1279,7 @@ export const PlaceDossier = memo(function PlaceDossier({
 
   const mobilePeekLabel =
     detailView?.kind === 'line' && inspectedLineData
-      ? `${inspectedLineData.planet} ${inspectedLineData.angle}`
+      ? `${formatPlanetName(inspectedLineData.planet)} ${inspectedLineData.angle}`
       : placeTarget
         ? `${placeTarget.city.name} · ${placeTarget.overallScore}`
         : 'Open Atlas Folio';
@@ -819,6 +1288,296 @@ export const PlaceDossier = memo(function PlaceDossier({
   const lockedCautions = cautionCities.slice(1, 3);
   const leadScore = rankedCities[0]?.overallScore ?? 81;
   const leadTiming = timingHighlights[0] ?? null;
+  const birthplaceTarget = birthplaceCity ?? birthplaceScore?.city ?? null;
+
+  // Render helper for the Guided Past City Proof Receipt card (placed high when prompted)
+  const renderPastCityProofCard = () => (
+    <section
+      ref={pastProofSectionRef}
+      className={`past-proof-card ${initialPastCityPrompt ? 'past-proof-card--spotlight' : ''}`}
+      aria-label="Past City Retrospective Proof"
+    >
+      <div className="past-proof-card__eyebrow">
+        <MapPin size={12} className="accent-icon" aria-hidden="true" />
+        <span>Past City Proof</span>
+      </div>
+
+      <h3 className="past-proof-card__prompt">
+        Before you trust where to go next—test a city you already know.
+      </h3>
+
+      <p className="past-proof-card__sub">
+        Type where you lived, fell in love, or felt mysteriously drained. Watch the sky explain that
+        chapter.
+      </p>
+
+      <div className="past-proof-controls" ref={pastSearchWrapRef}>
+        <div className="past-proof-input-box">
+          <Search size={13} className="past-proof-input-box__icon" aria-hidden="true" />
+          <input
+            ref={pastInputRef}
+            type="text"
+            className="obs-input obs-input--sm past-proof-input"
+            placeholder="Search 291 destinations (e.g. London, New York)…"
+            value={pastQuery}
+            aria-label="Test a past city you already know"
+            aria-expanded={pastMenuOpen}
+            onFocus={() => {
+              setPastMenuOpen(true);
+              setPastActiveIdx(0);
+            }}
+            onChange={(e) => {
+              setPastQuery(e.target.value);
+              setPastMenuOpen(true);
+              setPastActiveIdx(0);
+            }}
+            onKeyDown={(e) => {
+              if (!pastMenuOpen) return;
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setPastActiveIdx((prev) =>
+                  Math.min(prev + 1, Math.max(0, pastCityMatches.length - 1)),
+                );
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setPastActiveIdx((prev) => Math.max(prev - 1, 0));
+              } else if (e.key === 'Enter' && pastCityMatches[pastActiveIdx]) {
+                e.preventDefault();
+                handleSelectPastCity(pastCityMatches[pastActiveIdx]);
+              } else if (e.key === 'Escape') {
+                setPastMenuOpen(false);
+              }
+            }}
+          />
+          {pastQuery && (
+            <button
+              type="button"
+              className="past-proof-input-box__clear"
+              aria-label="Clear past city search"
+              onClick={() => {
+                setPastQuery('');
+                setTestedPastCity(null);
+                setProofFeedback(null);
+                setPastMenuOpen(true);
+                pastInputRef.current?.focus();
+              }}
+            >
+              <X size={12} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        {birthplaceTarget && (
+          <button
+            type="button"
+            className="btn btn--sm past-proof-birth-btn"
+            onClick={() => handleSelectPastCity(birthplaceTarget)}
+          >
+            <Crosshair size={12} aria-hidden="true" />
+            <span>Test My Birthplace</span>
+          </button>
+        )}
+
+        {pastMenuOpen && (
+          <div className="search-dropdown past-proof-dropdown folio-scroll" role="listbox">
+            {pastCityMatches.length === 0 ? (
+              <div className="search-empty">No matching city in the 291-destination archive.</div>
+            ) : (
+              pastCityMatches.map((city, idx) => (
+                <button
+                  key={city.id}
+                  type="button"
+                  role="option"
+                  aria-selected={idx === pastActiveIdx}
+                  className={`search-option ${idx === pastActiveIdx ? 'search-option--active' : ''}`}
+                  onMouseEnter={() => setPastActiveIdx(idx)}
+                  onClick={() => handleSelectPastCity(city)}
+                >
+                  <span className="search-option__primary">
+                    {city.name}, {city.country}
+                  </span>
+                  <span className="search-option__secondary">
+                    {city.vibe || city.continent || 'Global destination'}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Goosebumps Retrospective Proof Receipt */}
+      {pastCityProof && (
+        <div className="past-proof-receipt" aria-live="polite">
+          <div className="past-proof-receipt__stamp">
+            <span className="past-proof-receipt__tone">{pastCityProof.narrative.toneLabel}</span>
+            <span className="mono tabular past-proof-receipt__coords">
+              {formatCoordinate(pastCityProof.city.lat, pastCityProof.city.lon)}
+            </span>
+          </div>
+
+          <div className="past-proof-receipt__head">
+            <div className="past-proof-receipt__city-wrap">
+              <div className="past-proof-receipt__city">{pastCityProof.city.name}</div>
+              <div className="past-proof-receipt__country">
+                {pastCityProof.city.country || 'Tested coordinate'}
+                {pastCityProof.score.isCrucible && (
+                  <span className="crucible-pill crucible-pill--inline">Crucible</span>
+                )}
+              </div>
+            </div>
+            <ScoreRing
+              score={pastCityProof.score.overallScore}
+              size="sm"
+              tone={pastCityProof.score.isCrucible ? 'caution' : 'gold'}
+            />
+          </div>
+
+          <h4 className="past-proof-receipt__headline">{pastCityProof.narrative.headline}</h4>
+          <p className="past-proof-receipt__verdict">{pastCityProof.narrative.verdict}</p>
+
+          {/* Exact Astronomical Evidence Lines + Relocated Rising Shift */}
+          <div className="past-proof-evidence">
+            {pastCityProof.score.influences.length > 0 ? (
+              pastCityProof.score.influences.slice(0, 3).map((inf) => (
+                <div key={inf.lineId} className="past-proof-evidence__row">
+                  <span className="past-proof-evidence__planet">
+                    <span
+                      className="line-dot"
+                      style={{ backgroundColor: getPlanetColor(inf.planet, theme) }}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {PLANET_GLYPHS[inf.planet]} {formatPlanetName(inf.planet)} {inf.angle}
+                    </span>
+                  </span>
+                  <span className="mono tabular past-proof-evidence__km">
+                    {Math.round(inf.distanceKm)} km · {Math.round(inf.orbWeight * 100)}%
+                  </span>
+                </div>
+              ))
+            ) : pastCityProof.score.closestLine ? (
+              <div className="past-proof-evidence__row">
+                <span className="past-proof-evidence__planet">
+                  <span
+                    className="line-dot"
+                    style={{
+                      backgroundColor: getPlanetColor(
+                        pastCityProof.score.closestLine.planet,
+                        theme,
+                      ),
+                    }}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Nearest {PLANET_GLYPHS[pastCityProof.score.closestLine.planet]}{' '}
+                    {formatPlanetName(pastCityProof.score.closestLine.planet)}{' '}
+                    {pastCityProof.score.closestLine.angle}
+                  </span>
+                </span>
+                <span className="mono tabular past-proof-evidence__km">
+                  {Math.round(pastCityProof.score.closestLine.distanceKm)} km
+                </span>
+              </div>
+            ) : null}
+
+            {pastCityProof.diff && (
+              <div className="past-proof-evidence__row past-proof-evidence__row--shift">
+                <span className="past-proof-evidence__label">Relocated Horizon</span>
+                <span className="past-proof-evidence__shift">
+                  {pastCityProof.diff.risingShiftLabel}
+                </span>
+              </div>
+            )}
+
+            {pastCityProof.paransNear.length > 0 && (
+              <div className="past-proof-evidence__row past-proof-evidence__row--shift">
+                <span className="past-proof-evidence__label">Latitude Crossings</span>
+                <span className="mono tabular past-proof-evidence__km">
+                  {pastCityProof.paransNear.length} active{' '}
+                  {pastCityProof.paransNear.length === 1 ? 'paran' : 'parans'}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <p className="past-proof-receipt__reflection">
+            {pastCityProof.narrative.reflectionPrompt}
+          </p>
+
+          {/* Interactive Lived-Experience Validation Toggle */}
+          <div className="past-proof-feedback">
+            <span className="past-proof-feedback__label">Does this match what you lived?</span>
+            <div className="past-proof-feedback__pills" role="group" aria-label="Match validation">
+              {(
+                [
+                  { id: 'accurate', label: 'Eerily accurate' },
+                  { id: 'partly', label: 'Partly' },
+                  { id: 'unexpected', label: 'Unexpected' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`chip-btn ${proofFeedback === opt.id ? 'chip-btn--active' : ''}`}
+                  aria-pressed={proofFeedback === opt.id}
+                  onClick={() => setProofFeedback(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            {proofFeedback && (
+              <p className="past-proof-feedback__note">
+                {proofFeedback === 'accurate'
+                  ? 'Recorded. The exact same celestial lines map your locked #04–#20 horizons.'
+                  : proofFeedback === 'partly'
+                    ? 'Try nudging the bottom time dial by ±10–15 minutes — even a slight hospital rounding shifts horizon lines ~250 km.'
+                    : 'Subtle relocated house shifts or a rounded birth minute often explain the surprise — inspect the full relocated wheel below.'}
+              </p>
+            )}
+          </div>
+
+          <div className="past-proof-receipt__actions">
+            <button
+              type="button"
+              className="btn btn--sm"
+              onClick={() => {
+                onUpsertLifeMap(
+                  pastCityProof.city,
+                  'lived',
+                  proofFeedback === 'accurate'
+                    ? 'Verified via Past City Proof · Eerily accurate'
+                    : 'Tested via Past City Proof',
+                );
+                setProofSavedCityId(pastCityProof.city.id);
+              }}
+            >
+              {proofSavedCityId === pastCityProof.city.id ? (
+                <>
+                  <Check size={12} aria-hidden="true" />
+                  <span>Saved to Life Map</span>
+                </>
+              ) : (
+                <>
+                  <Bookmark size={12} aria-hidden="true" />
+                  <span>Save to Life Map</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              className="btn btn--brass btn--sm"
+              onClick={() => onSelectPlaceForDeepRead(pastCityProof.city)}
+            >
+              <span>Read Full Place Story</span>
+              <ArrowRight size={12} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
 
   return (
     <div className={`dossier-wrap ${open ? 'dossier-wrap--open' : 'dossier-wrap--collapsed'}`}>
@@ -921,7 +1680,7 @@ export const PlaceDossier = memo(function PlaceDossier({
             </button>
           </div>
 
-          <div className="dossier-body folio-scroll">
+          <div ref={bodyRef} className="dossier-body folio-scroll">
             {/* =================================================================
                 UNIFIED DETAIL SURFACE A: PLACE STORY
                ================================================================= */}
@@ -929,8 +1688,13 @@ export const PlaceDossier = memo(function PlaceDossier({
               <div className="dossier-view">
                 <header className="place-hero">
                   <div className="place-hero__top">
-                    <div>
-                      <h2 className="place-hero__name">{placeTarget.city.name}</h2>
+                    <div className="place-hero__identity">
+                      <div className="place-hero__title-row">
+                        <h2 className="place-hero__name">{placeTarget.city.name}</h2>
+                        {placeTarget.isCrucible && (
+                          <span className="crucible-pill">Crucible</span>
+                        )}
+                      </div>
                       <div className="place-hero__meta">
                         <span>{placeTarget.city.country}</span>
                         {!placeTarget.city.name.startsWith('Open Horizon') && (
@@ -942,10 +1706,16 @@ export const PlaceDossier = memo(function PlaceDossier({
                           </>
                         )}
                       </div>
+                      {getCityLifestyleTags(placeTarget.city).length > 0 && (
+                        <div className="place-hero__lifestyle">
+                          {getCityLifestyleTags(placeTarget.city).join(' · ')}
+                        </div>
+                      )}
                     </div>
                     <ScoreRing
                       score={placeTarget.overallScore}
                       size="lg"
+                      tone={placeTarget.isCrucible ? 'caution' : 'gold'}
                       label="Resonance"
                     />
                   </div>
@@ -1005,13 +1775,16 @@ export const PlaceDossier = memo(function PlaceDossier({
 
                 {/* Shadow & Caution Guidance if this city is an active intensity zone */}
                 {activePlaceCaution && (
-                  <section className="place-caution-callout" aria-label="Shadow and caution reflection">
+                  <section
+                    className="place-caution-callout"
+                    aria-label="Shadow and caution reflection"
+                  >
                     <div className="place-caution-callout__head">
                       <AlertTriangle size={14} aria-hidden="true" />
                       <span>
                         {activePlaceCaution.headline} ·{' '}
                         {PLANET_GLYPHS[activePlaceCaution.dominantLine.planet]}{' '}
-                        {activePlaceCaution.dominantLine.planet}{' '}
+                        {formatPlanetName(activePlaceCaution.dominantLine.planet)}{' '}
                         {activePlaceCaution.dominantLine.angle}
                       </span>
                     </div>
@@ -1021,16 +1794,39 @@ export const PlaceDossier = memo(function PlaceDossier({
                   </section>
                 )}
 
-                {/* Plain-English Verdict */}
+                {/* Plain-English Verdict (Chani-style "Hold gently:") */}
                 <section className="place-section place-verdict">
                   <div className="place-verdict__tag">{placeAnswer.vibeTag}</div>
                   <p className="place-verdict__text">{placeAnswer.verdict}</p>
                   <p className="place-verdict__watch">
-                    <strong>Ground note:</strong> {placeAnswer.watchOut}
+                    <strong>Hold gently:</strong> {placeAnswer.watchOut}
                   </p>
                 </section>
 
-                {/* Active Planetary Lines (strictly filtered so 0% NEVER renders) */}
+                {/* Flighty "First Chapter Free" CTA inside Place Story */}
+                <button
+                  type="button"
+                  className="chapter-free-btn"
+                  onClick={handleOpenChapterOne}
+                >
+                  <div className="chapter-free-btn__main">
+                    <span className="chapter-free-btn__eyebrow">
+                      <FileText size={12} className="accent-icon" aria-hidden="true" />
+                      <span>Complimentary Preview</span>
+                    </span>
+                    <span className="chapter-free-btn__title">
+                      Read Chapter 1 Free — Your #1 City Monograph
+                    </span>
+                    {leadSanctuaryCity && (
+                      <span className="chapter-free-btn__sub">
+                        Open {leadSanctuaryCity.name} in full print-edition layout
+                      </span>
+                    )}
+                  </div>
+                  <ChevronRight size={15} className="accent-icon" aria-hidden="true" />
+                </button>
+
+                {/* Active Planetary Lines (100% honest, strictly sorted by tightness) */}
                 <section className="place-section">
                   <h3 className="place-section__title">Active planetary lines</h3>
                   {placeActiveInfluences.length > 0 ? (
@@ -1052,7 +1848,8 @@ export const PlaceDossier = memo(function PlaceDossier({
                                   aria-hidden="true"
                                 />
                                 <span>
-                                  {PLANET_GLYPHS[inf.planet]} {inf.planet} {inf.angle}
+                                  {PLANET_GLYPHS[inf.planet]} {formatPlanetName(inf.planet)}{' '}
+                                  {inf.angle}
                                 </span>
                               </button>
                               <span className="orb-item__dist mono tabular">
@@ -1075,36 +1872,87 @@ export const PlaceDossier = memo(function PlaceDossier({
                     </div>
                   ) : placeTarget.closestLine ? (
                     <p className="place-quiet">
-                      Quiet sky: no planetary line runs within active orb here. Nearest meridian or
-                      horizon curve is{' '}
+                      Open horizon: no planetary line runs within active orb here. Nearest meridian
+                      or horizon curve is{' '}
                       <button
                         type="button"
                         className="inline-action"
                         onClick={() => onInspectLineFromPlace(placeTarget.closestLine!.lineId)}
                       >
-                        {placeTarget.closestLine.planet} {placeTarget.closestLine.angle}
+                        {formatPlanetName(placeTarget.closestLine.planet)}{' '}
+                        {placeTarget.closestLine.angle}
                       </button>{' '}
                       at{' '}
                       <span className="mono tabular">
                         {Math.round(placeTarget.closestLine.distanceKm)} km
                       </span>{' '}
-                      — often felt as an open, self-directed horizon.
+                      — an uncrowded sky shaped primarily by your own pace.
                     </p>
                   ) : null}
                 </section>
 
-                {/* Live Relocated Birth Chart Wheel */}
+                {/* Relocated Alter-Ego Shift Narrative + House Shift Pills + Upgraded Wheel */}
                 {placeRelocated && (
                   <section className="place-section">
-                    <h3 className="place-section__title">Relocated birth chart</h3>
+                    <h3 className="place-section__title">Relocated birth chart &amp; alter-ego</h3>
+
+                    {effectiveRelocatedDiff && placeRisingShiftNarrative && (
+                      <div className="alter-ego-card">
+                        <div className="alter-ego-card__badge mono">
+                          {effectiveRelocatedDiff.risingShiftLabel}
+                        </div>
+                        <h4 className="alter-ego-card__headline">
+                          {placeRisingShiftNarrative.headline}
+                        </h4>
+                        <p className="alter-ego-card__body">{placeRisingShiftNarrative.body}</p>
+
+                        {placeHouseShiftPills.length > 0 && (
+                          <div className="house-shift-group">
+                            <span className="house-shift-group__label">
+                              Natal → Relocated house shifts
+                            </span>
+                            <div className="house-shift-pills">
+                              {placeHouseShiftPills.map((shift) => {
+                                const pColor = getPlanetColor(shift.planet, theme);
+                                return (
+                                  <span
+                                    key={shift.planet}
+                                    className="house-shift-pill"
+                                    title={shift.summary}
+                                  >
+                                    <span
+                                      className="house-shift-pill__glyph"
+                                      style={{ color: pColor }}
+                                      aria-hidden="true"
+                                    >
+                                      {PLANET_GLYPHS[shift.planet]}
+                                    </span>
+                                    <span className="house-shift-pill__name">
+                                      {formatPlanetName(shift.planet)}
+                                    </span>
+                                    <span className="house-shift-pill__houses mono tabular">
+                                      {formatOrdinalHouse(shift.natalHouse)} →{' '}
+                                      {formatOrdinalHouse(shift.relocatedHouse)} House
+                                    </span>
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     <div className="relocated-wheel-wrap">
                       <RelocatedWheel
                         chart={placeRelocated}
                         cityName={placeTarget.city.name}
                         theme={theme}
+                        diff={effectiveRelocatedDiff}
                         compact
                       />
                     </div>
+
                     <div className="relocated-angles">
                       <div className="relocated-angle">
                         <div className="relocated-angle__head">
@@ -1142,7 +1990,7 @@ export const PlaceDossier = memo(function PlaceDossier({
                 {/* Paran Latitude Crossings */}
                 <section className="place-section">
                   <div className="place-section__head">
-                    <h3 className="place-section__title">Paran crossings</h3>
+                    <h3 className="place-section__title">Latitude crossings (Parans)</h3>
                     <button type="button" className="inline-action" onClick={onToggleParans}>
                       {showParans ? 'Hide on Earth' : 'Show on Earth'}
                     </button>
@@ -1171,28 +2019,79 @@ export const PlaceDossier = memo(function PlaceDossier({
                     </div>
                   ) : (
                     <p className="place-quiet">
-                      No exact planetary paran crossing sits within 1.5° of{' '}
+                      No exact planetary latitude crossing sits within 1.5° of{' '}
                       <span className="mono tabular">{formatSignedLat(placeTarget.city.lat)}</span>.
                     </p>
                   )}
                 </section>
 
-                {/* 2027 Outer-Planet Transits */}
+                {/* TRUE Personal 2026–2027 Month-by-Month Transit Windows */}
                 <section className="place-section">
                   <div className="place-section__head">
-                    <h3 className="place-section__title">2027 outer-planet transits</h3>
+                    <h3 className="place-section__title">2026–2027 personal timing windows</h3>
                     <button type="button" className="inline-action" onClick={onToggleTransits}>
-                      {showTransits ? 'Hide 2027 layer' : 'Show on Earth'}
+                      {showTransits ? 'Hide transit layer' : 'Show on Earth'}
                     </button>
                   </div>
-                  {placeTransits.length > 0 ? (
+
+                  {placePersonalTransits.length > 0 ? (
+                    <div className="personal-transit-list">
+                      {placePersonalTransits.map((win) => {
+                        const isForThisCity =
+                          win.cityId === placeTarget.city.id ||
+                          (win.cityName &&
+                            win.cityName.toLowerCase() === placeTarget.city.name.toLowerCase());
+                        return (
+                          <article
+                            key={win.id}
+                            className={`transit-window-card transit-window-card--${win.tone}`}
+                          >
+                            <div className="transit-window-card__top">
+                              <span className="transit-window-card__month mono tabular">
+                                <CalendarClock size={11} aria-hidden="true" />
+                                <span>{win.monthLabel}</span>
+                              </span>
+                              <span className="transit-window-card__scope">
+                                {isForThisCity
+                                  ? `${placeTarget.city.name} Angle`
+                                  : win.targetType === 'natal-planet'
+                                    ? 'Natal Sky'
+                                    : win.cityName || 'Relocated Angle'}
+                              </span>
+                            </div>
+
+                            <div className="transit-window-card__aspect">
+                              <span
+                                className="line-dot"
+                                style={{
+                                  backgroundColor: getPlanetColor(win.transitPlanet, theme),
+                                }}
+                                aria-hidden="true"
+                              />
+                              <span className="transit-window-card__aspect-text">
+                                {PLANET_GLYPHS[win.transitPlanet]}{' '}
+                                {formatPlanetName(win.transitPlanet)} {ASPECT_LABELS[win.aspect]}{' '}
+                                {win.targetLabel}
+                              </span>
+                              <span className="mono tabular transit-window-card__orb">
+                                {win.orbDeg.toFixed(1)}°
+                              </span>
+                            </div>
+
+                            <div className="transit-window-card__headline">{win.headline}</div>
+                            <p className="transit-window-card__note">{win.note}</p>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  ) : placeFallbackTransits.length > 0 ? (
                     <div className="narrative-list">
-                      {placeTransits.map((t) => (
+                      {placeFallbackTransits.map((t) => (
                         <div key={`${t.planet}-${t.angle}`} className="narrative-item">
                           <div className="narrative-item__head">
                             <span className="narrative-item__title">
                               <Orbit size={12} className="accent-icon" aria-hidden="true" />{' '}
-                              {t.planet} {t.angle}
+                              {formatPlanetName(t.planet)} {t.angle}
                             </span>
                             <span className="narrative-item__meta mono tabular">
                               {Math.round(t.distanceKm)} km
@@ -1206,8 +2105,8 @@ export const PlaceDossier = memo(function PlaceDossier({
                     </div>
                   ) : (
                     <p className="place-quiet">
-                      Outer-planet 2027 corridors pass further afield from this coordinate, keeping
-                      the natal rhythm front and center.
+                      No tight outer-planet transit strikes this coordinate in 2026–2027, keeping
+                      your natal planetary lines steady and uncluttered.
                     </p>
                   )}
                 </section>
@@ -1236,8 +2135,9 @@ export const PlaceDossier = memo(function PlaceDossier({
                       {inspectedLineData.meta.glyph}
                     </span>
                     <span>
-                      {inspectedLineData.isTransit ? '2027 Transit · ' : ''}
-                      {inspectedLineData.planet} · {inspectedLineData.angleMeta.label}
+                      {inspectedLineData.isTransit ? '2026–2027 Transit · ' : ''}
+                      {formatPlanetName(inspectedLineData.planet)} ·{' '}
+                      {inspectedLineData.angleMeta.label}
                     </span>
                   </div>
                   <h2 className="line-reading-hero__title">{inspectedLineData.interp.title}</h2>
@@ -1256,7 +2156,7 @@ export const PlaceDossier = memo(function PlaceDossier({
                     ))}
                   </ul>
                   <p className="place-verdict__watch">
-                    <strong>Ground note:</strong> {inspectedLineData.interp.watchouts}
+                    <strong>Hold gently:</strong> {inspectedLineData.interp.watchouts}
                   </p>
                 </section>
 
@@ -1328,11 +2228,11 @@ export const PlaceDossier = memo(function PlaceDossier({
             )}
 
             {/* =================================================================
-                TAB 1: DESTINIES — Cosmic Signature + Radial Rings + Frosted Teasers + Caution Zones
+                TAB 1: DESTINIES — Editorial Signature + Lifestyle Filters + Lead Sanctuary + Past City Proof
                ================================================================= */}
             {!detailView && activeTab === 'destinies' && (
-              <div className="dossier-view">
-                {/* ONE sleek horizontal bar: 2 minimal selects (Region & Focus) */}
+              <div className="dossier-view dossier-view--destinies">
+                {/* Refined Editorial Region & Focus Hairline Select Bar */}
                 <div className="destinies-filter-bar" role="group" aria-label="Filter destinies">
                   <div className="destinies-select-group">
                     <label className="destinies-select-label" htmlFor="destinies-region">
@@ -1373,50 +2273,174 @@ export const PlaceDossier = memo(function PlaceDossier({
                   </div>
                 </div>
 
-                {/* Personalized Cosmic Signature Card */}
+                {/* Practical Lifestyle Filter Strip for all 291 Cities */}
+                <div className="lifestyle-filter-strip" aria-label="Practical lifestyle filters">
+                  <div className="lifestyle-filter-strip__head">
+                    <button
+                      type="button"
+                      className="lifestyle-filter-toggle"
+                      aria-expanded={lifestyleExpanded}
+                      onClick={() => setLifestyleExpanded((prev) => !prev)}
+                    >
+                      <SlidersHorizontal size={12} className="accent-icon" aria-hidden="true" />
+                      <span>Lifestyle Filters</span>
+                      {activeLifestyleCount > 0 && (
+                        <span className="lifestyle-count-badge mono tabular">
+                          {activeLifestyleCount}
+                        </span>
+                      )}
+                      {lifestyleExpanded ? (
+                        <ChevronUp size={13} aria-hidden="true" />
+                      ) : (
+                        <ChevronDown size={13} aria-hidden="true" />
+                      )}
+                    </button>
+
+                    <div className="lifestyle-filter-strip__right">
+                      <span className="lifestyle-match-count mono tabular">
+                        {filteredRankedCities.length} cities
+                      </span>
+                      {activeLifestyleCount > 0 && (
+                        <button
+                          type="button"
+                          className="inline-action"
+                          onClick={resetLifestyleFilters}
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Always-reachable quick toggles */}
+                  <div className="lifestyle-quick-toggles" role="group" aria-label="Quick lifestyle toggles">
+                    <button
+                      type="button"
+                      className={`chip-btn ${filterWalkable ? 'chip-btn--active' : ''}`}
+                      aria-pressed={filterWalkable}
+                      onClick={() => setFilterWalkable((v) => !v)}
+                    >
+                      Walkable &amp; Safe
+                    </button>
+                    <button
+                      type="button"
+                      className={`chip-btn ${filterHighValue ? 'chip-btn--active' : ''}`}
+                      aria-pressed={filterHighValue}
+                      onClick={() => setFilterHighValue((v) => !v)}
+                    >
+                      High Value
+                    </button>
+                    <button
+                      type="button"
+                      className={`chip-btn ${filterNomad ? 'chip-btn--active' : ''}`}
+                      aria-pressed={filterNomad}
+                      onClick={() => setFilterNomad((v) => !v)}
+                    >
+                      Nomad Ready
+                    </button>
+                  </div>
+
+                  {/* Collapsible Climate & Terrain Pill Groups */}
+                  {lifestyleExpanded && (
+                    <div className="lifestyle-expanded-rows">
+                      <div className="lifestyle-pill-group">
+                        <span className="lifestyle-pill-group__label">Climate</span>
+                        <div className="lifestyle-pill-row" role="group" aria-label="Climate filter">
+                          {CLIMATE_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              className={`chip-btn chip-btn--subtle ${
+                                climateFilter === opt.value ? 'chip-btn--active' : ''
+                              }`}
+                              aria-pressed={climateFilter === opt.value}
+                              onClick={() => setClimateFilter(opt.value)}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="lifestyle-pill-group">
+                        <span className="lifestyle-pill-group__label">Terrain</span>
+                        <div className="lifestyle-pill-row" role="group" aria-label="Terrain filter">
+                          {TERRAIN_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              className={`chip-btn chip-btn--subtle ${
+                                terrainFilter === opt.value ? 'chip-btn--active' : ''
+                              }`}
+                              aria-pressed={terrainFilter === opt.value}
+                              onClick={() => setTerrainFilter(opt.value)}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Museum-Grade Editorial Cosmic Signature (0.5px Brass Hairlines, Zero Fintech KPI Boxes, Zero Raw "270 Parans" Noise) */}
                 {chartSignature && (
-                  <section className="signature-card" aria-label="Personalized cosmic signature">
-                    <span className="signature-card__watermark" aria-hidden="true">
+                  <section
+                    className="signature-editorial"
+                    aria-label="Personalized cosmic signature"
+                  >
+                    <span className="signature-editorial__watermark" aria-hidden="true">
                       {PLANET_GLYPHS[chartSignature.dominantPlanet]}
                     </span>
-                    <div className="signature-card__meta">
-                      <span
-                        className="line-dot"
-                        style={{
-                          backgroundColor: getPlanetColor(chartSignature.dominantPlanet, theme),
-                        }}
-                        aria-hidden="true"
-                      />
-                      <span>
-                        {PLANET_GLYPHS[chartSignature.dominantPlanet]}{' '}
-                        {chartSignature.dominantPlanet} {chartSignature.dominantAngle} ·{' '}
-                        {chartSignature.primaryCorridor}
-                      </span>
+                    <div className="signature-editorial__top">
+                      <div className="signature-editorial__meta">
+                        <span
+                          className="line-dot"
+                          style={{
+                            backgroundColor: getPlanetColor(chartSignature.dominantPlanet, theme),
+                          }}
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {PLANET_GLYPHS[chartSignature.dominantPlanet]}{' '}
+                          {formatPlanetName(chartSignature.dominantPlanet)}{' '}
+                          {chartSignature.dominantAngle} · {chartSignature.primaryCorridor}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="birthday-shortcut-pill"
+                        onClick={() => onOpenBirthdayMap?.()}
+                        title="Find where to spend your next Solar Return birthday"
+                      >
+                        <Sun size={11} aria-hidden="true" />
+                        <span>Birthday Map</span>
+                      </button>
                     </div>
-                    <h2 className="signature-card__headline">{chartSignature.headline}</h2>
-                    <p className="signature-card__subline">{chartSignature.subline}</p>
-                    <div className="signature-card__metrics">
-                      <div className="signature-metric">
-                        <strong className="signature-metric__num tabular">
-                          {chartSignature.powerCityCount}
-                        </strong>
-                        <span className="signature-metric__label">Power cities</span>
-                      </div>
-                      <div className="signature-metric">
-                        <strong className="signature-metric__num tabular">
-                          {chartSignature.paranCount}
-                        </strong>
-                        <span className="signature-metric__label">Parans</span>
-                      </div>
-                      <div className="signature-metric">
-                        <strong className="signature-metric__num tabular">
-                          {chartSignature.cautionCityCount}
-                        </strong>
-                        <span className="signature-metric__label">Caution zones</span>
-                      </div>
+
+                    <h2 className="signature-editorial__headline">{chartSignature.headline}</h2>
+                    <p className="signature-editorial__subline">{chartSignature.subline}</p>
+
+                    <div className="signature-editorial__summary tabular">
+                      <span>
+                        <strong>{chartSignature.powerCityCount}</strong> Power{' '}
+                        {chartSignature.powerCityCount === 1 ? 'Sanctuary' : 'Sanctuaries'}
+                      </span>
+                      <span className="signature-editorial__dot" aria-hidden="true">
+                        ·
+                      </span>
+                      <span>
+                        <strong>{chartSignature.cautionCityCount}</strong> Crucible{' '}
+                        {chartSignature.cautionCityCount === 1 ? 'Zone' : 'Zones'}
+                      </span>
                     </div>
                   </section>
                 )}
+
+                {/* If user chose "Test a Past City" intent on Arrival, elevate Past City Proof right here */}
+                {initialPastCityPrompt && renderPastCityProofCard()}
 
                 {/* Quiet Clickable Birthplace Strip with Mini ScoreRing */}
                 {birthplaceScore && (
@@ -1429,11 +2453,19 @@ export const PlaceDossier = memo(function PlaceDossier({
                       <div className="birthplace-strip__meta">Your Birthplace</div>
                       <div className="birthplace-strip__city">{birthplaceScore.city.name}</div>
                       <div className="birthplace-strip__line">
-                        {birthplaceScore.closestLine
-                          ? `${PLANET_GLYPHS[birthplaceScore.closestLine.planet]} ${birthplaceScore.closestLine.planet} ${birthplaceScore.closestLine.angle} · ${Math.round(
-                              birthplaceScore.closestLine.distanceKm,
+                        {birthplaceScore.influences[0]
+                          ? `${PLANET_GLYPHS[birthplaceScore.influences[0].planet]} ${formatPlanetName(
+                              birthplaceScore.influences[0].planet,
+                            )} ${birthplaceScore.influences[0].angle} · ${Math.round(
+                              birthplaceScore.influences[0].distanceKm,
                             )} km`
-                          : 'Quiet horizon'}
+                          : birthplaceScore.closestLine
+                            ? `${PLANET_GLYPHS[birthplaceScore.closestLine.planet]} ${formatPlanetName(
+                                birthplaceScore.closestLine.planet,
+                              )} ${birthplaceScore.closestLine.angle} · ${Math.round(
+                                birthplaceScore.closestLine.distanceKm,
+                              )} km`
+                            : 'Open horizon'}
                       </div>
                     </div>
                     <div className="birthplace-strip__right">
@@ -1444,64 +2476,80 @@ export const PlaceDossier = memo(function PlaceDossier({
                             : birthplaceScore.scores[focusDim]
                         }
                         size="sm"
+                        tone={birthplaceScore.isCrucible ? 'caution' : 'gold'}
                       />
                       <ChevronRight size={15} className="accent-icon" aria-hidden="true" />
                     </div>
                   </button>
                 )}
 
-                {/* #01–#03 Free Power Cities (or #01–#20 when unlocked) */}
+                {/* #01 Lead Sanctuary (Elevated) + #02–#03 (or #01–#20 when unlocked) */}
                 {displayedCities.length === 0 ? (
                   <div className="empty-state">
-                    <p>No curated destinations match this region.</p>
+                    <p>No destinations match this combination of region and lifestyle filters.</p>
                     <button
                       type="button"
                       className="btn btn--sm"
                       onClick={() => {
                         onChangeContinentFilter('All');
                         onChangeFocusDim('Overall');
+                        resetLifestyleFilters();
                       }}
                     >
-                      Show all regions
+                      Reset all filters
                     </button>
                   </div>
                 ) : (
                   <div className="city-ledger">
                     {displayedCities.map((item, idx) => {
+                      const isLead = idx === 0;
                       const isSelected = placeTarget?.city.id === item.city.id;
                       const displayScore =
                         focusDim === 'Overall' ? item.overallScore : item.scores[focusDim];
-                      const activeInfs = item.influences.filter(
-                        (inf) => Math.round(inf.orbWeight * 100) > 0,
-                      );
+
+                      // 100% Card-to-Story Line Honesty: strictly show TRUE tightest dominant influence!
                       const leadInf =
-                        activeInfs.find(
-                          (inf) =>
-                            inf.polarity === 'harmonious' &&
-                            visiblePlanets.has(inf.planet) &&
-                            visibleAngles.has(inf.angle),
-                        ) ??
-                        activeInfs.find((inf) => inf.polarity === 'harmonious') ??
-                        activeInfs.find(
-                          (inf) =>
-                            visiblePlanets.has(inf.planet) && visibleAngles.has(inf.angle),
-                        ) ??
-                        activeInfs[0];
+                        item.influences.find((inf) => Math.round(inf.orbWeight * 100) > 0) ??
+                        item.influences[0] ??
+                        null;
+
+                      const lifestyleMicro = getCityLifestyleTags(item.city).slice(0, 3);
 
                       return (
                         <button
                           key={item.city.id}
                           type="button"
-                          className={`city-entry-btn ${isSelected ? 'city-entry-btn--selected' : ''}`}
+                          className={`city-entry-btn ${isLead ? 'city-entry-btn--lead' : ''} ${
+                            isSelected ? 'city-entry-btn--selected' : ''
+                          }`}
                           onClick={() => onSelectPlaceForDeepRead(item.city)}
                         >
+                          {isLead && (
+                            <div className="city-entry__lead-eyebrow">
+                              <span className="mono tabular">#01</span>
+                              <span>
+                                {focusDim === 'Overall'
+                                  ? 'Lead Sanctuary'
+                                  : `Top ${focusDim} Match`}
+                              </span>
+                            </div>
+                          )}
+
                           <div className="city-entry__head">
                             <div className="city-entry__main">
                               <div className="city-entry__rank-row">
-                                <span className="city-entry__rank mono tabular">
-                                  #{String(idx + 1).padStart(2, '0')}
+                                {!isLead && (
+                                  <span className="city-entry__rank mono tabular">
+                                    #{String(idx + 1).padStart(2, '0')}
+                                  </span>
+                                )}
+                                <span
+                                  className={`city-entry__name ${
+                                    isLead ? 'city-entry__name--lead' : ''
+                                  }`}
+                                >
+                                  {item.city.name}
                                 </span>
-                                <span className="city-entry__name">{item.city.name}</span>
                               </div>
                               <div className="city-entry__sub">
                                 <span>{item.city.country}</span>
@@ -1512,26 +2560,44 @@ export const PlaceDossier = memo(function PlaceDossier({
                                   </>
                                 )}
                               </div>
+                              {lifestyleMicro.length > 0 && (
+                                <div className="city-entry__lifestyle">
+                                  {lifestyleMicro.join(' · ')}
+                                </div>
+                              )}
                             </div>
 
                             <ScoreRing
                               score={displayScore}
-                              size="md"
+                              size={isLead ? 'lg' : 'md'}
+                              tone={item.isCrucible ? 'caution' : 'gold'}
                               label={focusDim}
                             />
                           </div>
 
                           {item.city.tagline && (
-                            <p className="city-entry__poetic">{item.city.tagline}</p>
+                            <p
+                              className={`city-entry__poetic ${
+                                isLead ? 'city-entry__poetic--lead' : ''
+                              }`}
+                            >
+                              {item.city.tagline}
+                            </p>
                           )}
 
                           {leadInf ? (
                             <div className="city-entry__cue">
                               <span
-                                className="planet-pill"
-                                style={{
-                                  borderColor: `${getPlanetColor(leadInf.planet, theme)}44`,
-                                }}
+                                className={`planet-pill ${
+                                  item.isCrucible ? 'planet-pill--caution' : ''
+                                }`}
+                                style={
+                                  item.isCrucible
+                                    ? undefined
+                                    : {
+                                        borderColor: `${getPlanetColor(leadInf.planet, theme)}44`,
+                                      }
+                                }
                               >
                                 <span
                                   className="line-dot"
@@ -1548,12 +2614,15 @@ export const PlaceDossier = memo(function PlaceDossier({
                                   {PLANET_GLYPHS[leadInf.planet]}
                                 </span>
                                 <span>
-                                  {leadInf.planet} {leadInf.angle}
+                                  {formatPlanetName(leadInf.planet)} {leadInf.angle}
                                 </span>
                               </span>
                               <span className="mono tabular city-entry__km">
                                 {Math.round(leadInf.distanceKm)} km
                               </span>
+                              {item.isCrucible && (
+                                <span className="crucible-pill">Crucible</span>
+                              )}
                             </div>
                           ) : item.closestLine ? (
                             <div className="city-entry__cue">
@@ -1569,7 +2638,8 @@ export const PlaceDossier = memo(function PlaceDossier({
                                   aria-hidden="true"
                                 />
                                 <span>
-                                  Nearest {item.closestLine.planet} {item.closestLine.angle}
+                                  Nearest {formatPlanetName(item.closestLine.planet)}{' '}
+                                  {item.closestLine.angle}
                                 </span>
                               </span>
                               <span className="mono tabular city-entry__km">
@@ -1583,14 +2653,38 @@ export const PlaceDossier = memo(function PlaceDossier({
                   </div>
                 )}
 
+                {/* Flighty "Chapter 1 Free" Prominent Editorial CTA in Destinies */}
+                <button
+                  type="button"
+                  className="chapter-free-btn"
+                  onClick={handleOpenChapterOne}
+                >
+                  <div className="chapter-free-btn__main">
+                    <span className="chapter-free-btn__eyebrow">
+                      <FileText size={12} className="accent-icon" aria-hidden="true" />
+                      <span>First Chapter Free</span>
+                    </span>
+                    <span className="chapter-free-btn__title">
+                      Read Chapter 1 Free — Your #1 City Monograph
+                    </span>
+                    {leadSanctuaryCity && (
+                      <span className="chapter-free-btn__sub">
+                        Experience {leadSanctuaryCity.name} in full 30-page book typography
+                      </span>
+                    )}
+                  </div>
+                  <ChevronRight size={15} className="accent-icon" aria-hidden="true" />
+                </button>
+
+                {/* Guided Past City Proof Card (Right beneath Top 3 Sanctuaries in normal Destinies flow) */}
+                {!initialPastCityPrompt && renderPastCityProofCard()}
+
                 {/* Tantalizing Frosted #04–#10 Power City Teasers */}
                 {!isUnlocked && lockedTeasers.length > 0 && (
                   <section className="teaser-section" aria-label="Locked power city teasers">
                     <div className="section-ledger-head">
                       <h3 className="section-ledger-head__title">Hidden Power Cities · #04–#10</h3>
-                      <span className="section-ledger-head__meta">
-                        Click any row to unlock
-                      </span>
+                      <span className="section-ledger-head__meta">Click any row to unlock</span>
                     </div>
 
                     <div className="teaser-stack">
@@ -1650,7 +2744,7 @@ export const PlaceDossier = memo(function PlaceDossier({
                                         {PLANET_GLYPHS[b.planet]}
                                       </span>
                                       <span>
-                                        {b.planet} {b.angle}
+                                        {formatPlanetName(b.planet)} {b.angle}
                                       </span>
                                     </span>
                                   );
@@ -1670,7 +2764,7 @@ export const PlaceDossier = memo(function PlaceDossier({
                 {freeCaution && (
                   <section className="caution-section" aria-label="Shadow and caution zones">
                     <div className="section-ledger-head">
-                      <h3 className="section-ledger-head__title">Shadow &amp; Caution Zones</h3>
+                      <h3 className="section-ledger-head__title">Shadow &amp; Crucible Zones</h3>
                       <span className="section-ledger-head__meta">Saturn · Pluto · Mars</span>
                     </div>
 
@@ -1683,9 +2777,15 @@ export const PlaceDossier = memo(function PlaceDossier({
                       <div className="caution-card__top">
                         <div className="caution-card__main">
                           <div className="caution-card__name-row">
-                            <AlertTriangle size={13} className="caution-card__icon" aria-hidden="true" />
+                            <AlertTriangle
+                              size={13}
+                              className="caution-card__icon"
+                              aria-hidden="true"
+                            />
                             <span className="caution-card__name">{freeCaution.city.name}</span>
-                            <span className="caution-card__country">{freeCaution.city.country}</span>
+                            <span className="caution-card__country">
+                              {freeCaution.city.country}
+                            </span>
                           </div>
                           <div className="caution-card__headline">{freeCaution.headline}</div>
                         </div>
@@ -1703,7 +2803,8 @@ export const PlaceDossier = memo(function PlaceDossier({
                             {PLANET_GLYPHS[freeCaution.dominantLine.planet]}
                           </span>
                           <span>
-                            {freeCaution.dominantLine.planet} {freeCaution.dominantLine.angle} ·{' '}
+                            {formatPlanetName(freeCaution.dominantLine.planet)}{' '}
+                            {freeCaution.dominantLine.angle} ·{' '}
                             <span className="mono tabular">
                               {Math.round(freeCaution.dominantLine.distanceKm)} km
                             </span>
@@ -1728,9 +2829,15 @@ export const PlaceDossier = memo(function PlaceDossier({
                               <div className="caution-card__top">
                                 <div className="caution-card__main">
                                   <div className="caution-card__name-row">
-                                    <AlertTriangle size={13} className="caution-card__icon" aria-hidden="true" />
+                                    <AlertTriangle
+                                      size={13}
+                                      className="caution-card__icon"
+                                      aria-hidden="true"
+                                    />
                                     <span className="caution-card__name">{item.city.name}</span>
-                                    <span className="caution-card__country">{item.city.country}</span>
+                                    <span className="caution-card__country">
+                                      {item.city.country}
+                                    </span>
                                   </div>
                                   <div className="caution-card__headline">{item.headline}</div>
                                 </div>
@@ -1785,7 +2892,8 @@ export const PlaceDossier = memo(function PlaceDossier({
                                     {PLANET_GLYPHS[item.dominantLine.planet]}
                                   </span>
                                   <span>
-                                    {item.dominantLine.planet} {item.dominantLine.angle} ·{' '}
+                                    {formatPlanetName(item.dominantLine.planet)}{' '}
+                                    {item.dominantLine.angle} ·{' '}
                                     <span className="mono tabular">
                                       {Math.round(item.dominantLine.distanceKm)} km
                                     </span>
@@ -1798,8 +2906,8 @@ export const PlaceDossier = memo(function PlaceDossier({
 
                         {!isUnlocked && (
                           <p className="caution-locked-prompt">
-                            Where Saturn &amp; Pluto demand the most patience — unlock your full
-                            avoidance map.
+                            Where Saturn &amp; Pluto demand twice the effort for half the ease —
+                            unlock your full avoidance map.
                           </p>
                         )}
                       </div>
@@ -1811,21 +2919,25 @@ export const PlaceDossier = memo(function PlaceDossier({
                 {!isUnlocked && lockedPreviewCities.length > 0 && (
                   <section
                     className="monograph-folio-card"
-                    aria-label="Personalized 24-page monograph dossier"
+                    aria-label="Personalized 30-page monograph dossier"
                   >
-                    <div className="monograph-mini-book" onClick={onOpenUnlock} role="presentation">
+                    <div
+                      className="monograph-mini-book"
+                      onClick={onOpenUnlock}
+                      role="presentation"
+                    >
                       <div className="monograph-mini-book__frame">
                         <div className="monograph-mini-book__head">
                           <span className="monograph-mini-book__tag">
                             <FileText size={11} aria-hidden="true" />
-                            <span>24-Page Illustrated Monograph</span>
+                            <span>30-Page Illustrated Monograph</span>
                           </span>
                           <ScoreRing score={leadScore} size="sm" />
                         </div>
                         <div className="monograph-mini-book__owner">{primaryLabel}</div>
                         <div className="monograph-mini-book__sub">
                           {chartSignature
-                            ? `${chartSignature.powerCityCount} power cities · ${chartSignature.paranCount} parans · ${chartSignature.primaryCorridor}`
+                            ? `${chartSignature.powerCityCount} power sanctuaries · ${chartSignature.cautionCityCount} crucible zones · ${chartSignature.primaryCorridor}`
                             : 'Complete #01–#20 ranked destinations & avoidance map'}
                         </div>
                         {leadTiming && (
@@ -1833,7 +2945,7 @@ export const PlaceDossier = memo(function PlaceDossier({
                             <CalendarClock size={11} aria-hidden="true" />
                             <span>
                               {leadTiming.quarter}: {PLANET_GLYPHS[leadTiming.planet]}{' '}
-                              {leadTiming.planet} in {leadTiming.cityName}
+                              {formatPlanetName(leadTiming.planet)} in {leadTiming.cityName}
                             </span>
                           </div>
                         )}
@@ -1841,8 +2953,8 @@ export const PlaceDossier = memo(function PlaceDossier({
                     </div>
 
                     <p className="monograph-folio-card__copy">
-                      Reveal ranks #04–#20, your complete Shadow &amp; Caution avoidance map, and
-                      2026–2027 timing windows for {personalTier.priceDisplay} one-time.
+                      Reveal ranks #04–#20, your complete Crucible avoidance map, and real
+                      2026–2027 personal timing windows for {personalTier.priceDisplay} one-time.
                     </p>
 
                     <div className="dossier-gate__actions">
@@ -1852,19 +2964,19 @@ export const PlaceDossier = memo(function PlaceDossier({
                         onClick={onOpenUnlock}
                       >
                         <Lock size={13} aria-hidden="true" />
-                        <span>Unlock Your Monograph ({personalTier.priceDisplay})</span>
+                        <span>Commission Your Monograph ({personalTier.priceDisplay})</span>
                       </button>
                       <div className="monograph-folio-card__foot">
                         <button
                           type="button"
                           className="inline-action"
-                          onClick={onOpenSampleReport}
+                          onClick={handleOpenChapterOne}
                         >
                           <FileText size={12} aria-hidden="true" />
-                          <span>Inspect Sample Report</span>
+                          <span>Read Chapter 1 Free</span>
                         </button>
                         <span className="monograph-folio-card__guarantee">
-                          One-time · 7-day refund
+                          One-time · 14-day refund
                         </span>
                       </div>
                     </div>
@@ -1893,8 +3005,8 @@ export const PlaceDossier = memo(function PlaceDossier({
                     )}
                   </div>
                   <p className="dossier-lead">
-                    Test the atlas against chapters you have actually lived, then trace where you
-                    want to go next. Saved only in your browser.
+                    Your past already proves the map. Log cities you know in your bones, then trace
+                    where your next chapter opens. Saved locally in your browser.
                   </p>
                 </div>
 
@@ -1998,8 +3110,8 @@ export const PlaceDossier = memo(function PlaceDossier({
                 {lifeMapEntries.length === 0 ? (
                   <div className="empty-state">
                     <p>
-                      Log two or more cities to trace luminous Great-Circle arcs across the 3D
-                      Earth and see which planetary lines overlapped your real memories.
+                      Add your birthplace and one city you know in your bones. Watch the arc connect
+                      your chapters—and read why each place brought out a different version of you.
                     </p>
                   </div>
                 ) : (
@@ -2044,11 +3156,13 @@ export const PlaceDossier = memo(function PlaceDossier({
                           <div className="lifemap-item__proof">
                             {topInf ? (
                               <span className="mono tabular">
-                                {topInf.planet} {topInf.angle} · {Math.round(topInf.distanceKm)} km
+                                {formatPlanetName(topInf.planet)} {topInf.angle} ·{' '}
+                                {Math.round(topInf.distanceKm)} km
                               </span>
                             ) : score?.closestLine ? (
                               <span className="mono tabular">
-                                Nearest {score.closestLine.planet} {score.closestLine.angle} ·{' '}
+                                Nearest {formatPlanetName(score.closestLine.planet)}{' '}
+                                {score.closestLine.angle} ·{' '}
                                 {Math.round(score.closestLine.distanceKm)} km
                               </span>
                             ) : null}
@@ -2226,15 +3340,15 @@ export const PlaceDossier = memo(function PlaceDossier({
             )}
 
             {/* =================================================================
-                TAB 4: TOGETHER (2-4 Travelers + #sync= + Zero Line Leak)
+                TAB 4: TOGETHER (2-4 Travelers + Full 20-City Unlock + 6-Person Trip Planner)
                ================================================================= */}
             {!detailView && activeTab === 'together' && (
               <div className="dossier-view">
                 <div>
                   <h2 className="dossier-subhead">Couples &amp; Group Trips</h2>
                   <p className="dossier-lead">
-                    Overlay 2 to 4 birth charts to uncover shared destinations where everyone’s
-                    lines harmonize.
+                    Overlay birth charts to uncover shared destinations where everyone’s horizons
+                    harmonize.
                   </p>
                 </div>
 
@@ -2256,12 +3370,23 @@ export const PlaceDossier = memo(function PlaceDossier({
                     <span>{showTogetherLines ? 'Lines on Earth' : 'Overlay on Earth'}</span>
                   </button>
 
-                  {companions.length < 3 && (
-                    <button type="button" className="btn btn--sm" onClick={onAddCompanion}>
-                      <UserPlus size={12} aria-hidden="true" />
-                      <span>Add traveler ({companions.length + 1}/4)</span>
+                  <div className="together-toolbar__right">
+                    {companions.length < 3 && (
+                      <button type="button" className="btn btn--sm" onClick={onAddCompanion}>
+                        <UserPlus size={12} aria-hidden="true" />
+                        <span>Add ({companions.length + 1}/4)</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="btn btn--brass btn--sm"
+                      onClick={() => (onOpenGroupTrip ? onOpenGroupTrip() : onAddCompanion())}
+                    >
+                      <Globe size={12} aria-hidden="true" />
+                      <span>6-Person Trip</span>
                     </button>
-                  )}
+                  </div>
                 </div>
 
                 <div className="traveler-list">
@@ -2470,11 +3595,18 @@ export const PlaceDossier = memo(function PlaceDossier({
                   </button>
                 </div>
 
+                {/* Full 20-city unlock when unlocked (5 free preview when locked) */}
                 <section className="place-section">
-                  <h3 className="place-section__title">Shared sweet spots</h3>
+                  <div className="place-section__head">
+                    <h3 className="place-section__title">Shared sweet spots</h3>
+                    <span className="section-ledger-head__meta mono tabular">
+                      {isUnlocked ? 'Top 20 unlocked' : 'Top 5 of 20'}
+                    </span>
+                  </div>
+
                   {companions.length === 1 ? (
                     <div className="city-ledger">
-                      {rankedCoupleCities.slice(0, isUnlocked ? 12 : 5).map((item, idx) => (
+                      {rankedCoupleCities.slice(0, isUnlocked ? 20 : 5).map((item, idx) => (
                         <button
                           key={item.city.id}
                           type="button"
@@ -2505,7 +3637,11 @@ export const PlaceDossier = memo(function PlaceDossier({
                             </span>
                             {item.echoPlanets.length > 0 && (
                               <span className="couple-split__echo">
-                                Echo: {item.echoPlanets.slice(0, 2).join(', ')}
+                                Echo:{' '}
+                                {item.echoPlanets
+                                  .slice(0, 2)
+                                  .map((p) => formatPlanetName(p))
+                                  .join(', ')}
                               </span>
                             )}
                           </div>
@@ -2514,7 +3650,7 @@ export const PlaceDossier = memo(function PlaceDossier({
                     </div>
                   ) : (
                     <div className="city-ledger">
-                      {rankedGroupCities.slice(0, isUnlocked ? 12 : 5).map((item, idx) => (
+                      {rankedGroupCities.slice(0, isUnlocked ? 20 : 5).map((item, idx) => (
                         <button
                           key={item.city.id}
                           type="button"
@@ -2547,6 +3683,19 @@ export const PlaceDossier = memo(function PlaceDossier({
                           </div>
                         </button>
                       ))}
+                    </div>
+                  )}
+
+                  {!isUnlocked && (
+                    <div className="together-unlock-foot">
+                      <button
+                        type="button"
+                        className="btn btn--brass btn--sm btn--full"
+                        onClick={onOpenUnlock}
+                      >
+                        <Lock size={12} aria-hidden="true" />
+                        <span>Unlock All 20 Shared Destinations</span>
+                      </button>
                     </div>
                   )}
                 </section>

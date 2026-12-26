@@ -9,7 +9,7 @@ import {
 } from '../engine';
 import type { Angle, Dimension, Planet } from '../engine';
 import rawCities from '../data/relocationCities.json';
-import rawBirthplaces from '../data/birthplaces.json';
+import { BIRTHPLACE_COUNT } from '../data/birthplaceCount';
 import {
   EDITORIAL_THEME_CSS,
   handleEditorialRoute,
@@ -17,9 +17,14 @@ import {
 } from './HowToReadPage';
 
 const CITY_COUNT = (rawCities as unknown[]).length;
-const BIRTHPLACE_COUNT = (rawBirthplaces as unknown[]).length;
 
-const DOCUMENTED_PLANET_WEIGHTS: Record<Planet, Record<Dimension, number>> = {
+type DocumentedPlanet = Planet | 'Chiron' | 'NorthNode';
+
+const PLANET_DISPLAY_NAMES: Partial<Record<DocumentedPlanet, string>> = {
+  NorthNode: 'North Node',
+};
+
+const DOCUMENTED_PLANET_WEIGHTS: Record<DocumentedPlanet, Record<Dimension, number>> = {
   Sun: { Career: 18, Love: 10, Wealth: 12, Peace: 6, Nomad: 14 },
   Moon: { Career: 2, Love: 16, Wealth: 6, Peace: 24, Nomad: 6 },
   Mercury: { Career: 14, Love: 6, Wealth: 10, Peace: 4, Nomad: 20 },
@@ -30,6 +35,8 @@ const DOCUMENTED_PLANET_WEIGHTS: Record<Planet, Record<Dimension, number>> = {
   Uranus: { Career: 8, Love: -4, Wealth: 4, Peace: -10, Nomad: 24 },
   Neptune: { Career: -4, Love: 10, Wealth: -4, Peace: 12, Nomad: 12 },
   Pluto: { Career: 12, Love: -6, Wealth: 8, Peace: -14, Nomad: 4 },
+  Chiron: { Career: 6, Love: 12, Wealth: 2, Peace: 14, Nomad: 8 },
+  NorthNode: { Career: 16, Love: 14, Wealth: 10, Peace: 8, Nomad: 14 },
 };
 
 const DOCUMENTED_ANGLE_MULTIPLIERS: Record<Angle, Record<Dimension, number>> = {
@@ -101,13 +108,16 @@ export function MethodologyPage(props: SeoPageProps = {}) {
                   <tr>
                     <td>Planetary Ephemeris</td>
                     <td>
-                      <code className="mys-mono-code">astronomy-engine</code> (VSOP87)
+                      <code className="mys-mono-code">astronomy-engine</code> (VSOP87) + local
+                      Keplerian &amp; Meeus solvers
                     </td>
                     <td>MIT</td>
                     <td>
                       Apparent geocentric equatorial (RA, Dec) and tropical ecliptic coordinates,
-                      true obliquity, and Greenwich Apparent Sidereal Time (GAST) for all ten
-                      classical bodies.
+                      true obliquity, and Greenwich Apparent Sidereal Time (GAST) for all twelve
+                      bodies (48 planetary lines): ten classical and outer bodies via VSOP87,
+                      Chiron via J2000 Keplerian elements, and the True North Node via Meeus
+                      lunar-node perturbations.
                     </td>
                   </tr>
                   <tr>
@@ -174,6 +184,32 @@ export function MethodologyPage(props: SeoPageProps = {}) {
                 flags <code className="mys-mono-code">isPre1970</code> and recommends checking the{' '}
                 <code className="mys-mono-code">±30m</code> sensitivity envelope.
               </p>
+
+              <h3>Deterministic Chiron and True North Node calculation</h3>
+              <p>
+                To extend the classical ten-body VSOP87 atlas to <strong>48 planetary lines</strong>{' '}
+                (12 bodies × 4 angles) without any external server calls, MapYourStars runs two
+                transparent analytical solvers locally in JavaScript:
+              </p>
+              <ul className="mys-mono-list">
+                <li>
+                  <strong>Chiron (J2000 Keplerian solver):</strong> integrates published JPL/MPC
+                  J2000 orbital elements (<code className="mys-mono-code">a = 13.698 AU</code>,{' '}
+                  <code className="mys-mono-code">e = 0.3792</code>,{' '}
+                  <code className="mys-mono-code">i = 6.931°</code>) by solving Kepler&rsquo;s
+                  equation <code className="mys-mono-code">M = E - e sin E</code>, subtracting
+                  Earth&rsquo;s heliocentric vector, and rotating geocentric ecliptic coordinates
+                  into apparent equatorial <code className="mys-mono-code">(RA, Dec)</code> via
+                  true obliquity.
+                </li>
+                <li>
+                  <strong>True North Node (Meeus Ch. 47):</strong> evaluates Jean Meeus&rsquo;s{' '}
+                  <em>Astronomical Algorithms</em> mean ascending lunar node longitude combined with
+                  periodic solar and lunar perturbation terms on the ecliptic plane (
+                  <code className="mys-mono-code">β = 0°</code>), then projects directly to apparent
+                  equatorial coordinates for unbroken meridian and horizon curves.
+                </li>
+              </ul>
             </div>
           </section>
 
@@ -208,8 +244,9 @@ export function MethodologyPage(props: SeoPageProps = {}) {
                 <h3>Relocated birth charts (Whole-Sign)</h3>
                 <p style={{ margin: 0, fontSize: '0.94rem' }}>
                   Computes true tropical ecliptic longitudes alongside local Ascendant and
-                  Midheaven from local sidereal time and true obliquity, assigning all ten bodies to
-                  Whole-Sign houses and flagging angular 1st/4th/7th/10th placements.
+                  Midheaven from local sidereal time and true obliquity, assigning all twelve bodies
+                  (including Chiron and the True North Node) to Whole-Sign houses and flagging
+                  angular 1st/4th/7th/10th placements.
                 </p>
               </div>
               <div className="mys-mono-rule-item">
@@ -268,7 +305,9 @@ Raised-cosine orb weight:      w(d) = 0.5 × (1 + cos(π × d / ${ORB_MAX_KM})) 
                 <tbody>
                   {PLANETS.map((planet) => (
                     <tr key={planet}>
-                      <td style={{ fontWeight: 500 }}>{planet}</td>
+                      <td style={{ fontWeight: 500 }}>
+                        {PLANET_DISPLAY_NAMES[planet] ?? planet}
+                      </td>
                       {DIMENSIONS.map((dim) => {
                         const val = DOCUMENTED_PLANET_WEIGHTS[planet][dim];
                         return (

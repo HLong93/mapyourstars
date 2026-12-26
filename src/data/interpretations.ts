@@ -3,8 +3,30 @@ import type {
   CityScoreResult,
   Dimension,
   Planet,
+  RelocatedDiffResult,
   ZodiacSign,
 } from '../engine/types';
+import {
+  LIFE_LENS_PRESETS,
+  type ChapterIntentId,
+  type LifeLensId,
+  type LifeLensPreset,
+} from './lenses';
+
+export { LIFE_LENS_PRESETS };
+export type { ChapterIntentId, LifeLensId, LifeLensPreset };
+
+export interface RelocatedShiftNarrative {
+  headline: string;
+  body: string;
+}
+
+export interface PastCityProofNarrative {
+  headline: string;
+  verdict: string;
+  reflectionPrompt: string;
+  toneLabel: string;
+}
 
 export interface LineInterpretation {
   /** Composite key `${planet}-${angle}`, e.g. 'Venus-MC' */
@@ -15,11 +37,11 @@ export interface LineInterpretation {
   title: string;
   /** Short evocative theme phrase */
   theme: string;
-  /** Two refined, reflective sentences describing the atmosphere of the line */
+  /** Intimate, psychologically grounded reading anchored in lived city texture and geometry */
   energy: string;
-  /** Two cultural, experiential, or self-reflective cues */
+  /** Two concrete, lived city-life rituals or moments */
   opportunities: [string, string];
-  /** One calm, grounded balancing note */
+  /** Empowering human agency, honest shadow edge, or micro-reflection question */
   watchouts: string;
   /** Primary life-focus affinities */
   bestFor: Dimension[];
@@ -37,13 +59,17 @@ export interface PlanetPaletteEntry {
   glyph: string;
   /** Concise symbolic motif */
   motif: string;
+  /** Human-readable display label (e.g. 'North Node') */
+  label: string;
+  /** Editorial archetype subtitle */
+  archetype: string;
 }
 
 export interface AngleStyleEntry {
   angle: Angle;
   label: string;
   shortLabel: string;
-  /** MapLibre line-dasharray pattern (null = solid line) */
+  /** Line-dasharray pattern (null = solid line) */
   dashArray: number[] | null;
   /** Line width multiplier relative to base stroke */
   widthScale: number;
@@ -64,6 +90,8 @@ export const PLANET_ORDER: readonly Planet[] = [
   'Uranus',
   'Neptune',
   'Pluto',
+  'Chiron',
+  'NorthNode',
 ] as const;
 
 export const ANGLE_ORDER: readonly Angle[] = ['MC', 'IC', 'ASC', 'DSC'] as const;
@@ -80,6 +108,8 @@ export const PLANET_COLORS: Record<Planet, PlanetPaletteEntry> = {
     pigment: 'Antique Ochre Gold',
     glyph: '☉',
     motif: 'Vitality & visibility',
+    label: 'Sun',
+    archetype: 'Vitality & Unmistakable Presence',
   },
   Moon: {
     planet: 'Moon',
@@ -87,7 +117,9 @@ export const PLANET_COLORS: Record<Planet, PlanetPaletteEntry> = {
     tint: 'rgba(201, 205, 212, 0.14)',
     pigment: 'Pearl Silver',
     glyph: '☽',
-    motif: 'Belonging & rhythm',
+    motif: 'Belonging & pulse',
+    label: 'Moon',
+    archetype: 'Belonging & Emotional Rhythm',
   },
   Mercury: {
     planet: 'Mercury',
@@ -95,7 +127,9 @@ export const PLANET_COLORS: Record<Planet, PlanetPaletteEntry> = {
     tint: 'rgba(127, 178, 184, 0.15)',
     pigment: 'Celadon Slate',
     glyph: '☿',
-    motif: 'Dialogue & curiosity',
+    motif: 'Voice & movement',
+    label: 'Mercury',
+    archetype: 'Voice, Wit & Live Exchange',
   },
   Venus: {
     planet: 'Venus',
@@ -103,7 +137,9 @@ export const PLANET_COLORS: Record<Planet, PlanetPaletteEntry> = {
     tint: 'rgba(201, 138, 149, 0.16)',
     pigment: 'Dusty Rose Quartz',
     glyph: '♀',
-    motif: 'Beauty & reciprocity',
+    motif: 'Beauty & magnetism',
+    label: 'Venus',
+    archetype: 'Beauty, Ease & Magnetism',
   },
   Mars: {
     planet: 'Mars',
@@ -111,7 +147,9 @@ export const PLANET_COLORS: Record<Planet, PlanetPaletteEntry> = {
     tint: 'rgba(184, 106, 94, 0.16)',
     pigment: 'Burnt Terracotta',
     glyph: '♂',
-    motif: 'Drive & candor',
+    motif: 'Drive & nerve',
+    label: 'Mars',
+    archetype: 'Initiative, Nerve & Heat',
   },
   Jupiter: {
     planet: 'Jupiter',
@@ -119,7 +157,9 @@ export const PLANET_COLORS: Record<Planet, PlanetPaletteEntry> = {
     tint: 'rgba(110, 147, 184, 0.16)',
     pigment: 'Lapis Horizon',
     glyph: '♃',
-    motif: 'Breadth & perspective',
+    motif: 'Breadth & tailwind',
+    label: 'Jupiter',
+    archetype: 'Expansion, Luck & Open Sky',
   },
   Saturn: {
     planet: 'Saturn',
@@ -127,7 +167,9 @@ export const PLANET_COLORS: Record<Planet, PlanetPaletteEntry> = {
     tint: 'rgba(142, 147, 156, 0.15)',
     pigment: 'Pewter Graphite',
     glyph: '♄',
-    motif: 'Craft & endurance',
+    motif: 'Spine & endurance',
+    label: 'Saturn',
+    archetype: 'Spine, Mastery & Time',
   },
   Uranus: {
     planet: 'Uranus',
@@ -135,7 +177,9 @@ export const PLANET_COLORS: Record<Planet, PlanetPaletteEntry> = {
     tint: 'rgba(106, 168, 158, 0.15)',
     pigment: 'Oxidized Verdigris',
     glyph: '♅',
-    motif: 'Originality & change',
+    motif: 'Originality & rupture',
+    label: 'Uranus',
+    archetype: 'Originality & Sudden Awakening',
   },
   Neptune: {
     planet: 'Neptune',
@@ -143,7 +187,9 @@ export const PLANET_COLORS: Record<Planet, PlanetPaletteEntry> = {
     tint: 'rgba(138, 134, 181, 0.16)',
     pigment: 'Twilight Amethyst',
     glyph: '♆',
-    motif: 'Atmosphere & wonder',
+    motif: 'Atmosphere & reverie',
+    label: 'Neptune',
+    archetype: 'Imagination, Fog & Wonder',
   },
   Pluto: {
     planet: 'Pluto',
@@ -151,7 +197,29 @@ export const PLANET_COLORS: Record<Planet, PlanetPaletteEntry> = {
     tint: 'rgba(155, 110, 123, 0.16)',
     pigment: 'Aged Garnet',
     glyph: '♇',
-    motif: 'Depth & renewal',
+    motif: 'Depth & alchemy',
+    label: 'Pluto',
+    archetype: 'Truth, Power & Shedding Skin',
+  },
+  Chiron: {
+    planet: 'Chiron',
+    color: '#D98C7A',
+    tint: 'rgba(217, 140, 122, 0.16)',
+    pigment: 'Warm Rose Copper',
+    glyph: '⚷',
+    motif: 'Honest repair',
+    label: 'Chiron',
+    archetype: 'Honest Repair & Earned Wisdom',
+  },
+  NorthNode: {
+    planet: 'NorthNode',
+    color: '#74C7B8',
+    tint: 'rgba(116, 199, 184, 0.16)',
+    pigment: 'Celestial Pearl Teal',
+    glyph: '☊',
+    motif: 'Calling & trajectory',
+    label: 'North Node',
+    archetype: 'Future Calling & Uncharted Pull',
   },
 };
 
@@ -167,7 +235,7 @@ export const ANGLE_STYLES: Record<Angle, AngleStyleEntry> = {
     dashArray: null,
     widthScale: 1.15,
     description: 'Upper meridian line where the body reaches its highest point above the horizon.',
-    arena: 'Public contribution, vocation, and visible direction',
+    arena: 'Calling, visibility, and what your name stands for',
   },
   IC: {
     angle: 'IC',
@@ -176,7 +244,7 @@ export const ANGLE_STYLES: Record<Angle, AngleStyleEntry> = {
     dashArray: [2, 2.5],
     widthScale: 1.0,
     description: 'Lower meridian line directly beneath the earth opposite the Midheaven.',
-    arena: 'Home life, memory, privacy, and restoration',
+    arena: 'Home, memory, roots, and nervous-system exhale',
   },
   ASC: {
     angle: 'ASC',
@@ -185,7 +253,7 @@ export const ANGLE_STYLES: Record<Angle, AngleStyleEntry> = {
     dashArray: [6, 3],
     widthScale: 1.05,
     description: 'Eastern horizon curve where the body rises at the moment of birth.',
-    arena: 'Presence, first impressions, and personal agency',
+    arena: 'Presence, instinct, and how rooms feel you walk in',
   },
   DSC: {
     angle: 'DSC',
@@ -194,13 +262,14 @@ export const ANGLE_STYLES: Record<Angle, AngleStyleEntry> = {
     dashArray: [8, 3, 2, 3],
     widthScale: 0.95,
     description: 'Western horizon curve where the body sets opposite the Ascendant.',
-    arena: 'Partnership, cultural exchange, and mirror encounters',
+    arena: 'Love, mirrors, allies, and one-on-one magnetism',
   },
 };
 
 /**
- * 40 original, restrained editorial interpretations (10 planets × 4 angles).
- * Framed strictly for cultural reflection and exploratory storytelling—never predictive advice.
+ * 48 literary astrocartography readings (12 bodies × 4 angles) written with the
+ * 4-Part Goosebumps Formula: unspoken mirror, lived city texture, exact angle
+ * anchor, and empowering human agency.
  */
 export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
   // === SUN ===
@@ -209,15 +278,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Sun',
     angle: 'MC',
     title: 'Sun on the Midheaven',
-    theme: 'Clear purpose in daylight',
+    theme: 'You stop shrinking to fit the room',
     energy:
-      'Along this meridian, personal initiative tends to step naturally into view rather than remaining behind the scenes. Places near the Sun MC often echo with a sense of clarity around what you build, present, or stand behind.',
+      'You know how to dim your own ambition just enough to keep everyone else comfortable—and how much energy that costs. With the Sun crowning your Midheaven, hiding stops working: mornings here pull you toward visible stakes, rooms remember your name after one meeting, and the work you usually keep in drafts demands daylight.',
     opportunities: [
-      'Take part in civic gatherings, exhibitions, or speaking venues where sharing your work feels straightforward.',
-      'Reflect on projects that express your authentic voice rather than borrowed expectations.',
+      'Pitch the project you kept polishing in private—decision-makers read your conviction before you finish the second slide.',
+      'Claim a neighborhood routine where you are seen daily; visibility here compounds when you show up consistently.',
     ],
     watchouts:
-      'Heightened visibility can invite unnecessary comparison; keeping quiet mornings unscheduled helps preserve perspective.',
+      'Spotlight feels electric until you start measuring your worth by who noticed. Keep one morning ritual nobody sees so your pride stays anchored inside.',
     bestFor: ['Career', 'Wealth'],
   },
   'Sun-IC': {
@@ -225,15 +294,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Sun',
     angle: 'IC',
     title: 'Sun on the Imum Coeli',
-    theme: 'Warmth anchored at home',
+    theme: 'Warmth that switches on behind closed doors',
     energy:
-      'Here the solar theme turns inward, favoring courtyards, family tables, and unhurried private spaces over public applause. Cities along this line often invite a steadier appreciation for roots, heritage, and domestic craft.',
+      'Most cities ask what you produce; secretly, you are exhausted from turning every room into a stage. Here the Sun anchors directly beneath your lower meridian, pouring gold into private life—sunlit kitchens, late dinners with people who know your real laugh, and mornings where your self-respect needs zero external applause.',
     opportunities: [
-      'Explore neighborhood architecture, local archives, or regional cooking traditions that cultivate a sense of continuity.',
-      'Design your living or working quarters around generous natural light and restorative evening rituals.',
+      'Choose an apartment for its morning light rather than its postcode—your whole mood follows the warmth of your rooms.',
+      'Host small tables and trace family stories; rooting deeply here refuels ambition better than any networking mixer.',
     ],
     watchouts:
-      'Comfort can occasionally lull curiosity into routine; occasional day trips keep your outlook wide.',
+      'Sanctuary can turn into a hiding place when comfort gets too cozy. Ask yourself whether you are resting here or avoiding a leap.',
     bestFor: ['Peace'],
   },
   'Sun-ASC': {
@@ -241,15 +310,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Sun',
     angle: 'ASC',
     title: 'Sun on the Ascendant',
-    theme: 'Unfiltered morning presence',
+    theme: 'Unfiltered morning voltage',
     energy:
-      'At the rising curve, vitality feels immediate and unguarded, as if stepping outside into crisp early sunlight. People often report feeling more decisively themselves, quicker to initiate conversations and set their own pace.',
+      'Part of you is tired of translating yourself into a safer, smaller version just to get through the week. Along your rising Sun horizon, you step onto the pavement and your posture changes before the first espresso—decisions come quicker, strangers hold your gaze longer, and your appetite for life stops apologizing.',
     opportunities: [
-      'Begin a creative journal or solo walking route that notices how the city responds to open, straightforward energy.',
-      'Experiment with leading small collaborations or fresh personal habits without over-rehearsing.',
+      'Start the solo habit, notebook, or creative streak you kept postponing—your nerve runs hottest on arrival.',
+      'Walk unfamiliar districts alone at sunrise and watch how fast confidence returns when you set the pace.',
     ],
     watchouts:
-      'Strong self-expression works best paired with active listening so you leave room for local nuance.',
+      'Radiating this much heat makes it easy to outpace the people beside you. Pause long enough to notice who is actually speaking back.',
     bestFor: ['Career', 'Nomad'],
   },
   'Sun-DSC': {
@@ -257,15 +326,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Sun',
     angle: 'DSC',
     title: 'Sun on the Descendant',
-    theme: 'Brightness seen through others',
+    theme: 'Seen clearly across the right table',
     energy:
-      'Where the Sun touches the setting horizon, illumination arrives primarily through dialogue, collaboration, and lively company. Encounters in these cities often feel unusually warm, drawing out shared enthusiasm and mutual respect.',
+      'You are used to carrying the warmth in a conversation and wondering when someone will finally match it. Where the Sun touches your western horizon, light arrives through the people who sit opposite you—collaborators who double your momentum, partners who make you feel unmistakable, and encounters that wake up parts of you that went dormant alone.',
     opportunities: [
-      'Seek co-working salons, duo projects, or dinner conversations that bring contrasting viewpoints together.',
-      'Notice the traits you admire most in new acquaintances—they often reflect qualities ready to grow in yourself.',
+      'Say yes to two-person projects, long dinners, and introductions that feel slightly brighter than your usual circle.',
+      'Watch what thrills you in the people you meet here; they are mirroring capacities already waiting inside you.',
     ],
     watchouts:
-      'Relying too heavily on external affirmation can blur your own compass; retain small rituals solely for yourself.',
+      'Basking in someone else’s brightness can blur where your own desire ends. Keep a few fierce priorities that belong solely to you.',
     bestFor: ['Love', 'Career'],
   },
 
@@ -275,15 +344,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Moon',
     angle: 'MC',
     title: 'Moon on the Midheaven',
-    theme: 'Empathy in public life',
+    theme: 'Work that actually has a pulse',
     energy:
-      'This meridian highlights the emotional tone between your inner world and the roles you carry outside. Places beneath it often draw out care-centered, storytelling, or hospitality-oriented pursuits that resonate with community mood.',
+      'You have tried forcing yourself into sterile, buttoned-up roles and hated how hollow they felt by Thursday. With the Moon high on your Midheaven, your emotional radar becomes your public signature—streets, audiences, and clients respond when your work carries real human texture rather than polished armor.',
     opportunities: [
-      'Notice which local institutions, cafés, or neighborhood arts spaces feel genuinely welcoming rather than merely prestigious.',
-      'Honor seasonal changes in energy when planning public commitments or long creative sprints.',
+      'Build in hospitality, storytelling, community spaces, or care-driven ventures where empathy is the real currency.',
+      'Track your monthly energy cycles when booking launches—your instincts read timing better than rigid spreadsheets here.',
     ],
     watchouts:
-      'Permeability to public sentiment can feel tiring; brief digital and social pauses restore equilibrium.',
+      'Absorbing the room’s approval or mood swings wears thin fast. Step offline before other people’s expectations masquerade as your own calling.',
     bestFor: ['Peace', 'Love'],
   },
   'Moon-IC': {
@@ -291,15 +360,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Moon',
     angle: 'IC',
     title: 'Moon on the Imum Coeli',
-    theme: 'Quiet tides of belonging',
+    theme: 'Where your shoulders finally drop',
     energy:
-      'Soft and deeply tactile, the Moon IC line recalls the calm familiarity of evening lamplight and well-loved streets. Travelers often describe an instinctive wish to slow down, cook simply, and linger by water or shaded parks.',
+      'You rarely realize how tightly you brace your body until a place invites you to stop bracing. With the Moon resting at your lower meridian, dusk hits differently here—side streets feel strangely familiar, cooking dinner becomes a ritual again, and water or trees pull your nervous system straight out of survival mode.',
     opportunities: [
-      'Spend time in residential markets, libraries, and seaside or riverside promenades at dusk.',
-      'Use stays along this corridor for reflection, family storytelling, or resetting everyday sleep and rest habits.',
+      'Pick a leafy residential block near water, bakeries, or dusk promenades where everyday errands soften your pulse.',
+      'Treat stays on this meridian as a deep exhale—repair your sleep, write down old memories, and let nostalgia breathe.',
     ],
     watchouts:
-      'Strong nostalgia can make departures feel heavy; treat tenderness as a gentle anchor rather than reluctance to move forward.',
+      'Belonging this soft can make leaving feel like heartbreak, even when a chapter is complete. Let tenderness anchor you without trapping you in the past.',
     bestFor: ['Peace', 'Love'],
   },
   'Moon-ASC': {
@@ -307,15 +376,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Moon',
     angle: 'ASC',
     title: 'Moon on the Ascendant',
-    theme: 'Openhearted sensitivity',
+    theme: 'Every street lands straight in the chest',
     energy:
-      'Along the rising Moon curve, impressions land vividly—light, weather, tone of voice, and street cadence register straight away. This heightens intuition and approachability, making it easier to sense the unspoken rhythm of a city.',
+      'You feel more than you admit, and in noisy places that sensitivity turns into fatigue. Along your rising Moon horizon, impressions land in vivid color—weather, light on brick, a stranger’s tone of voice—making you disarmingly approachable and tuning your intuition to an almost uncanny sharpness.',
     opportunities: [
-      'Follow curiosity through photography, food writing, or sensory walks attuned to sound and atmosphere.',
-      'Choose calm, uncluttered neighborhoods that let you recharge easily between busy afternoons.',
+      'Carry a camera or journal on dawn walks; you notice subtle moods and human details nobody else catches.',
+      'Choose calm, uncluttered rooms to come home to so your open nervous system resets between crowded afternoons.',
     ],
     watchouts:
-      'Absorbing every ambient mood can drain focus; clear daily boundaries keep sensitivity generative rather than overwhelming.',
+      'Walking around with the latch open means soaking up moods that were never yours. Ask at sundown: what am I carrying right now that belongs to the street, not me?',
     bestFor: ['Peace', 'Love'],
   },
   'Moon-DSC': {
@@ -323,15 +392,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Moon',
     angle: 'DSC',
     title: 'Moon on the Descendant',
-    theme: 'Tenderness in companionship',
+    theme: 'Closeness without the usual wall',
     energy:
-      'Here emotional closeness becomes a natural lens for experiencing place, favoring warm hospitality and familiar rapport. Conversations often shift quickly past small talk toward memory, family, and what feels quietly supportive.',
+      'Part of you longs to be cared for without having to explain every bruise first. Where the Moon meets your western horizon, small talk drops away fast—meals stretch past midnight, strangers talk like old confidants, and relationships here show you what genuine emotional reciprocity feels like in real time.',
     opportunities: [
-      'Prioritize intimate gatherings, shared meals, or visiting old friends where reciprocity flows effortlessly.',
-      'Pay attention to places that teach you healthier ways of both offering and accepting care.',
+      'Trade crowded mixers for one-on-one dinners, kitchen talks, and reunions where honesty flows easily.',
+      'Notice who makes your breath deepen when they walk in—and stop settling for company that leaves you guarded.',
     ],
     watchouts:
-      'Sympathy can sometimes blur personal preferences; speak simply about your own needs to keep balance intact.',
+      'Caretaking comes so naturally here that your own needs can slip to the bottom of the list. Speak what you want plainly before resentment speaks for you.',
     bestFor: ['Love', 'Peace'],
   },
 
@@ -341,15 +410,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Mercury',
     angle: 'MC',
     title: 'Mercury on the Midheaven',
-    theme: 'Agile voice and craft',
+    theme: 'Ideas that catch fire out loud',
     energy:
-      'A crisp intellectual current runs along the Mercury MC meridian, spotlighting writing, teaching, research, and exchange of ideas. Cities here often reward clear articulation, curious questioning, and nimble problem-solving.',
+      'Your head moves twice as fast as most rooms, and staying silent to seem polite leaves you restless. With Mercury crossing your Midheaven, articulation turns into leverage—pitches land sharp, essays write themselves in corner cafés, and your reputation grows through the exact phrases and frameworks only you connect.',
     opportunities: [
-      'Explore bookshops, university lectures, media districts, or workshops that sharpen how you communicate.',
-      'Draft essays, talks, or documentation while your mind feels tuned to crisp editing and synthesis.',
+      'Publish, teach, negotiate, or record talks while your editing ear is razor-sharp and timing clicks.',
+      'Spend mornings in bookshops, lecture halls, or media districts where fast exchanges sharpen your edge.',
     ],
     watchouts:
-      'Over-scheduling meetings and constant reading can scatter depth; protect uninterrupted blocks for single-threaded thought.',
+      'Ten open tabs and back-to-back coffees scatter brilliance into noise. Guard two distraction-free hours daily for one idea worth finishing.',
     bestFor: ['Career', 'Nomad'],
   },
   'Mercury-IC': {
@@ -357,15 +426,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Mercury',
     angle: 'IC',
     title: 'Mercury on the Imum Coeli',
-    theme: 'A contemplative study room',
+    theme: 'A private study with the window open',
     energy:
-      'This lower meridian turns curiosity toward archives, journals, correspondence, and quiet self-inquiry. It suits slow afternoons reading by a window, tracing family letters, or turning scattered notes into coherent reflection.',
+      'Noise drains your thinking faster than work ever does; sometimes you just need a desk, rain on glass, and zero interruptions. Here Mercury settles beneath your lower meridian, turning private space into a clear thinking chamber where scattered notes, family history, and half-formed manuscripts finally click into order.',
     opportunities: [
-      'Visit historic libraries, independent bookstores, or calm tea rooms ideal for uninterrupted writing.',
-      'Revisit past notebooks to spot recurring questions that still shape your creative path.',
+      'Claim a library table, independent bookshop, or sunlit desk at home to finish the long-form project you keep deferring.',
+      'Re-read old journals here—the recurring question hidden across the last five years comes straight into focus.',
     ],
     watchouts:
-      'A busy mind inside a quiet room can drift into rumination; gentle movement outdoors helps complete the thought cycle.',
+      'A fast mind locked indoors quickly loops into over-analysis. Step outside and walk three miles whenever thoughts start eating their own tail.',
     bestFor: ['Peace', 'Nomad'],
   },
   'Mercury-ASC': {
@@ -373,15 +442,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Mercury',
     angle: 'ASC',
     title: 'Mercury on the Ascendant',
-    theme: 'Quick-witted street curiosity',
+    theme: 'You think fastest in motion',
     energy:
-      'On the eastern horizon, Mercury encourages nimble observation, playful dialogue, and an appetite for learning local idioms. Even brief strolls can spark surprising connections across neighborhoods, transit lines, and chance cafés.',
+      'Staying in one stagnant loop dulls your edge until you barely recognize your own wit. Along your rising Mercury horizon, the moment the scenery shifts your mind snaps awake—transit maps feel intuitive, café banter sparks sudden breakthroughs, and a twenty-minute walk solves what stumped you for a month.',
     opportunities: [
-      'Learn basic phrases of the local language and browse transit maps, plaques, and neighborhood zines.',
-      'Take sketching walks or short urban explorations that turn everyday details into fresh observations.',
+      'Learn local idioms, ride unfamiliar tram lines, and follow side-street detours—serendipity speaks in overheard details here.',
+      'Keep voice memos handy while walking; your clearest ideas arrive mid-stride, never staring at a blank wall.',
     ],
     watchouts:
-      'Restless momentum may skim past quieter wonders; occasionally pause on a single bench and let the scene settle.',
+      'Skimming from street to street can outrun actual feeling. Sit on one bench for twenty minutes without your phone and let the city catch up.',
     bestFor: ['Nomad', 'Career'],
   },
   'Mercury-DSC': {
@@ -389,15 +458,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Mercury',
     angle: 'DSC',
     title: 'Mercury on the Descendant',
-    theme: 'Lively exchange of perspectives',
+    theme: 'Minds that meet yours mid-sentence',
     energy:
-      'Where Mercury sets, curiosity arrives wearing someone else’s voice—through clever debate, bilingual cafés, and unexpected banter. Places near this curve invite nimble collaboration with people who think quite differently than you do.',
+      'Nothing feels lonelier than having to slow down every thought so it lands safely. Where Mercury touches your western horizon, mental sparks arrive wearing someone else’s voice—quick banter across café tables, bilingual debates, and collaborators who finish your sharpest sentences before you expect it.',
     opportunities: [
-      'Join reading clubs, language exchanges, or design critiques centered on thoughtful back-and-forth.',
-      'Keep notes on phrases or metaphors picked up in conversation; they often illuminate blind spots.',
+      'Join salons, language exchanges, or creative critiques where spirited back-and-forth unlocks blind spots.',
+      'Write down the odd metaphors people hand you here; one passing remark can bend your whole next season.',
     ],
     watchouts:
-      'Endless analysis can crowd out quiet feeling; allow some meaningful moments to breathe without commentary.',
+      'Debating every feeling keeps intimacy at arm’s length. Let some moments stay tender without dissecting why they happened.',
     bestFor: ['Nomad', 'Love'],
   },
 
@@ -407,15 +476,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Venus',
     angle: 'MC',
     title: 'Venus on the Midheaven',
-    theme: 'Grace and aesthetic resonance',
+    theme: 'Where taste opens doors faster than hustle',
     energy:
-      'Venus overhead casts a refined sheen over creative output, hospitality, and public rapport. Cities along this meridian often feel visually engaging, inviting work shaped by proportion, tactile beauty, and thoughtful collaboration.',
+      'You have been told success has to look strained and joyless—and part of you stopped believing it. With Venus crowning your Midheaven, proportion, charm, and aesthetic instinct become real public authority: rooms soften when you enter, creative work attracts patronage, and your name links naturally to beauty and ease.',
     opportunities: [
-      'Study local craft traditions, architectural palettes, and exhibition design that refine your own eye.',
-      'Share polished creative portfolios or host gatherings where warmth and taste carry equal weight.',
+      'Put your most refined portfolio, studio work, or hosting style in front of audiences who reward originality and taste.',
+      'Study local color palettes, architecture, and design houses—they sharpen your signature faster than any course.',
     ],
     watchouts:
-      'Favoring surface harmony can soften necessary candor; direct feedback remains an essential ally to lasting craft.',
+      'Keeping every room charmed can make you swallow the honest critique your work needs. Warmth and candor belong in the same sentence.',
     bestFor: ['Career', 'Love', 'Wealth'],
   },
   'Venus-IC': {
@@ -423,15 +492,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Venus',
     angle: 'IC',
     title: 'Venus on the Imum Coeli',
-    theme: 'Unhurried domestic beauty',
+    theme: 'Mornings too lovely to rush',
     energy:
-      'Here aesthetic ease settles into private gardens, sunlit kitchens, and welcoming interiors. Destinations near this line often awaken a desire to linger gently, savor regional textures, and cultivate simple everyday elegance.',
+      'You spend so much of life postponing pleasure until the checklist ends—and the checklist never ends. With Venus anchored at your lower meridian, beauty migrates straight into private life: flowers on the kitchen table, warm lamp glow on stone walls, and evenings that remind you what living feels like when nothing is rushed.',
     opportunities: [
-      'Explore ceramic studios, botanical gardens, or slow weekend markets for small objects that brighten home life.',
-      'Host quiet meals with thoughtful lighting and unhurried conversation rather than crowded itineraries.',
+      'Wander weekend ceramic markets, botanical glasshouses, and neighborhood bakeries that turn daily chores into small rituals.',
+      'Invite two people you genuinely adore over for a simple meal; private hospitality is pure gold along this meridian.',
     ],
     watchouts:
-      'Pleasure in comfort can turn into lingering inertia; balance indulgent afternoons with brisk walks and clear plans.',
+      'Sweet comfort can lull ambition into permanent Sunday afternoon. Pair indulgence with one brisk commitment that keeps your blood moving.',
     bestFor: ['Peace', 'Love'],
   },
   'Venus-ASC': {
@@ -439,15 +508,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Venus',
     angle: 'ASC',
     title: 'Venus on the Ascendant',
-    theme: 'Ease, charm, and sensory poise',
+    theme: 'Your armor drops without trying',
     energy:
-      'Along the rising Venus curve, daily movement softens into something unforced and welcoming. Light, textiles, music, and neighborhood hospitality often feel easier to appreciate, encouraging graceful encounters and gentle self-expression.',
+      'You are so used to bracing for friction that real ease catches you off guard. Along your rising Venus horizon, the city meets you halfway—light hits your face softer, strangers smile without agenda, your personal style clicks into place, and magnetism arrives the exact second you stop auditioning for it.',
     opportunities: [
-      'Experiment with personal style, photography, or floral and courtyard walks that heighten sensory presence.',
-      'Say yes to cultural openings, concerts, and slow café afternoons where natural warmth sets the tone.',
+      'Dress for delight, wander into gallery openings or live music, and let pleasure steer a few afternoons with zero agenda.',
+      'Notice how differently rooms respond when you arrive relaxed rather than over-prepared.',
     ],
     watchouts:
-      'Smoothing over friction to preserve pleasantness can delay honest choices; kindness includes clarity.',
+      'Pleasantness can disguise a boundary you actually need to draw. Being kind never requires saying yes to what quietly drains you.',
     bestFor: ['Love', 'Peace'],
   },
   'Venus-DSC': {
@@ -455,15 +524,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Venus',
     angle: 'DSC',
     title: 'Venus on the Descendant',
-    theme: 'Harmony in shared company',
+    theme: 'Here, you stop auditioning to be liked',
     energy:
-      'Classically treasured as a line of reciprocity, Venus setting highlights artful conversation, partnership, and mutual appreciation. Regions beneath this curve often bring inviting social rhythms and memorable one-on-one encounters.',
+      'You know the exhaustion of doing 80% of the emotional lifting and calling it chemistry. Where Venus meets your western horizon, the chronic strain of proving your worth loosens—warmth arrives unforced, collaborations hum without ego, and love finds you while you are simply living, not chasing.',
     opportunities: [
-      'Cultivate unhurried shared travel, museum visits, or collaborative projects rooted in mutual curiosity.',
-      'Notice cultural traditions around hospitality, etiquette, and everyday grace that enrich your relationships.',
+      'Say yes to shared dinners, museum afternoons, and creative partnerships built on mutual delight rather than obligation.',
+      'Let yourself be met halfway—pay attention to people here whose generosity needs no performance from you.',
     ],
     watchouts:
-      'Idealizing new places or companions fades with familiarity; grounded pacing lets genuine warmth endure.',
+      'Ease can make you romanticize people who only match the scenery. Let ordinary Tuesdays—not just sunset dinners—tell you who is real.',
     bestFor: ['Love', 'Peace'],
   },
 
@@ -473,15 +542,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Mars',
     angle: 'MC',
     title: 'Mars on the Midheaven',
-    theme: 'Decisive momentum and rigor',
+    theme: 'Ambition with the safety catch off',
     energy:
-      'An unmistakable pulse of initiative marks the Mars MC meridian, sharpening ambition and preference for tangible results. Places near this line often reward crisp priorities, physical stamina, and willingness to take direct action.',
+      'Playing nice while watching slower people claim the lane you built drives you up the wall. With Mars blazing on your Midheaven, hesitation burns off fast—you can ship a year’s work in a single quarter, rivals push your edge sharper, and decisive leadership replaces polite waiting.',
     opportunities: [
-      'Channel energy into demanding creative builds, athletic milestones, or projects with clear finish lines.',
-      'Observe how local makers and entrepreneurs handle tight deadlines without losing craftsmanship.',
+      'Bring a demanding build, launch, or physical goal with a hard finish line—this meridian turns adrenaline into proof.',
+      'Negotiate directly and claim credit cleanly; timidity gets drowned out along this longitude.',
     ],
     watchouts:
-      'Heightened urgency can fray patience in collaboration; deliberate pauses and cool tones keep progress sustainable.',
+      'Running at redline turns collaborators into obstacles. Ask before firing off that sharp reply: am I fighting for the work, or just feeding the rush?',
     bestFor: ['Career'],
   },
   'Mars-IC': {
@@ -489,15 +558,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Mars',
     angle: 'IC',
     title: 'Mars on the Imum Coeli',
-    theme: 'Restless roots and renewal',
+    theme: 'Great for momentum. Brutal for rest.',
     energy:
-      'Beneath the surface, Mars stirs energy around personal space, autonomy, and remodeling old patterns. Rather than quiet stillness, these locations can prompt brisk renovation—moving furniture, hiking nearby hills, or clearing emotional clutter.',
+      'Part of you craves stillness, yet the second you sit still too long, old frustrations rattle the floorboards. With Mars cutting beneath your lower meridian, even peaceful apartments can feel strangely wired—pushing you to remodel rooms, hike steep hills at dawn, and break stale domestic habits you outgrew years ago.',
     opportunities: [
-      'Pair time indoors with outdoor physical outlets such as coastal runs, cycling, or steep neighborhood walks.',
-      'Use honest reflection to identify where old habits around home or family feel overly cramped.',
+      'Give the heat a real outlet: coastal runs, boxing, cold plunges, or tearing into a bold physical renovation.',
+      'Name the old family pattern or cramped living arrangement you have been tolerating—you finally have the nerve to change it.',
     ],
     watchouts:
-      'Small domestic irritations can flare louder here; direct, respectful communication prevents lingering tension.',
+      'Unspent friction turns small household annoyances into brushfires. Visit here for a fierce reset; think twice before signing a two-year lease without real decompression.',
     bestFor: ['Nomad'],
   },
   'Mars-ASC': {
@@ -505,15 +574,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Mars',
     angle: 'ASC',
     title: 'Mars on the Ascendant',
-    theme: 'Brisk step and candid vigor',
+    theme: 'Courage hits before doubt wakes up',
     energy:
-      'Rising Mars invigorates posture, voice, and readiness to meet unfamiliar terrain head-on. Cities along this curve often feel lively and forthright, encouraging decisive exploration and bold athletic or creative experiments.',
+      'Overthinking has stolen more openings from you than failure ever has. Along your rising Mars horizon, your stride quickens the morning you arrive—body and voice align cleanly, awkward hesitation drops off, and unfamiliar terrain feels like an invitation to move rather than analyze.',
     opportunities: [
-      'Tackle active itineraries—ridge trails, morning swims, martial or movement classes—that turn adrenaline into clarity.',
-      'Practice speaking plainly and courageously in moments where hesitation usually slows you down.',
+      'Book active mornings—steep trails, lap pools, movement studios—so raw voltage sharpens into steady clarity.',
+      'Have the candid conversation or make the bold first move you spent six months rehearsing.',
     ],
     watchouts:
-      'Fast impulses can overlook local pacing or subtle cues; tempering zeal with courtesy keeps doors open.',
+      'Moving this fast makes slow queues and subtle cues feel maddening. Take one full breath before answering so boldness stays magnetic instead of bruising.',
     bestFor: ['Career', 'Nomad'],
   },
   'Mars-DSC': {
@@ -521,15 +590,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Mars',
     angle: 'DSC',
     title: 'Mars on the Descendant',
-    theme: 'Spark through spirited contrast',
+    theme: 'Chemistry and friction on the same wire',
     energy:
-      'Where Mars crosses the western horizon, encounters carry unmistakable candor and lively friction. Dialogue here rarely drifts into polite blandness; instead, contrasting viewpoints often sharpen clarity and mutual vigor.',
+      'Polite, lukewarm company puts you straight to sleep—yet intense people test every boundary you own. Where Mars meets your western horizon, encounters drop the diplomatic script fast: magnetic partners, blunt debates, and fierce collaborators wake up your backbone and refuse to let you stay passive.',
     opportunities: [
-      'Engage in collaborative sports, constructive debates, or projects with partners who challenge complacency.',
-      'Observe your own response to assertive voices—it often illuminates how cleanly you hold personal boundaries.',
+      'Pair up with athletes, founders, or sparring partners who push your ceiling without flinching.',
+      'Watch how your body reacts to direct pushback here—it reveals exactly where your boundaries hold and where they cave.',
     ],
     watchouts:
-      'Defensiveness escalates quickly when both sides push; humor and a slow breath diffuse needless sparring.',
+      'Not every spark needs to turn into a duel. Humor and clear terms keep passion thrilling instead of turning dinner into a battlefield.',
     bestFor: ['Love', 'Career'],
   },
 
@@ -539,15 +608,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Jupiter',
     angle: 'MC',
     title: 'Jupiter on the Midheaven',
-    theme: 'Wide horizons in vocation',
+    theme: 'Outgrowing every local ceiling',
     energy:
-      'Expansive and buoyant, Jupiter overhead encourages big-picture thinking, cross-cultural teaching, and generous ambition. Places along this meridian often feel hospitable to broadening your audience, curriculum, or creative scope.',
+      'You have spent years trimming your ambitions to fit rooms that were already two sizes too small. With Jupiter crowning your Midheaven, horizons blow wide open—international doors, generous mentors, and lucky timing meet your preparation halfway, turning private potential into visible scale.',
     opportunities: [
-      'Attend international conferences, cultural festivals, or mentor-style exchanges that stretch your worldview.',
-      'Step back from minor perfectionism to sketch longer-horizon goals with optimism and structure.',
+      'Step onto bigger stages—conferences, publishing, cross-border ventures, or pitches you assumed were two years premature.',
+      'Zoom out from nitpicking tiny flaws and sketch the five-year arc you would choose if luck were already on your side.',
     ],
     watchouts:
-      'Enthusiasm can overextend schedules and budgets alike; pair expansive vision with realistic time margins.',
+      'When every door opens at once, saying yes to all of them breaks your calendar. Keep hard margins so abundance compounds instead of scattering.',
     bestFor: ['Career', 'Wealth', 'Nomad'],
   },
   'Jupiter-IC': {
@@ -555,15 +624,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Jupiter',
     angle: 'IC',
     title: 'Jupiter on the Imum Coeli',
-    theme: 'Generous shelter and perspective',
+    theme: 'High ceilings and room to breathe big',
     energy:
-      'Here Jupiter widens the feeling of sanctuary, recalling open verandas, tall ceilings, and welcoming guest tables. Travelers often sense room to breathe deeply, study philosophy, or reconnect with optimistic traditions of hospitality.',
+      'Scarcity sneaks into your chest even when the numbers say you are safe. With Jupiter resting beneath your lower meridian, home expands in feeling and scale—open terraces, generous light, long tables full of laughter, and a sudden inner conviction that life actually has room for you to exhale.',
     opportunities: [
-      'Seek airy neighborhoods, green parks, or historic residences that echo spaciousness and light.',
-      'Share stories across generations or cultures to widen your understanding of what home can mean.',
+      'Seek airy quarters near wide parks, sea views, or historic courtyards that physically mirror spaciousness.',
+      'Invest in long-term sanctuary, family roots, or property plans—generosity here multiplies inward and outward.',
     ],
     watchouts:
-      'Assuming comfort will remain effortless can neglect small upkeep; quiet stewardship sustains abundance.',
+      'Assuming good fortune maintains itself invites careless drift. Tend the ordinary details that keep a generous floor sturdy.',
     bestFor: ['Peace', 'Wealth'],
   },
   'Jupiter-ASC': {
@@ -571,15 +640,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Jupiter',
     angle: 'ASC',
     title: 'Jupiter on the Ascendant',
-    theme: 'Open stride and good humor',
+    theme: 'Strangers hand you open doors',
     energy:
-      'Along the rising Jupiter curve, life feels slightly taller—curiosity widens, humor softens friction, and horizons invite longer journeys. It is a classic atmosphere for stepping beyond familiar assumptions with relaxed confidence.',
+      'Sometimes you forget how good life feels when you aren’t bracing for the next catch. Along your rising Jupiter horizon, gravity lightens—humor comes easily, strangers offer unexpected introductions, and stepping off the train feels like walking straight into a tailwind.',
     opportunities: [
-      'Follow spontaneous cultural invitations, regional rail journeys, or unfamiliar cuisines that reward openness.',
-      'Document broad reflections on ethics, philosophy, or craft while perspective feels uncommonly spacious.',
+      'Follow spontaneous invitations, regional rail leaps, and unfamiliar cuisines—serendipity rewards an open stride here.',
+      'Write down big philosophical or business bets while optimism runs clear and uncramped.',
     ],
     watchouts:
-      'Too much confidence can gloss over practical fine print; double-check logistics while keeping your spirit light.',
+      'Buoyant confidence can skim past fine print and budgets. Double-check the logistics once, then enjoy the ride.',
     bestFor: ['Nomad', 'Wealth', 'Career'],
   },
   'Jupiter-DSC': {
@@ -587,15 +656,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Jupiter',
     angle: 'DSC',
     title: 'Jupiter on the Descendant',
-    theme: 'Abundance found in exchange',
+    theme: 'Allies who double your horizon',
     energy:
-      'Setting Jupiter spotlights expansive partnerships, spirited teachers, and welcoming cultural bridges. Cities near this line often introduce people whose generosity, humor, or global outlook noticeably widen your own map.',
+      'You are used to carrying the vision alone and wondering why growth feels so heavy. Where Jupiter touches your western horizon, abundance arrives through people—worldly partners, generous patrons, and chance meetings over long meals that expand your entire map in a single evening.',
     opportunities: [
-      'Collaborate with international peers, hosts, or storytellers who open fresh cultural contexts.',
-      'Celebrate shared learning through long meals, book swaps, and mutual travel planning.',
+      'Collaborate across borders with teachers, founders, or travelers whose worldview stretches yours immediately.',
+      'Share credit freely and host generous gatherings—reciprocity turns small introductions into lifelong bridges here.',
     ],
     watchouts:
-      'Over-promising out of goodwill creates avoidable strain; thoughtful pacing honors both enthusiasm and reliability.',
+      'Warm enthusiasm makes it easy to over-promise on a high note. Only commit what you can deliver on a rainy Wednesday.',
     bestFor: ['Love', 'Wealth', 'Nomad'],
   },
 
@@ -605,15 +674,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Saturn',
     angle: 'MC',
     title: 'Saturn on the Midheaven',
-    theme: 'Patient mastery and structure',
+    theme: 'Nothing comes free—only what endures',
     energy:
-      'Sober and architectural, the Saturn MC meridian favors deliberate craft, lasting foundations, and earned respect over quick applause. Environments here often ask for composure and reward work built to endure.',
+      'You secretly suspect easy wins never really stick, yet carrying everything alone gets brutal. With Saturn holding your Midheaven, shortcuts stop working overnight—this longitude strips away fluff and tests what you can build when nobody is clapping, forging real authority no trend can take away.',
     opportunities: [
-      'Focus on long-term skill building, research, or structured projects that benefit from steady editing and discipline.',
-      'Admire enduring local architecture and civic craft as reminders of what patience achieves over decades.',
+      'Commit to the demanding body of work, license, or structural build that needs steel, patience, and zero hype.',
+      'Walk historic stone quarters as a reminder: what outlives a decade never looks effortless in year one.',
     ],
     watchouts:
-      'Heavy standards can slip into undue self-critique; schedule restorative leisure alongside serious commitments.',
+      'Relentless standards turn into self-punishment the moment you forget to rest. Ask yourself: am I building mastery here, or trying to earn permission to exist?',
     bestFor: ['Career'],
   },
   'Saturn-IC': {
@@ -621,15 +690,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Saturn',
     angle: 'IC',
     title: 'Saturn on the Imum Coeli',
-    theme: 'Solitude and firm foundations',
+    theme: 'Home built from stone, never handed out',
     energy:
-      'This meridian carries a quiet winter clarity, inviting distillation, simplicity, and honest reckoning with personal foundations. It suits minimalist living, archival research, or periods devoted to steady inner architecture.',
+      'Belonging has rarely arrived wrapped in ribbon for you; you have learned to rely on your own walls. With Saturn anchored beneath your lower meridian, solitude comes fast and old family obligations echo louder—yet strip away the clutter, and you discover how unshakable a foundation you can lay by hand.',
     opportunities: [
-      'Declutter possessions and routines until daily life centers strictly on what feels solid and genuinely useful.',
-      'Walk historic stone districts or mountain foothills where quiet resilience shapes the landscape.',
+      'Edit possessions, habits, and obligations down to the bone until daily life rests strictly on what holds weight.',
+      'Spend time in mountain stone towns or winter light where resilience feels clean rather than bleak.',
     ],
     watchouts:
-      'Extended solitude can harden into isolation; deliberate weekly warmth with trusted friends keeps perspective soft.',
+      'Self-reliance hardens into lonely armor before you notice. Schedule warm, recurring human dinners so solitude stays chosen, not permanent.',
     bestFor: ['Peace'],
   },
   'Saturn-ASC': {
@@ -637,15 +706,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Saturn',
     angle: 'ASC',
     title: 'Saturn on the Ascendant',
-    theme: 'Measured poise and focus',
+    theme: 'Shortcuts vanish; your spine steps forward',
     energy:
-      'Rising Saturn tempers impulse with calm restraint, emphasizing posture, reliability, and economy of words. Places beneath this curve often clarify priorities swiftly, stripping away decorative distractions.',
+      'Part of you hates being underestimated, yet constant self-policing leaves you stiff. Along your rising Saturn horizon, rooms take you seriously immediately—fluff evaporates, routines snap into crisp discipline, and the version of yourself you kept postponing finally takes the chair.',
     opportunities: [
-      'Adopt simple, repeatable daily routines—early walks, focused desk hours, early rest—that steady your stamina.',
-      'Notice the subtle freedom that comes from choosing fewer commitments and executing them cleanly.',
+      'Anchor your week with simple, repeatable pillars—early walks, focused morning blocks, real sleep—and watch stamina multiply.',
+      'Choose three priorities instead of twelve; executing cleanly here builds lasting self-respect.',
     ],
     watchouts:
-      'Guarding against mistakes too tightly can dim playfulness; leave space for small experiments with no high stakes.',
+      'Guarding against every flaw kills joy before it starts. Keep one messy hobby where nobody grades the outcome.',
     bestFor: ['Career'],
   },
   'Saturn-DSC': {
@@ -653,15 +722,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Saturn',
     angle: 'DSC',
     title: 'Saturn on the Descendant',
-    theme: 'Candor, commitment, and respect',
+    theme: 'Love measured in winter, not promises',
     energy:
-      'Where Saturn touches the western horizon, relationships favor clarity, longevity, and mutual accountability over fleeting sparkle. Conversations here often test promises gently, rewarding reliability and mature boundaries.',
+      'Flaky charm wears out your patience in five minutes; you want people whose word actually means something. Where Saturn meets your western horizon, casual flings cool quickly while serious commitments get stress-tested early—leaving only partners and mentors who show up when it counts.',
     opportunities: [
-      'Invest time in longstanding friendships, mentorships, or steady collaborations rooted in honest agreements.',
-      'Observe local social norms around punctuality, etiquette, and unspoken trust.',
+      'Invest in long-arc friendships, mentors, and partnerships founded on clear agreements and mutual reliability.',
+      'Pay attention to who keeps small promises here; character shows up in punctuality and follow-through.',
     ],
     watchouts:
-      'Reserve can occasionally read as distance; voicing small appreciations openly keeps serious bonds warm.',
+      'Protecting yourself behind high standards can look like a closed door. Say the warm thing out loud to the people who have already earned your trust.',
     bestFor: ['Love', 'Career'],
   },
 
@@ -671,15 +740,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Uranus',
     angle: 'MC',
     title: 'Uranus on the Midheaven',
-    theme: 'Unconventional creative direction',
+    theme: 'Breaking out of a borrowed career',
     energy:
-      'Electric and crisp, Uranus overhead resists rigid molds, lighting up experimental methods, independent research, and inventive paths. Cities near this meridian often spark sudden pivots toward fresher ways of contributing.',
+      'Wearing a conventional title you already outgrew feels like breathing through a straw. With Uranus electrifying your Midheaven, predictable ladders break open—sudden pivots, eccentric opportunities, and original formats pull you off the safe track into work that finally looks like your actual brain.',
     opportunities: [
-      'Explore design labs, indie publishing, civic-tech gatherings, or avant-garde galleries that question stale habits.',
-      'Allow unfinished, original ideas to breathe before trimming them to fit conventional expectations.',
+      'Step into indie labs, experimental studios, or unconventional rooms where questioning the status quo is the whole point.',
+      'Ship the strange prototype before committees sand every original edge off it.',
     ],
     watchouts:
-      'Constant reinvention can scatter momentum; anchor experimental streaks with one stable weekly habit.',
+      'Torching a path just because boredom hit wastes hard-earned momentum. Keep one steady anchor while you rewire the rest.',
     bestFor: ['Nomad', 'Career'],
   },
   'Uranus-IC': {
@@ -687,15 +756,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Uranus',
     angle: 'IC',
     title: 'Uranus on the Imum Coeli',
-    theme: 'A shifting definition of home',
+    theme: 'Home without anyone else’s blueprint',
     energy:
-      'Here the sense of belonging loosens from traditional templates, welcoming flexible living, unexpected roommates, or periodic relocation. These locations often liberate you from outgrown habits around comfort and routine.',
+      'You crave roots and bolt the second roots start feeling like a cage. With Uranus wired beneath your lower meridian, domestic life refuses standard scripts—shorter leases, surprising housemates, or sudden moves shake loose inherited expectations until home finally matches your real rhythm.',
     opportunities: [
-      'Experiment with shorter stays, modular workspaces, or nontraditional urban layouts that foster agility.',
-      'Reflect on which inherited traditions still nourish you—and which are ready to evolve.',
+      'Test flexible stays, modular studios, or unconventional neighborhoods that leave breathing room around your calendar.',
+      'Ask which family script about how life is supposed to look no longer belongs to you—and set it down.',
     ],
     watchouts:
-      'Perpetual uprooting can fatigue the nervous system; deliberate rest markers give independence a calm floor.',
+      'Constant uprooting frays the nervous system even when you chose it. Build portable rituals—same mug, same morning walk—so freedom stays grounded.',
     bestFor: ['Nomad'],
   },
   'Uranus-ASC': {
@@ -703,15 +772,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Uranus',
     angle: 'ASC',
     title: 'Uranus on the Ascendant',
-    theme: 'Awake to surprise and originality',
+    theme: 'Electric air and broken scripts',
     energy:
-      'Along the rising Uranus curve, days carry a brisk breeze of unpredictability and quickened insight. Stepping into these cities often loosens habitual postures, welcoming serendipity, inventive style, and candid autonomy.',
+      'You feel half-asleep when every Tuesday looks identical to the last fifty. Along your rising Uranus horizon, predictability snaps open on arrival—detours turn into breakthroughs, personal style gets bolder overnight, and your nervous system wakes up hungry for originality.',
     opportunities: [
-      'Leave unscripted gaps in your itinerary for unexpected exhibitions, back-alley studios, or chance detours.',
-      'Try an unfamiliar creative medium purely for the pleasure of beginner’s curiosity.',
+      'Leave unscheduled blocks in your week for back-alley studios, odd exhibitions, and conversations you could never have planned.',
+      'Experiment with a fresh medium or look purely to see what happens when habit stops driving.',
     ],
     watchouts:
-      'Restless pacing thrives when paired with steady sleep, unhurried meals, and grounded friends.',
+      'Running on adrenaline and novelty burns sleep fast. Real meals and grounded friends keep lightning inspiring instead of erratic.',
     bestFor: ['Nomad'],
   },
   'Uranus-DSC': {
@@ -719,15 +788,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Uranus',
     angle: 'DSC',
     title: 'Uranus on the Descendant',
-    theme: 'Catalytic, unconventional encounters',
+    theme: 'Originals who jolt your map awake',
     energy:
-      'Setting Uranus draws lively, eccentric voices across your path—thinkers, travelers, and makers who rarely follow standard scripts. Conversations here tend to rearrange assumptions swiftly and refresh stale agreements.',
+      'Predictable dinners make you glance at the exit; you want people who surprise your mind. Where Uranus crosses your western horizon, magnetic outsiders enter sideways—thinkers, travelers, and rebels who shatter stale agreements and show you how much freer connection can feel.',
     opportunities: [
-      'Seek cross-disciplinary salons, hackathons, or arts collectives uniting sharply different backgrounds.',
-      'Enjoy companionship that respects generous breathing room alongside authentic curiosity.',
+      'Seek cross-disciplinary salons, late-night studios, and alliances with people completely outside your usual bubble.',
+      'Build relationships that celebrate air and autonomy alongside fierce mutual loyalty.',
     ],
     watchouts:
-      'Novelty fades into irritation when commitments remain vague; articulate flexible expectations clearly from the start.',
+      'Mistaking chaos for chemistry leaves you dizzy. Name what kind of freedom—and reliability—you both actually mean from week one.',
     bestFor: ['Nomad', 'Love'],
   },
 
@@ -737,15 +806,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Neptune',
     angle: 'MC',
     title: 'Neptune on the Midheaven',
-    theme: 'Poetic vision above the horizon',
+    theme: 'Work that speaks like cinema',
     energy:
-      'Misty and evocative, Neptune overhead blurs rigid boundaries between vocation, imagination, and compassion. Cities along this meridian often resonate with cinema, music, visual poetry, and restorative creative spaces.',
+      'Rigid spreadsheets and corporate buzzwords make your spirit go flat in an hour. With Neptune misting over your Midheaven, vocation blurs into imagination—cinema, sound, photography, design, and humane work thrive here because audiences feel what you mean beneath literal slogans.',
     opportunities: [
-      'Immerse yourself in film archives, chamber music, photography, or contemplative design that speaks without slogans.',
-      'Give loose creative hunches room to coalesce gradually rather than demanding immediate commercial metrics.',
+      'Follow artistic hunches, film houses, and atmospheric spaces where emotion carries farther than hard sales.',
+      'Let creative visions steep before forcing premature metrics onto them.',
     ],
     watchouts:
-      'Ambiguity around practical terms invites confusion; write down concrete details for agreements and travel plans.',
+      'Haze around money and timelines creates real headaches fast. Dream wide open, then put every fee, date, and deliverable in plain ink.',
     bestFor: ['Peace'],
   },
   'Neptune-IC': {
@@ -753,15 +822,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Neptune',
     angle: 'IC',
     title: 'Neptune on the Imum Coeli',
-    theme: 'Dreamy sanctuary and quiet water',
+    theme: 'Sea fog, lamplight, and deep exhale',
     energy:
-      'This lower meridian feels soft around the edges, recalling sea fog, candlelit rooms, and unhurried reverie. It favors restorative retreats, ambient music, and environments where silence itself carries texture.',
+      'Speed has been grinding down your edges for longer than you admitted. With Neptune anchored beneath your lower meridian, reality softens around the corners—coastal fog, twilight water, and candlelit rooms pull you into deep sleep, vivid dreams, and rare stretches where silence feels physical.',
     opportunities: [
-      'Seek waterfront walks, botanical conservatories, or quiet cafés ideal for dreaming and loose journaling.',
-      'Use brief stays to soften chronic hurry and notice subtler rhythms of sleep, light, and intuition.',
+      'Stay near harbors, sea cliffs, or botanical gardens where dusk walks slow your pulse immediately.',
+      'Use stays here to mend burnout, listen to music without multitasking, and remember what stillness tastes like.',
     ],
     watchouts:
-      'Soft focus can drift into escapism; grounding chores and clear daytime schedules keep serenity lucid.',
+      'Drifting feels heavenly until unpaid errands pile up by the door. Pair dreamy evenings with one crisp, grounded morning chore.',
     bestFor: ['Peace'],
   },
   'Neptune-ASC': {
@@ -769,15 +838,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Neptune',
     angle: 'ASC',
     title: 'Neptune on the Ascendant',
-    theme: 'Luminous, permeable atmosphere',
+    theme: 'High-definition twilight radar',
     energy:
-      'Along the rising Neptune curve, sensory impressions arrive tinted with twilight nuance—color, shadow, and melody linger longer than usual. This supports deep empathy and artistic absorption alongside a softer outer edge.',
+      'You walk through crowds catching undercurrents nobody else mentions—and sometimes wonder why you feel drained by noon. Along your rising Neptune horizon, color, melody, and atmosphere register twice as vividly, turning everyday walks into cinema while making your outer shell unusually porous.',
     opportunities: [
-      'Explore watercolor sketching, field recording, or dawn walks when streets feel hushed and cinematic.',
-      'Honor quieter energy reserves by mixing lively cultural hours with serene solo recovery.',
+      'Bring a sketchbook, field recorder, or camera out at dawn when streets glow hushed and surreal.',
+      'Alternate vibrant afternoons with deliberate solo recovery near water or greenery.',
     ],
     watchouts:
-      'Porous boundaries absorb ambient stress effortlessly; pause to ask what truly belongs to you versus the room.',
+      'Porous boundaries absorb ambient stress like a sponge. Check in before dinner: is this heaviness mine, or did I pick it up two blocks ago?',
     bestFor: ['Peace'],
   },
   'Neptune-DSC': {
@@ -785,15 +854,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Neptune',
     angle: 'DSC',
     title: 'Neptune on the Descendant',
-    theme: 'Gentle resonance in shared imagination',
+    theme: 'Unspoken tenderness—and clear eyes',
     energy:
-      'Where Neptune sets, connection feels poetic, forgiving, and subtly unspoken—often blooming over shared art, music, or coastal silence. These settings invite compassion while reminding you to distinguish wonder from projection.',
+      'Part of you still hopes someone will understand you without a single word needing translation. Where Neptune meets your western horizon, encounters feel poetic and forgiving—shared concerts, waterfront silences, and soulful pull that melts ordinary defenses fast.',
     opportunities: [
-      'Share concerts, cinema evenings, or contemplative walks with companions who appreciate unhurried quiet.',
-      'Notice how stories and ideals shape the way you interpret unfamiliar cultures and new friendships.',
+      'Share music, cinema, and twilight walks with people who treasure depth without rushing to label everything.',
+      'Notice how longing colors first impressions—and let curiosity stay awake alongside wonder.',
     ],
     watchouts:
-      'Romanticizing first impressions can obscure simple realities; let trust mature steadily across ordinary days.',
+      'Falling for potential instead of the person standing in front of you hurts every time. Watch actions across ordinary weeks, not just magical first nights.',
     bestFor: ['Love', 'Peace'],
   },
 
@@ -803,15 +872,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Pluto',
     angle: 'MC',
     title: 'Pluto on the Midheaven',
-    theme: 'Focused depth and transformation',
+    theme: 'Surface titles burn off fast',
     energy:
-      'Concentrated and uncompromising, Pluto overhead strips away superficial roles in favor of deeper inquiry and enduring substance. Places along this meridian often feel intense yet clarifying, spotlighting what genuinely matters to leave behind.',
+      'You are done pretending small, safe prestige satisfies you. With Pluto locking onto your Midheaven, cosmetic careers lose their shine overnight—power dynamics sit close to the surface, stripping away borrowed status until only undeniable substance and real leverage remain.',
     opportunities: [
-      'Devote attention to investigative writing, archival history, psychology, or deep structural redesign.',
-      'Notice how historic cities here bear visible marks of reinvention and long-arc resilience.',
+      'Pour focus into investigative work, psychology, strategy, or deep structural reinvention where truth carries weight.',
+      'Study cities here that rebuilt themselves from ashes; their architecture mirrors the exact spine you are forging.',
     ],
     watchouts:
-      'All-or-nothing intensity can turn ordinary hurdles into battles; light perspective and humor lighten the load.',
+      'All-or-nothing focus turns minor friction into turf wars. Choose the two battles that genuinely change your decade and laugh off the rest.',
     bestFor: ['Career'],
   },
   'Pluto-IC': {
@@ -819,15 +888,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Pluto',
     angle: 'IC',
     title: 'Pluto on the Imum Coeli',
-    theme: 'Quiet excavation and renewal',
+    theme: 'Old ghosts unpack before you do',
     energy:
-      'Beneath the horizon, Pluto invites unhurried introspection, ancestral awareness, and honest release of outgrown habits. Settings along this line tend to feel memorable and weighty, suited to deep personal chapters rather than breezy escapes.',
+      'Moving across the world rarely erases what you packed inside your ribs. With Pluto rooted beneath your lower meridian, buried family scripts and unfinished chapters surface cleanly—not to punish you, but to clear an outdated life so a far truer home can finally take root.',
     opportunities: [
-      'Explore archaeological sites, layered historic quarters, or long-form reading that honors time and memory.',
-      'Keep reflective notes on private patterns ready to retire so space opens for steadier vitality.',
+      'Wander layered historic quarters, ancient stone ruins, and deep archives that honor time, grief, and rebirth.',
+      'Write honestly about the private loyalties ready to retire; releasing them here creates startling physical relief.',
     ],
     watchouts:
-      'Lingering on heavy thoughts narrows daylight; pair deep reflection with fresh air, movement, and warm company.',
+      'Digging too long in the dark narrows daylight. Balance intense inner chapters with sunlight, sweat, and friends who make you laugh out loud.',
     bestFor: ['Peace'],
   },
   'Pluto-ASC': {
@@ -835,15 +904,15 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Pluto',
     angle: 'ASC',
     title: 'Pluto on the Ascendant',
-    theme: 'Quiet gravity and reinvention',
+    theme: 'Rooms feel you before you speak',
     energy:
-      'Rising Pluto sharpens perception beneath polite surfaces, favoring authenticity, resilience, and unhurried presence. You may notice less appetite for trivial chatter and a clearer instinct for substantive conversations and craft.',
+      'You have noticed people react strongly to you even when you barely say hello—and sometimes you shrink to avoid the charge. Along your rising Pluto horizon, your presence turns unmistakable: small talk evaporates, your lie-detector hits 100%, and every move strips away an old skin you already outlived.',
     opportunities: [
-      'Approach unfamiliar places as a careful observer, noticing history beneath modern facades.',
-      'Channel strong focus into meaningful personal resets—reading projects, physical endurance, or disciplined editing.',
+      'Walk unfamiliar cities as a razor-sharp observer, reading the real power and history beneath polished storefronts.',
+      'Channel intense concentration into a clean physical, creative, or personal reset—half-measures have no grip here.',
     ],
     watchouts:
-      'Guarded watchfulness can come across as aloof; gentle openness softens first impressions without sacrificing depth.',
+      'Hyper-vigilance reads as armor before anyone gets close. Let one warm gesture through without giving up your depth.',
     bestFor: ['Nomad'],
   },
   'Pluto-DSC': {
@@ -851,16 +920,148 @@ export const LINE_INTERPRETATIONS: Record<string, LineInterpretation> = {
     planet: 'Pluto',
     angle: 'DSC',
     title: 'Pluto on the Descendant',
-    theme: 'Candid depth in close mirrors',
+    theme: 'Relationships don’t stay polite for long',
     energy:
-      'Setting Pluto emphasizes honest, catalytic encounters that bypass polite gloss in favor of candor and emotional depth. Relationships formed or revisited along this curve often catalyze lasting mutual understanding and growth.',
+      'Polite surface bonds bore you within a week, yet real depth feels like handing someone a match. Where Pluto touches your western horizon, encounters bypass small talk completely—magnetic mirrors expose what you keep guarded, forging unforgettable loyalties or clean, overdue endings.',
     opportunities: [
-      'Favor unhurried, substantive conversations over sprawling networking events.',
-      'Observe how intense reflections from others clarify your own unspoken convictions and values.',
+      'Trade sprawling networking mixers for intense one-on-one conversations where truth is actually welcome.',
+      'Let strong reactions to other people here illuminate the unspoken convictions driving your own choices.',
     ],
     watchouts:
-      'Power struggles drain mutual warmth; steadying curiosity and letting small differences pass preserves trust.',
+      'Control games drain the very intimacy you crave. Hold clear boundaries without turning every disagreement into a power struggle.',
     bestFor: ['Love'],
+  },
+
+  // === CHIRON ===
+  'Chiron-MC': {
+    id: 'Chiron-MC',
+    planet: 'Chiron',
+    angle: 'MC',
+    title: 'Chiron on the Midheaven',
+    theme: 'Where scars turn into real authority',
+    energy:
+      'Part of you still worries that the chapters that bruised you disqualify you from leading. With Chiron high on your Midheaven, the exact reverse happens—polished perfection leaves rooms cold, while your hard-won honesty becomes the voice people trust most when stakes feel real.',
+    opportunities: [
+      'Teach, mentor, or publish the real lessons you paid for—candor earns deeper respect here than bulletproof branding ever could.',
+      'Seek studios, clinics, or civic workshops built around repair, mastery, and humane leadership.',
+    ],
+    watchouts:
+      'Old imposter static flares right before you step onto a bigger stage. Remember: tenderness is depth of field, never a crack in your competence.',
+    bestFor: ['Career', 'Peace'],
+  },
+  'Chiron-IC': {
+    id: 'Chiron-IC',
+    planet: 'Chiron',
+    angle: 'IC',
+    title: 'Chiron on the Imum Coeli',
+    theme: 'An old ache softens into sanctuary',
+    energy:
+      'You learned early how to carry private hurt neatly so nobody noticed the weight. With Chiron resting beneath your lower meridian, old domestic memories surface without sharp teeth—sunlit courtyards, warm baths, and steady neighborhood rhythms loosen knots you thought were permanent.',
+    opportunities: [
+      'Stay in calm residential streets near thermal waters, gardens, or morning sun where your body can finally unclench.',
+      'Write down which inherited habits around home still hurt—and design one small ritual that replaces them.',
+    ],
+    watchouts:
+      'Touching old roots feels raw on day one. Keep regular meals, real sleep, and one trusted friend on speed dial while the past exhales.',
+    bestFor: ['Peace'],
+  },
+  'Chiron-ASC': {
+    id: 'Chiron-ASC',
+    planet: 'Chiron',
+    angle: 'ASC',
+    title: 'Chiron on the Ascendant',
+    theme: 'Dropping the armor disarms the whole street',
+    energy:
+      'You spend enormous energy trying to look put-together when you feel bruised underneath. Along your rising Chiron horizon, taking off the armor works like medicine—strangers relax around your unguarded presence, empathy runs sharp, and imperfect chapters stop feeling like flaws to hide.',
+    opportunities: [
+      'Anchor days with somatic rituals—long swims, waterfront walks, slow stretching—that bring you back inside your own skin.',
+      'Watch how plain self-acceptance opens warmer rooms than rehearsed confidence ever managed.',
+    ],
+    watchouts:
+      'Treating every season as a wound to analyze steals ordinary joy. Leave plenty of space for laughter, good food, and lightness.',
+    bestFor: ['Peace', 'Love'],
+  },
+  'Chiron-DSC': {
+    id: 'Chiron-DSC',
+    planet: 'Chiron',
+    angle: 'DSC',
+    title: 'Chiron on the Descendant',
+    theme: 'Candid mirrors that mend old patterns',
+    energy:
+      'You have repeated the same relational bruise enough times to spot it coming—and still wondered how to break the loop. Where Chiron crosses your western horizon, people arrive who meet your honesty without flinching: mentors, companions, and partners who help rewrite how trust feels.',
+    opportunities: [
+      'Choose one-on-one friendships where listening outweighs quick advice and nobody performs perfection.',
+      'Practice voicing one clear boundary early and notice how the right people lean closer instead of pulling away.',
+    ],
+    watchouts:
+      'Slipping into rescuer mode burns love out fast. Meet people here as full equals, never projects waiting for you to fix.',
+    bestFor: ['Love', 'Peace'],
+  },
+
+  // === NORTH NODE ===
+  'NorthNode-MC': {
+    id: 'NorthNode-MC',
+    planet: 'NorthNode',
+    angle: 'MC',
+    title: 'North Node on the Midheaven',
+    theme: 'A calling past what you already mastered',
+    energy:
+      'You are dangerously good at roles you stopped loving two years ago. With the North Node crowning your Midheaven, the future pulls harder than your résumé—unfamiliar rooms, stretch collaborations, and timely public pivots point straight toward who you are becoming, not who you used to be.',
+    opportunities: [
+      'Say yes to the room or project that feels slightly past your muscle memory—growth accelerates fastest right at that edge.',
+      'Track recurring invitations here; patterns appearing twice are signposts for your next five years.',
+    ],
+    watchouts:
+      'Beginner awkwardness tempts you back toward old, applauded habits. Stay clumsy for ninety days rather than retreating to a ceiling you already beat.',
+    bestFor: ['Career', 'Wealth'],
+  },
+  'NorthNode-IC': {
+    id: 'NorthNode-IC',
+    planet: 'NorthNode',
+    angle: 'IC',
+    title: 'North Node on the Imum Coeli',
+    theme: 'Claiming the home your future needs',
+    energy:
+      'Running from airport to inbox makes it easy to avoid asking where your actual life lives. With the North Node anchored beneath your lower meridian, trajectory turns inward—pulling you toward chosen community, deeper roots, and a private floor sturdy enough to hold the next decade.',
+    opportunities: [
+      'Walk neighborhoods asking where you could imagine four seasons—not just a photogenic long weekend.',
+      'Pour real time into shared tables, local anchors, and domestic stability that nourishes long-arc work.',
+    ],
+    watchouts:
+      'Addiction to constant public output resists slowing down. Give private life the same fierce commitment you hand your calendar.',
+    bestFor: ['Peace', 'Love'],
+  },
+  'NorthNode-ASC': {
+    id: 'NorthNode-ASC',
+    planet: 'NorthNode',
+    angle: 'ASC',
+    title: 'North Node on the Ascendant',
+    theme: 'Meeting the next version of yourself',
+    energy:
+      'Part of you keeps waiting for someone else’s nod before claiming the life sitting right in front of you. Along your rising North Node horizon, borrowed scripts stop working—solo walks feel bracing and sharp, your voice drops an octave into clarity, and self-directed momentum kicks awake.',
+    opportunities: [
+      'Travel solo, open an independent studio practice, and test daily rhythms chosen purely by your own compass.',
+      'Catch every moment polite compromise tries to mute your appetite—and choose cleanly for yourself instead.',
+    ],
+    watchouts:
+      'Fast personal evolution rattles old circles and familiar routines. Move at a humane pace without apologizing for outgrowing yesterday.',
+    bestFor: ['Nomad', 'Career'],
+  },
+  'NorthNode-DSC': {
+    id: 'NorthNode-DSC',
+    planet: 'NorthNode',
+    angle: 'DSC',
+    title: 'North Node on the Descendant',
+    theme: 'Fateful allies who bend your arc',
+    energy:
+      'Hyper-independence kept you safe, and now it is quietly capping how far you can go. Where the North Node meets your western horizon, destiny walks in wearing someone else’s shoes—unexpected allies, collaborators, and partners widen your horizon far beyond solo grit.',
+    opportunities: [
+      'Step into collaborative studios, salon dinners, and joint trips with people from completely unfamiliar worlds.',
+      'Let someone else carry half the map—real interdependence unlocks chapters solo effort cannot reach.',
+    ],
+    watchouts:
+      'Defaulting to "I’ll just do it myself" closes the exact doors this latitude opens. Stay receptive while keeping your own compass steady.',
+    bestFor: ['Love', 'Nomad'],
   },
 };
 
@@ -893,6 +1094,8 @@ export const PARCHMENT_PLANET_COLORS: Record<Planet, string> = {
   Uranus: '#1B6B5F',
   Neptune: '#4A3F82',
   Pluto: '#6E2C42',
+  Chiron: '#8A4535',
+  NorthNode: '#256B62',
 };
 
 /**
@@ -910,6 +1113,8 @@ export const PLANET_GLYPHS: Record<Planet, string> = {
   Uranus: '♅',
   Neptune: '♆',
   Pluto: '♇',
+  Chiron: '⚷',
+  NorthNode: '☊',
 };
 
 /**
@@ -931,83 +1136,28 @@ export const ZODIAC_GLYPHS: Record<ZodiacSign, string> = {
   Pisces: '♓\uFE0E',
 };
 
-export type LifeLensId = 'highlights' | 'love' | 'career' | 'luck' | 'peace' | 'all';
-
-export interface LifeLensPreset {
-  id: LifeLensId;
-  label: string;
-  subtitle: string;
-  planets: Planet[];
-  angles: Angle[];
-}
-
-/**
- * Curated viewing lenses that declutter the map into intentional stories.
- * Default "highlights" surfaces the core bright meridians and horizon curves.
- */
-export const LIFE_LENS_PRESETS: readonly LifeLensPreset[] = [
-  {
-    id: 'highlights',
-    label: 'Signature Story',
-    subtitle: 'Sun, Moon, Venus & Jupiter across MC and complete horizon curves',
-    planets: ['Sun', 'Moon', 'Venus', 'Jupiter'],
-    angles: ['MC', 'ASC', 'DSC'],
-  },
-  {
-    id: 'love',
-    label: 'Love & Connection',
-    subtitle: 'Venus, Moon & Sun along complete relationship horizons',
-    planets: ['Venus', 'Moon', 'Sun', 'Jupiter'],
-    angles: ['DSC', 'ASC', 'IC'],
-  },
-  {
-    id: 'career',
-    label: 'Career & Calling',
-    subtitle: 'Sun, Jupiter, Saturn & Mars along public meridians and horizons',
-    planets: ['Sun', 'Jupiter', 'Saturn', 'Mars', 'Mercury'],
-    angles: ['MC', 'ASC', 'DSC'],
-  },
-  {
-    id: 'luck',
-    label: 'Growth & Opportunity',
-    subtitle: 'Jupiter, Sun & Venus for expansive horizons',
-    planets: ['Jupiter', 'Sun', 'Venus', 'Uranus'],
-    angles: ['MC', 'ASC', 'DSC', 'IC'],
-  },
-  {
-    id: 'peace',
-    label: 'Calm & Sanctuary',
-    subtitle: 'Moon, Venus, Neptune & Jupiter on home roots and horizons',
-    planets: ['Moon', 'Venus', 'Neptune', 'Jupiter'],
-    angles: ['IC', 'ASC', 'DSC'],
-  },
-  {
-    id: 'all',
-    label: 'Full Atlas',
-    subtitle: 'All 10 planetary bodies across all 4 angles',
-    planets: [...PLANET_ORDER],
-    angles: [...ANGLE_ORDER],
-  },
-] as const;
+// LIFE_LENS_PRESETS, LifeLensId, and LifeLensPreset are re-exported from './lenses' above.
 
 const PARAN_ANGLE_VERBS: Record<Angle, string> = {
-  MC: 'overhead in public life',
-  IC: 'anchored beneath your private roots',
-  ASC: 'rising through everyday presence',
-  DSC: 'setting across shared encounters',
+  MC: 'crowning public ambition',
+  IC: 'anchored beneath private roots',
+  ASC: 'rising through everyday instinct',
+  DSC: 'setting across close encounters',
 };
 
 const PARAN_PLANET_NOUNS: Record<Planet, string> = {
-  Sun: 'vitality and clarity',
-  Moon: 'belonging and emotional rhythm',
-  Mercury: 'curiosity and dialogue',
-  Venus: 'grace and reciprocity',
-  Mars: 'initiative and candid drive',
-  Jupiter: 'breadth and optimism',
-  Saturn: 'craft and steady structure',
-  Uranus: 'originality and fresh momentum',
-  Neptune: 'imagination and soft atmosphere',
-  Pluto: 'depth and lasting renewal',
+  Sun: 'vitality and clear spotlight',
+  Moon: 'belonging and emotional pulse',
+  Mercury: 'sharp voice and live exchange',
+  Venus: 'ease and magnetic warmth',
+  Mars: 'nerve and unfiltered drive',
+  Jupiter: 'breadth and generous tailwind',
+  Saturn: 'spine and earned mastery',
+  Uranus: 'originality and sudden freedom',
+  Neptune: 'imagination and twilight atmosphere',
+  Pluto: 'truth and irreversible renewal',
+  Chiron: 'honest repair and hard-won wisdom',
+  NorthNode: 'future calling and uncharted pull',
 };
 
 /**
@@ -1019,139 +1169,607 @@ export function getParanNarrative(
   pB: Planet,
   aB: Angle,
 ): { headline: string; body: string } {
-  const headline = `${pA} ${aA} × ${pB} ${aB}`;
+  const labelA = PLANET_COLORS[pA].label;
+  const labelB = PLANET_COLORS[pB].label;
+  const headline = `${labelA} ${aA} × ${labelB} ${aB}`;
   if (pA === pB) {
     return {
       headline,
-      body: `Along this latitude band, ${pA} speaks twice—linking ${PARAN_ANGLE_VERBS[aA]} with ${PARAN_ANGLE_VERBS[aB]}. Themes of ${PARAN_PLANET_NOUNS[pA]} tend to echo across both personal posture and surrounding places.`,
+      body: `Across this entire parallel of latitude, ${labelA} echoes twice—linking ${PARAN_ANGLE_VERBS[aA]} directly with ${PARAN_ANGLE_VERBS[aB]}. Themes of ${PARAN_PLANET_NOUNS[pA]} color both your inner posture and the rooms you walk into.`,
     };
   }
   const motifA = PARAN_PLANET_NOUNS[pA];
   const motifB = PARAN_PLANET_NOUNS[pB];
   return {
     headline,
-    body: `This crossing weaves ${pA} (${PARAN_ANGLE_VERBS[aA]}) together with ${pB} (${PARAN_ANGLE_VERBS[aB]}). Across this entire parallel of latitude, places invite a distinctive pairing of ${motifA} with ${motifB}—useful as a subtle cultural cue alongside nearby meridian lines.`,
+    body: `This latitude crossing braids ${labelA} (${PARAN_ANGLE_VERBS[aA]}) directly into ${labelB} (${PARAN_ANGLE_VERBS[aB]}). Everywhere along this belt of Earth, ${motifA} meets ${motifB}—adding a second harmonic undercurrent beneath your nearby lines.`,
   };
 }
 
 const RELOCATED_ASC_NARRATIVES: Record<ZodiacSign, string> = {
   Aries:
-    'With Aries rising here, daily life favors brisk starts, straightforward candor, and the freedom to break trail rather than wait for permission.',
+    'With Aries rising here, hesitation drops off your shoulders—you move first, speak straight, and break trail instead of waiting for permission.',
   Taurus:
-    'With Taurus rising here, your pace naturally steadies around tactile comfort, honest craft, good meals, and unhurried coastal or garden routines.',
+    'With Taurus rising here, your nervous system settles into steady ground—good food, real textures, and solid daily rhythms matter more than speed.',
   Gemini:
-    'With Gemini rising here, curiosity steers the week—expect lively bookshops, quick banter, changing itineraries, and nimble exchanges across neighborhoods.',
+    'With Gemini rising here, your mind switches into stereo—bookshops, sharp banter, changing itineraries, and fast exchanges keep the week electric.',
   Cancer:
-    'With Cancer rising here, places register through warmth, memory, and domestic calm; trusted cafés and quiet residential streets quickly feel like anchors.',
+    'With Cancer rising here, places land straight in memory and feeling—trusted cafés and residential streets become emotional anchors within days.',
   Leo:
-    'With Leo rising here, expressive confidence comes forward more easily, inviting generous storytelling, daylight gatherings, and unmistakable personal style.',
+    'With Leo rising here, self-editing steps back—your warmth, storytelling, and personal style walk into the room before you say a word.',
   Virgo:
-    'With Virgo rising here, attention sharpens toward craft, thoughtful routines, well-edited spaces, and the quiet satisfaction of learning how things work.',
+    'With Virgo rising here, attention locks onto precision and order—clean routines, sharp editing, and tangible improvement give every day backbone.',
   Libra:
-    'With Libra rising here, aesthetic balance and sociable grace color first impressions, drawing you toward graceful plazas, collaborative art, and fair dialogue.',
+    'With Libra rising here, grace and proportion lead first impressions—beautiful squares, real dialogue, and magnetic partnerships open doors effortlessly.',
   Scorpio:
-    'With Scorpio rising here, surface small talk fades in favor of depth, privacy, keen observation, and places with layered history beneath the facade.',
+    'With Scorpio rising here, small talk loses its grip—your radar for what is unspoken turns razor-sharp, and depth replaces polite performance.',
   Sagittarius:
-    'With Sagittarius rising here, horizons feel noticeably wider—travel, philosophy, cross-cultural humor, and outdoor vistas spark easy momentum.',
+    'With Sagittarius rising here, walls feel lower and skies wider—big questions, humor, and spontaneous leaps carry you farther than careful plans.',
   Capricorn:
-    'With Capricorn rising here, composure and long-arc focus rise to the fore, favoring classic architecture, disciplined projects, and earned reliability.',
+    'With Capricorn rising here, composure and long-arc resolve take the lead—rooms read your authority early, rewarding discipline over flash.',
   Aquarius:
-    'With Aquarius rising here, originality breathes freely; eccentric cafés, forward-looking design circles, and spacious independence feel right at home.',
+    'With Aquarius rising here, conformity stops sticking—eccentric circles, original ideas, and spacious independence feel completely natural.',
   Pisces:
-    'With Pisces rising here, sensory nuance softens the edges of everyday hurry, enriching music, waterfront walks, imagination, and quiet empathy.',
+    'With Pisces rising here, harsh edges dissolve—music, water, twilight light, and vivid empathy guide how you read every street.',
 };
 
 const RELOCATED_MC_NARRATIVES: Record<ZodiacSign, string> = {
   Aries:
-    'An Aries Midheaven spotlights independent initiative, pioneering ventures, and work that thrives when you move decisively on fresh ideas.',
+    'An Aries Midheaven pushes you to lead from the front—pioneering ventures and bold solo decisions carry your name fastest.',
   Taurus:
-    'A Taurus Midheaven rewards tangible craftsmanship, patient stewardship, culinary or visual arts, and steady value built without frantic noise.',
+    'A Taurus Midheaven rewards tangible permanence—design, food, physical value, and steady stewardship outlast noisy hype.',
   Gemini:
-    'A Gemini Midheaven puts writing, teaching, media, translation, and agile synthesis at the center of how your contributions travel.',
+    'A Gemini Midheaven puts writing, media, teaching, and agile synthesis at the center of how your voice travels.',
   Cancer:
-    'A Cancer Midheaven elevates hospitality, community storytelling, caregiving leadership, and creative projects rooted in shared memory.',
+    'A Cancer Midheaven turns empathy into leadership—hospitality, storytelling, and rooms people genuinely trust carry your signature.',
   Leo:
-    'A Leo Midheaven brings warmth and unmistakable visibility to public roles—ideal for presenting, directing, performing, or championing heart-led work.',
+    'A Leo Midheaven pulls your work straight into daylight—directing, performing, presenting, and heart-led authority refuse to hide.',
   Virgo:
-    'A Virgo Midheaven refines reputation through precision, editorial rigor, research, and practical improvements others quietly rely on.',
+    'A Virgo Midheaven builds reputation through precision—editorial rigor, research, and practical mastery others quietly rely on.',
   Libra:
-    'A Libra Midheaven favors design, diplomacy, curation, partnerships, and spaces where proportion and mutual goodwill shape the outcome.',
+    'A Libra Midheaven elevates curation, design, diplomacy, and partnerships where aesthetic instinct and fairness steer the room.',
   Scorpio:
-    'A Scorpio Midheaven draws public focus toward deep investigation, archival craft, psychological insight, and turning complex chapters into clarity.',
+    'A Scorpio Midheaven draws public focus toward deep investigation, psychology, and turning tangled chapters into undeniable clarity.',
   Sagittarius:
-    'A Sagittarius Midheaven expands vocation across borders—publishing, education, cultural exchange, and big-picture strategy flourish here.',
+    'A Sagittarius Midheaven stretches vocation across borders—publishing, teaching, strategy, and expansive vision thrive here.',
   Capricorn:
-    'A Capricorn Midheaven underscores enduring architecture, institutional leadership, and patient mastery designed to stand well past a single season.',
+    'A Capricorn Midheaven builds lasting architecture—institutional authority and patient mastery designed to stand well past a single season.',
   Aquarius:
-    'An Aquarius Midheaven points toward inventive systems, civic design, collective networks, and work that reimagines outdated conventions.',
+    'An Aquarius Midheaven points toward inventive systems, collective networks, and original work that rewrites outdated rules.',
   Pisces:
-    'A Pisces Midheaven frames public life through cinema, sound, compassionate service, and poetic work that communicates beyond literal headlines.',
+    'A Pisces Midheaven frames public work through cinema, sound, compassion, and poetic resonance that reaches past literal headlines.',
 };
 
 export function getRelocatedSignNarrative(sign: ZodiacSign, angle: 'ASC' | 'MC'): string {
   return angle === 'ASC' ? RELOCATED_ASC_NARRATIVES[sign] : RELOCATED_MC_NARRATIVES[sign];
 }
 
-const TRANSIT_CHAPTER_NOTES: Record<Planet, Record<Angle, string>> = {
-  Sun: {
-    MC: 'A brief daylight spotlight on visible goals, presentations, and taking pride in current work.',
-    IC: 'A quiet seasonal check-in around home comfort, sunlight, and personal recovery.',
-    ASC: 'A crisp refresh of personal pace, vitality, and how you introduce your current chapter.',
-    DSC: 'A warm window for shared enthusiasm, collaboration, and straightforward dialogue.',
+// ============================================================================
+// V5 Helper 1: Relocated Rising Alter-Ego Shift Narrative (Natal -> Relocated)
+// ============================================================================
+
+const NATAL_HABIT_BY_SIGN: Record<
+  ZodiacSign,
+  { armor: string; atHome: string; homecoming: string }
+> = {
+  Aries: {
+    armor: 'Aries urgency',
+    atHome: 'At home, you charge straight at friction before checking whether the fight is even yours.',
+    homecoming: 'Your directness and instinct to move first land cleanly on this street without needing translation.',
   },
-  Moon: {
-    MC: 'Everyday mood and public responsibilities briefly overlap; honor shifting energy calmly.',
-    IC: 'A restorative pause suited to cooking simply, resting well, and tending private space.',
-    ASC: 'Heightened sensory awareness makes ambient light, neighborhoods, and routines stand out.',
-    DSC: 'Gentle hospitality and attentive listening set the tone in one-on-one company.',
+  Taurus: {
+    armor: 'Taurus caution',
+    atHome: 'At home, you hold your ground carefully and wait for proof before risking comfort.',
+    homecoming: 'Your grounded pace and hunger for tangible beauty sync straight into the rhythm of daily life here.',
   },
-  Mercury: {
-    MC: 'Timely writing, pitching, or learning moments sharpen how your ideas land publicly.',
-    IC: 'A thoughtful stretch for journaling, reorganizing records, and clarifying home plans.',
-    ASC: 'Quick conversations, curious detours, and fresh errands spark nimble insight.',
-    DSC: 'Constructive feedback and lively back-and-forth clear up small misunderstandings.',
+  Gemini: {
+    armor: 'Gemini mental static',
+    atHome: 'At home, your mind runs three conversations ahead of the room.',
+    homecoming: 'Your quick wit and appetite for live exchange feel native to the tempo of these streets.',
   },
-  Venus: {
-    MC: 'Pleasant creative momentum highlights aesthetic polish, gracious hosting, and warm rapport.',
-    IC: 'A lovely cue for beautifying your living space and savoring unhurried evenings indoors.',
-    ASC: 'Ease, style, and small sensory pleasures feel effortless to notice and share.',
-    DSC: 'Affectionate reciprocity and artful conversation soften busy weeks into memorable meals.',
+  Cancer: {
+    armor: 'Cancer guard',
+    atHome: 'At home, you scan the emotional weather of every room before checking your own pulse.',
+    homecoming: 'Your emotional radar and instinct for genuine warmth recognize familiar shelter immediately.',
   },
-  Mars: {
-    MC: 'Focused drive accelerates visible milestones; temper urgency with steady pacing.',
-    IC: 'Restless domestic energy channels best into reorganizing rooms, hiking, or clearing clutter.',
-    ASC: 'Brisk stamina invites active outings, candid decisions, and bold first steps.',
-    DSC: 'Spirited contrast sparks honest negotiations when both sides respect clear boundaries.',
+  Leo: {
+    armor: 'Leo performance',
+    atHome: 'At home, you feel the unspoken pressure to keep the room bright even when you are tired.',
+    homecoming: 'Your natural warmth and unmistakable presence take up their full space without apology.',
   },
-  Jupiter: {
-    MC: 'An expansive chapter opening wider horizons in vocation, teaching, publishing, or cross-cultural reach.',
-    IC: 'Generous shelter energy favors roomier surroundings, welcoming hospitality, and renewed optimism at home.',
-    ASC: 'Buoyant perspective encourages longer journeys, open curiosity, and welcoming invitations.',
-    DSC: 'Memorable introductions and generous collaborations bring fresh breadth to your map.',
+  Virgo: {
+    armor: 'Virgo self-editing',
+    atHome: 'At home, you edit yourself three times before letting an imperfect sentence out.',
+    homecoming: 'Your eye for detail and devotion to doing things cleanly feel respected rather than nitpicked.',
   },
+  Libra: {
+    armor: 'Libra diplomacy',
+    atHome: 'At home, you smooth the edges of a room automatically before anyone asks.',
+    homecoming: 'Your aesthetic instinct and gift for effortless rapport match the social cadence here.',
+  },
+  Scorpio: {
+    armor: 'Scorpio vigilance',
+    atHome: 'At home, you keep your cards close and read every subtext twice.',
+    homecoming: 'Your appetite for depth and zero tolerance for fake small talk feel completely at ease.',
+  },
+  Sagittarius: {
+    armor: 'Sagittarius restlessness',
+    atHome: 'At home, you already have one eye on the horizon before unpacking.',
+    homecoming: 'Your open stride, blunt humor, and hunger for wider skies meet no unnecessary walls.',
+  },
+  Capricorn: {
+    armor: 'Capricorn armor',
+    atHome: 'At home, you shoulder the room’s logistics and composure before anyone asks.',
+    homecoming: 'Your spine, restraint, and long-arc ambition earn immediate trust on arrival.',
+  },
+  Aquarius: {
+    armor: 'Aquarius detachment',
+    atHome: 'At home, you watch the room from a half-step back to protect your independence.',
+    homecoming: 'Your originality and allergy to stale rules finally have room to breathe out loud.',
+  },
+  Pisces: {
+    armor: 'Pisces blur',
+    atHome: 'At home, you absorb everyone’s mood until your own edges go foggy.',
+    homecoming: 'Your imagination and emotional depth land softly in streets that don’t rush them.',
+  },
+};
+
+const RELOCATED_AWAKENING_BY_SIGN: Record<
+  ZodiacSign,
+  { wheel: string; shift: string }
+> = {
+  Aries: {
+    wheel: 'Your Aries nerve takes the wheel.',
+    shift: 'hesitation evaporates, your stride sharpens, and you act on clean instinct instead of waiting for consensus.',
+  },
+  Taurus: {
+    wheel: 'Your Taurus steadiness takes the wheel.',
+    shift: 'the rush drops out of your chest, sensory pleasure slows your week down, and solid ground feels worth savoring.',
+  },
+  Gemini: {
+    wheel: 'Your Gemini wit takes the wheel.',
+    shift: 'every walk sparks live banter, fresh ideas arrive mid-sentence, and lightness replaces heavy over-planning.',
+  },
+  Cancer: {
+    wheel: 'Your Cancer heart takes the wheel.',
+    shift: 'defenses soften, favorite cafés feel like anchors within days, and belonging matters more than status.',
+  },
+  Leo: {
+    wheel: 'Your Leo warmth walks straight into the light.',
+    shift: 'self-editing loosens its grip—rooms respond to your heat, candor, and presence rather than polished perfection.',
+  },
+  Virgo: {
+    wheel: 'Your Virgo clarity takes the wheel.',
+    shift: 'static clears out, routines click into crisp focus, and mastering real details feels deeply calming.',
+  },
+  Libra: {
+    wheel: 'Your Libra magnetism takes the wheel.',
+    shift: 'rough edges smooth out, aesthetic delight sharpens your eye, and conversation opens doors without force.',
+  },
+  Scorpio: {
+    wheel: 'Your Scorpio instinct takes the wheel.',
+    shift: 'small talk loses its pull, your radar for what is unspoken turns razor-sharp, and you feel strangely relieved not to perform.',
+  },
+  Sagittarius: {
+    wheel: 'Your Sagittarius appetite takes the wheel.',
+    shift: 'walls feel lower, laughter lands bigger, and taking a bold leap feels lighter than playing it safe.',
+  },
+  Capricorn: {
+    wheel: 'Your Capricorn backbone takes the wheel.',
+    shift: 'fluff drops away, rooms read your composure before you speak, and long-term authority feels natural to hold.',
+  },
+  Aquarius: {
+    wheel: 'Your Aquarius freedom takes the wheel.',
+    shift: 'borrowed expectations stop sticking, eccentric rooms feel electric, and living off-script feels effortless.',
+  },
+  Pisces: {
+    wheel: 'Your Pisces intuition takes the wheel.',
+    shift: 'hard timelines soften at the corners, music and light land straight in your chest until you remember how it feels to be unguarded.',
+  },
+};
+
+/**
+ * Generates an arresting before -> after relocated Rising ("alter-ego") shift narrative
+ * comparing the user's natal Ascendant with their relocated Ascendant in `cityName`.
+ * Handles both sign shifts and same-sign homecomings cleanly.
+ */
+export function getRelocatedRisingShiftNarrative(
+  natalSign: ZodiacSign,
+  relocatedSign: ZodiacSign,
+  cityName: string,
+): RelocatedShiftNarrative {
+  const natal = NATAL_HABIT_BY_SIGN[natalSign];
+
+  if (natalSign === relocatedSign) {
+    return {
+      headline: `No alter-ego needed—${cityName} meets your ${natalSign} Rising head-on.`,
+      body: `Your Ascendant stays anchored in ${natalSign} here, so you don’t have to translate who you are for the street. ${natal.homecoming} What changes in ${cityName} isn’t your outer instinct—it’s the planetary lines and house emphasis turning up the volume on what is already yours.`,
+    };
+  }
+
+  const relocated = RELOCATED_AWAKENING_BY_SIGN[relocatedSign];
+  return {
+    headline: `Your ${natal.armor} steps back. ${relocated.wheel}`,
+    body: `${natal.atHome} In ${cityName}, your rising horizon shifts from ${natalSign} to ${relocatedSign}: ${relocated.shift}`,
+  };
+}
+
+// ============================================================================
+// V5 Helper 2: Past City Retrospective "Goosebumps Proof" Receipt
+// ============================================================================
+
+const PAST_CITY_BY_PLANET: Record<
+  Planet,
+  {
+    toneLabel: string;
+    headlines: Record<Angle, (city: string) => string>;
+    chapterMeaning: Record<Angle, string>;
+    proofCloser: string;
+    reflectionPrompt: (city: string) => string;
+  }
+> = {
   Saturn: {
-    MC: 'A formative season for distilling ambition, strengthening craft, and committing to durable standards.',
-    IC: 'Quiet structural work around foundations, simplicity, and realistic long-term roots.',
-    ASC: 'Measured discipline trims distractions so posture, routines, and priorities grow clearer.',
-    DSC: 'Honest agreements and steady follow-through deepen relationships built for longevity.',
-  },
-  Uranus: {
-    MC: 'Unexpected pivots refresh creative direction, inviting original formats and agile experimentation.',
-    IC: 'Shifting definitions of home spark creative upgrades, flexible stays, or freeing old habits.',
-    ASC: 'A brisk electric breeze invites candid self-expression and unscripted detours.',
-    DSC: 'Unconventional voices rearrange familiar expectations and bring lively sparks of novelty.',
-  },
-  Neptune: {
-    MC: 'Imaginative nuance softens rigid metrics—music, film, and contemplative design speak louder; keep terms written clearly.',
-    IC: 'Dreamy sanctuary tones favor waterfront rest, creative reflection, and gentle sleep rituals.',
-    ASC: 'Porous sensitivity enriches artistic absorption; simple daily boundaries keep focus lucid.',
-    DSC: 'Poetic empathy softens connections; pair wonder with steady, grounded observation.',
+    toneLabel: 'SATURN CRUCIBLE',
+    headlines: {
+      MC: (c) => `No wonder ${c} felt like a test you couldn’t fail.`,
+      IC: (c) => `No wonder ${c} felt heavier behind closed doors than anyone saw.`,
+      ASC: (c) => `No wonder ${c} asked you to grow up twice as fast.`,
+      DSC: (c) => `No wonder relationships in ${c} never stayed casual.`,
+    },
+    chapterMeaning: {
+      MC: 'That chapter was never built for easy applause—it was pressure-testing your spine and proving what you can carry when nobody rescues you.',
+      IC: 'That chapter stripped away makeshift comfort so you could see what real emotional roots actually require.',
+      ASC: 'That chapter cut away small talk and shortcuts until your real discipline and self-respect stepped forward.',
+      DSC: 'That chapter stress-tested promises early so you could tell who truly stays when winter hits.',
+    },
+    proofCloser: 'You didn’t imagine the weight. It was literally on your meridian.',
+    reflectionPrompt: (c) =>
+      `What part of your backbone did ${c} force you to build—and what weight from that chapter are you finally allowed to put down?`,
   },
   Pluto: {
-    MC: 'A deep chapter of editing away superficial roles in favor of focused, enduring substance.',
-    IC: 'Slow inner excavation helps retire outgrown domestic patterns and rebuild quiet resilience.',
-    ASC: 'Concentrated presence cuts through surface noise, inviting honest reinvention.',
-    DSC: 'Candid encounters strip away polite gloss and invite lasting mutual understanding.',
+    toneLabel: 'PLUTO ALCHEMY',
+    headlines: {
+      MC: (c) => `No wonder ${c} burned away the path you thought you wanted.`,
+      IC: (c) => `No wonder ${c} brought buried memories straight to the surface.`,
+      ASC: (c) => `No wonder you didn’t leave ${c} as the same person who arrived.`,
+      DSC: (c) => `No wonder the people you met in ${c} still echo in your bones.`,
+    },
+    chapterMeaning: {
+      MC: 'That chapter refused cosmetic titles—it tore down an outgrown career script so real leverage could replace it.',
+      IC: 'That chapter wasn’t bad luck; it was an excavation clearing out private patterns you had outlived.',
+      ASC: 'That chapter shed an old skin completely, turning every room into a mirror for your real voltage.',
+      DSC: 'That chapter bypassed polite surfaces completely, using unforgettable mirrors to expose what you actually stand for.',
+    },
+    proofCloser: 'You didn’t imagine the intensity. You were standing straight inside an alchemy corridor.',
+    reflectionPrompt: (c) =>
+      `Which old version of yourself ended in ${c}—and what undeniable truth survived the fire?`,
+  },
+  Mars: {
+    toneLabel: 'MARS VOLTAGE',
+    headlines: {
+      MC: (c) => `No wonder ${c} ran your ambition at a hundred miles an hour.`,
+      IC: (c) => `No wonder you could never fully exhale behind closed doors in ${c}.`,
+      ASC: (c) => `No wonder ${c} kept your pulse wired from the week you landed.`,
+      DSC: (c) => `No wonder sparks and friction shared the exact same wire in ${c}.`,
+    },
+    chapterMeaning: {
+      MC: 'That chapter poured jet fuel on momentum—great for shipping bold moves, unforgiving when you needed real rest.',
+      IC: 'That chapter kept your nervous system half-laced in running shoes, pushing you to break out of stagnant walls.',
+      ASC: 'That chapter burned off hesitation fast, turning up both your courage and your impatience.',
+      DSC: 'That chapter drew unfiltered, high-charge people who woke up your boundaries whether you asked or not.',
+    },
+    proofCloser: 'You didn’t imagine the urgency. Mars was humming straight through that longitude.',
+    reflectionPrompt: (c) =>
+      `Where did ${c}’s voltage wake up your nerve—and where did it simply leave your nervous system frayed?`,
+  },
+  Venus: {
+    toneLabel: 'VENUS HARMONY',
+    headlines: {
+      MC: (c) => `No wonder your taste and work caught light so easily in ${c}.`,
+      IC: (c) => `No wonder everyday mornings in ${c} felt too lovely to rush.`,
+      ASC: (c) => `No wonder your armor dropped the moment you reached ${c}.`,
+      DSC: (c) => `No wonder connection felt effortless in ${c}.`,
+    },
+    chapterMeaning: {
+      MC: 'That chapter showed you what happens when beauty, warmth, and proportion open doors faster than strain.',
+      IC: 'That chapter softened chronic hurry and reminded your body how deeply sweetness and sanctuary refuel you.',
+      ASC: 'That chapter lowered your guard so charm, ease, and pleasure arrived without you auditioning for them.',
+      DSC: 'That chapter let you experience warmth meeting you halfway—instead of carrying 80% of the room alone.',
+    },
+    proofCloser: 'That ease wasn’t a fluke. Venus was woven straight into your sky there.',
+    reflectionPrompt: (c) =>
+      `What part of you felt easiest to love in ${c}—and how do you invite that rhythm back into your week now?`,
+  },
+  Jupiter: {
+    toneLabel: 'JUPITER EXPANSION',
+    headlines: {
+      MC: (c) => `No wonder doors opened bigger in ${c}.`,
+      IC: (c) => `No wonder ${c} gave you room to exhale and think larger.`,
+      ASC: (c) => `No wonder luck seemed to meet you halfway in ${c}.`,
+      DSC: (c) => `No wonder the people you met in ${c} widened your whole map.`,
+    },
+    chapterMeaning: {
+      MC: 'That chapter stretched your sense of scale past local ceilings, matching bold timing with real openings.',
+      IC: 'That chapter loosened scarcity in your chest and handed you a wider, luckier floor to stand on.',
+      ASC: 'That chapter put a tailwind at your back—strangers, detours, and big leaps landed lighter than usual.',
+      DSC: 'That chapter brought generous allies whose perspective doubled what you dared to picture next.',
+    },
+    proofCloser: 'That momentum wasn’t random—Jupiter was amplifying your horizon right overhead.',
+    reflectionPrompt: (c) =>
+      `Which bold leap felt obvious in ${c} that still deserves more space in your life today?`,
+  },
+  Sun: {
+    toneLabel: 'SOLAR CLARITY',
+    headlines: {
+      MC: (c) => `No wonder ${c} pulled you out from behind the curtain.`,
+      IC: (c) => `No wonder ${c} lit up your private life from the inside.`,
+      ASC: (c) => `No wonder you felt unmistakably awake in ${c}.`,
+      DSC: (c) => `No wonder the right people saw you so clearly in ${c}.`,
+    },
+    chapterMeaning: {
+      MC: 'That chapter stopped letting you shrink—your voice, output, and conviction stepped straight into daylight.',
+      IC: 'That chapter poured warmth into home life and reminded you how strong you feel when nobody is grading you.',
+      ASC: 'That chapter switched on direct vitality, making you quicker to initiate and harder to overlook.',
+      DSC: 'That chapter reflected your brightest self back through lively company and mutual respect.',
+    },
+    proofCloser: 'That clarity wasn’t coincidence. Your natal Sun was literally crossing that sky.',
+    reflectionPrompt: (c) =>
+      `What felt natural to claim in ${c} that you still shrink back from elsewhere?`,
+  },
+  Moon: {
+    toneLabel: 'LUNAR MIRROR',
+    headlines: {
+      MC: (c) => `No wonder your mood and work felt inseparable in ${c}.`,
+      IC: (c) => `No wonder ${c} felt like memory before you even unpacked.`,
+      ASC: (c) => `No wonder every street in ${c} hit you straight in the chest.`,
+      DSC: (c) => `No wonder closeness formed so fast in ${c}.`,
+    },
+    chapterMeaning: {
+      MC: 'That chapter wired your emotional radar straight into public life, rewarding work with a human pulse.',
+      IC: 'That chapter spoke straight to your nervous system—familiar, nostalgic, and deeply tender.',
+      ASC: 'That chapter turned your sensory awareness all the way up so light, weather, and moods landed vividly.',
+      DSC: 'That chapter dissolved small talk quickly, drawing intimate conversations and soft hospitality.',
+    },
+    proofCloser: 'You weren’t being overly sensitive. Your natal Moon was directly touching that horizon.',
+    reflectionPrompt: (c) =>
+      `What emotional need did ${c} bring to the surface that still asks for a real place in your life?`,
+  },
+  Mercury: {
+    toneLabel: 'MERCURY CURRENT',
+    headlines: {
+      MC: (c) => `No wonder your ideas raced faster in ${c}.`,
+      IC: (c) => `No wonder ${c} turned your private hours into a thinking chamber.`,
+      ASC: (c) => `No wonder every walk in ${c} sparked a new plan.`,
+      DSC: (c) => `No wonder one conversation in ${c} shifted your whole outlook.`,
+    },
+    chapterMeaning: {
+      MC: 'That chapter sharpened how you wrote, pitched, and connected dots out loud.',
+      IC: 'That chapter pulled restless mental tabs inward until notebooks and private inquiry made sense.',
+      ASC: 'That chapter turned street motion into mental fuel, keeping your wit sharp and your eyes wide open.',
+      DSC: 'That chapter brought nimble minds across your table who challenged stale assumptions mid-sentence.',
+    },
+    proofCloser: 'That mental hum was mapped right into your coordinates.',
+    reflectionPrompt: (c) =>
+      `Which idea or conversation from ${c} still refuses to leave you alone?`,
+  },
+  Uranus: {
+    toneLabel: 'URANUS AWAKENING',
+    headlines: {
+      MC: (c) => `No wonder ${c} broke your original career script overnight.`,
+      IC: (c) => `No wonder home felt anything but predictable in ${c}.`,
+      ASC: (c) => `No wonder nothing went to plan in ${c}—and freed you anyway.`,
+      DSC: (c) => `No wonder the people you met in ${c} flipped your assumptions upside down.`,
+    },
+    chapterMeaning: {
+      MC: 'That chapter shook loose a safe track you had outgrown and pushed you toward an original lane.',
+      IC: 'That chapter rewrote what stability meant, trading borrowed templates for genuine air.',
+      ASC: 'That chapter wired serendipity into every week until stagnant habits had nowhere to hide.',
+      DSC: 'That chapter introduced electric outsiders who broke old agreements wide open.',
+    },
+    proofCloser: 'That plot twist wasn’t random static—Uranus was live on that horizon.',
+    reflectionPrompt: (c) =>
+      `What freedom did ${c} jolt awake that you refuse to surrender again?`,
+  },
+  Neptune: {
+    toneLabel: 'NEPTUNE REVERIE',
+    headlines: {
+      MC: (c) => `No wonder ${c} made ordinary ambition feel half-real.`,
+      IC: (c) => `No wonder ${c} felt like stepping inside a twilight dream.`,
+      ASC: (c) => `No wonder ${c} felt cinematic—and hard to hold with both hands.`,
+      DSC: (c) => `No wonder romance and longing blurred together in ${c}.`,
+    },
+    chapterMeaning: {
+      MC: 'That chapter dissolved rigid plans in favor of art, intuition, and subtle creative drift.',
+      IC: 'That chapter wrapped everyday life in sea fog and silence, asking speed to loosen its grip.',
+      ASC: 'That chapter thinned the border between you and the street, heightening wonder and porosity alike.',
+      DSC: 'That chapter pulled you into poetic, soulful mirrors that asked you to tell devotion apart from projection.',
+    },
+    proofCloser: 'You didn’t imagine that dreamlike haze—Neptune was resting directly on your angle.',
+    reflectionPrompt: (c) =>
+      `What part of ${c} was genuine magic—and what part was a mirage you can see clearly now?`,
+  },
+  Chiron: {
+    toneLabel: 'CHIRON REPAIR',
+    headlines: {
+      MC: (c) => `No wonder ${c} turned your hardest lesson into your real voice.`,
+      IC: (c) => `No wonder ${c} touched an old family nerve—and began mending it.`,
+      ASC: (c) => `No wonder ${c} made pretending to be bulletproof impossible.`,
+      DSC: (c) => `No wonder someone in ${c} mirrored an old bruise straight into daylight.`,
+    },
+    chapterMeaning: {
+      MC: 'That chapter stripped away polished armor until lived honesty became your strongest public gift.',
+      IC: 'That chapter surfaced a tender root so you could finally tend it instead of outrunning it.',
+      ASC: 'That chapter taught you how disarming plain, unarmored presence really is.',
+      DSC: 'That chapter used candid one-on-one mirrors to loosen a relational pattern you carried for years.',
+    },
+    proofCloser: 'That rawness had a reason—Chiron was passing straight across your sky there.',
+    reflectionPrompt: (c) =>
+      `What old bruise surfaced in ${c} that has now become wisdom you carry with steadier hands?`,
+  },
+  NorthNode: {
+    toneLabel: 'NODAL CROSSROADS',
+    headlines: {
+      MC: (c) => `No wonder ${c} pulled you toward a future you hadn’t planned.`,
+      IC: (c) => `No wonder ${c} rewrote what home meant for your next decade.`,
+      ASC: (c) => `No wonder ${c} felt like a hinge between two versions of you.`,
+      DSC: (c) => `No wonder the people you met in ${c} felt strangely fateful.`,
+    },
+    chapterMeaning: {
+      MC: 'That chapter nudged you past safe repetition toward the uncharted work your future required.',
+      IC: 'That chapter pulled you away from constant motion toward roots built for who you are becoming.',
+      ASC: 'That chapter broke borrowed scripts so your own trajectory could finally take the lead.',
+      DSC: 'That chapter brought allies across your path who bent the arc of the years that followed.',
+    },
+    proofCloser: 'That feeling of strange timing wasn’t accidental—your Lunar North Node runs right through here.',
+    reflectionPrompt: (c) =>
+      `Looking back, how did ${c} bend your trajectory toward the person you are today?`,
+  },
+};
+
+const ANGLE_LONG_LABEL: Record<Angle, string> = {
+  MC: 'Midheaven',
+  IC: 'home meridian',
+  ASC: 'rising horizon',
+  DSC: 'Descendant',
+};
+
+/**
+ * Generates an emotionally arresting retrospective "Past City Proof" receipt explaining
+ * WHY a city the user already lived in or visited felt the way it did, grounded in
+ * exact planetary proximity, relocated rising shift, and paran latitude crossings.
+ */
+export function getPastCityProofNarrative(
+  cityScore: CityScoreResult,
+  diff: RelocatedDiffResult | null,
+  paransCount: number,
+): PastCityProofNarrative {
+  const city = cityScore.city.name;
+  const primary = cityScore.influences[0] ?? null;
+
+  const risingClause =
+    diff && diff.natalChart.ascSign !== diff.relocatedChart.ascSign
+      ? ` with your rising sign shifted from ${diff.natalChart.ascSign} to ${diff.relocatedChart.ascSign}`
+      : diff
+        ? ` with your natal ${diff.relocatedChart.ascSign} Rising holding steady`
+        : '';
+
+  const paranClause =
+    paransCount > 0
+      ? ` and ${paransCount} latitude ${paransCount === 1 ? 'crossing' : 'crossings'} threading that same parallel`
+      : '';
+
+  if (primary) {
+    const entry = PAST_CITY_BY_PLANET[primary.planet];
+    const distKm = Math.round(primary.distanceKm);
+    const planetLabel = PLANET_COLORS[primary.planet].label;
+    const angleLabel = ANGLE_LONG_LABEL[primary.angle];
+    const keyShift = diff?.keyShifts[0];
+    const shiftLine = keyShift
+      ? ` Even your ${PLANET_COLORS[keyShift.planet].label} relocated into your ${keyShift.relocatedHouse}${keyShift.relocatedHouse === 1 ? 'st' : keyShift.relocatedHouse === 2 ? 'nd' : keyShift.relocatedHouse === 3 ? 'rd' : 'th'} house there.`
+      : '';
+
+    return {
+      headline: entry.headlines[primary.angle](city),
+      verdict: `You were ${distKm} km from your ${planetLabel} ${angleLabel}${risingClause}${paranClause}. ${entry.chapterMeaning[primary.angle]}${shiftLine} ${entry.proofCloser}`,
+      reflectionPrompt: entry.reflectionPrompt(city),
+      toneLabel: entry.toneLabel,
+    };
+  }
+
+  const closest = cityScore.closestLine;
+  const closestNote = closest
+    ? ` Your nearest planetary meridian—${PLANET_COLORS[closest.planet].label} ${closest.angle}—sits ${Math.round(closest.distanceKm)} km away, leaving only a distant whisper.`
+    : '';
+
+  if (diff && diff.natalChart.ascSign !== diff.relocatedChart.ascSign) {
+    return {
+      headline: `${city} didn’t shout—it reshaped your footing through ${diff.relocatedChart.ascSign} Rising.`,
+      verdict: `No major planetary line cuts within 350 km of ${city}${paranClause}, which is why life there probably felt breathable or transitional rather than melodramatic.${closestNote} What subtly changed your days was your Ascendant shifting from ${diff.natalChart.ascSign} into ${diff.relocatedChart.ascSign}—rearranging which houses stepped onto center stage.`,
+      reflectionPrompt: `When a city lets you breathe without a loud planetary pull, what did you notice yourself building—or avoiding—in ${city}?`,
+      toneLabel: paransCount > 0 ? 'LATITUDE PARAN BAND' : 'OPEN HORIZON',
+    };
+  }
+
+  return {
+    headline: `No wonder ${city} felt like an open chapter—the sky stepped back and let you drive.`,
+    verdict: `No major planetary line passes within 350 km of ${city}${paranClause}.${closestNote} Unmarked cities act like neutral ground: rather than forcing a crisis or hand-delivering lightning, they mirror back the exact rhythms, habits, and people you chose on your own terms.`,
+    reflectionPrompt: `Without a strong celestial push in ${city}, what did that season reveal about what you choose when nobody is steering you?`,
+    toneLabel: paransCount > 0 ? 'LATITUDE PARAN BAND' : 'OPEN HORIZON',
+  };
+}
+
+const TRANSIT_CHAPTER_NOTES: Record<Planet, Record<Angle, string>> = {
+  Sun: {
+    MC: 'A bright daylight spotlight lands on visible work—step forward and let your name sit cleanly on what you built.',
+    IC: 'Warmth turns inward toward home, sunlight, and deep nervous-system recovery.',
+    ASC: 'Vitality snaps crisp and immediate; reset your pace and introduce your current chapter without hesitation.',
+    DSC: 'Shared enthusiasm and lively company mirror back the momentum ready to grow in you.',
+  },
+  Moon: {
+    MC: 'Your emotional radar and public roles overlap closely—honor shifting energy instead of forcing robotic output.',
+    IC: 'A soft exhale pulls you homeward toward simple meals, real sleep, and private roots.',
+    ASC: 'Light, street cadence, and ambient moods register twice as vividly—choose calm rooms between busy hours.',
+    DSC: 'Warm hospitality and open listening bring fast closeness in one-on-one company.',
+  },
+  Mercury: {
+    MC: 'Words carry extra leverage—pitch, publish, or negotiate while your articulation lands razor-sharp.',
+    IC: 'Mental tabs settle indoors; clear records, fill notebooks, and sort domestic plans cleanly.',
+    ASC: 'Quick detours and chance conversations spark sudden clarity while you stay in motion.',
+    DSC: 'Lively back-and-forth clears stale assumptions and hands you the phrase you were missing.',
+  },
+  Venus: {
+    MC: 'Aesthetic polish, charm, and creative timing open public doors with unusual ease.',
+    IC: 'Private rooms beg for beauty, warm lamps, and slow evenings shared with people you adore.',
+    ASC: 'Armor drops easily—style, warmth, and small sensory delights arrive without chasing.',
+    DSC: 'Affectionate reciprocity turns ordinary meals into magnetic, memorable company.',
+  },
+  Mars: {
+    MC: 'Drive spikes sharply around visible goals—channel that voltage into clear milestones rather than office friction.',
+    IC: 'Restless heat stirs indoors; move your body hard and clear cluttered spaces before irritability flares.',
+    ASC: 'Courage outruns doubt—take the bold first step while your stride runs fast and candid.',
+    DSC: 'Direct, high-spark encounters wake up honest boundaries when both sides stay fair.',
+  },
+  Jupiter: {
+    MC: 'Wider horizons swing open in vocation, publishing, or cross-border reach—say yes to the room one size bigger.',
+    IC: 'Generous shelter energy expands home life, hospitality, and inner optimism.',
+    ASC: 'A rare tailwind lightens big leaps, long journeys, and welcoming introductions.',
+    DSC: 'Generous allies and expansive partnerships double the scale of what you dare picture.',
+  },
+  Saturn: {
+    MC: 'Ambition turns serious—commit to durable mastery that outlives quick applause.',
+    IC: 'Foundations ask for honest boundaries, simpler anchors, and stone-solid domestic structure.',
+    ASC: 'Distractions fall away so posture, schedule, and real priorities lock into place.',
+    DSC: 'Relationships show their true weight—keep promises built for winter, release what wobbles.',
+  },
+  Uranus: {
+    MC: 'A sudden pivot breaks a stale career mold and clears space for original work.',
+    IC: 'Home refuses rigid scripts—flexible stays or an abrupt change bring overdue air.',
+    ASC: 'Electric serendipity rearranges stale routines and wakes up candid autonomy.',
+    DSC: 'Unconventional voices enter sideways and jolt predictable bonds awake.',
+  },
+  Neptune: {
+    MC: 'Imagination outruns spreadsheets—art and intuition lead, so put every practical agreement in writing.',
+    IC: 'Twilight, water, and real sleep call louder than errands—let hurry melt off your edges.',
+    ASC: 'High-definition sensitivity enriches art and empathy; protect clear boundaries against ambient stress.',
+    DSC: 'Poetic longing deepens connection—let ordinary weeks confirm what magical first nights promise.',
+  },
+  Pluto: {
+    MC: 'Cosmetic roles burn off, leaving the one calling and real leverage you can no longer ignore.',
+    IC: 'Old private scripts surface to be retired cleanly so a truer home can take root.',
+    ASC: 'Concentrated presence slices through surface noise and sheds an outgrown skin.',
+    DSC: 'Unfiltered mirrors strip away polite gloss, forging deep trust or clean closure.',
+  },
+  Chiron: {
+    MC: 'Lived honesty ripens into real public authority—your scars become the exact wisdom others trust.',
+    IC: 'Old private tender spots loosen without force when met with warmth and steady routines.',
+    ASC: 'Dropping rehearsed armor disarms rooms and softens how you carry past chapters.',
+    DSC: 'Candid mirrors foster mutual repair when you meet each other as equals, not projects.',
+  },
+  NorthNode: {
+    MC: 'Unfamiliar leadership and stretch rooms pull you past the reputation you already mastered.',
+    IC: 'Redefining home and chosen anchors lays the floor for your next decade.',
+    ASC: 'Borrowed scripts stop fitting, pulling a braver, self-directed self into the open.',
+    DSC: 'Unexpected allies bend your trajectory farther than solo grit ever could.',
   },
 };
 
@@ -1159,25 +1777,92 @@ export function getTransitNarrative(planet: Planet, angle: Angle): string {
   return TRANSIT_CHAPTER_NOTES[planet][angle];
 }
 
-const DIM_PLAIN_LABEL: Record<Dimension, string> = {
-  Career: 'work and creative visibility',
-  Love: 'connection and companionship',
-  Wealth: 'momentum and opportunity',
-  Peace: 'rest, calm, and restoration',
-  Nomad: 'curiosity and movement',
+const DIM_VIBE_TAGS: Record<Dimension, string> = {
+  Career: 'Visible Momentum',
+  Love: 'Magnetic Warmth',
+  Wealth: 'Open Horizons',
+  Peace: 'Deep Exhale',
+  Nomad: 'Electric Discovery',
 };
 
-const DIM_VIBE_TAGS: Record<Dimension, string> = {
-  Career: 'Creative Momentum',
-  Love: 'Warm Connection',
-  Wealth: 'Open Horizons',
-  Peace: 'Restorative Calm',
-  Nomad: 'Restless Discovery',
+const CITY_VERDICT_HOOK: Record<Planet, Record<Angle, string>> = {
+  Sun: {
+    MC: 'hiding behind modesty stops working—your ambition steps straight into daylight and rooms remember your name.',
+    IC: 'warmth switches on behind closed doors—private mornings and sunlit tables refuel you deeper than applause ever could.',
+    ASC: 'you walk onto the pavement unmistakably awake—posture sharper, voice clearer, and hesitation gone.',
+    DSC: 'the right company brings your brightest self out across the table without you forcing the spark.',
+  },
+  Moon: {
+    MC: 'your emotional radar becomes your public edge—work lands hardest when it carries real human pulse.',
+    IC: 'your shoulders drop before you even unpack—dusk streets and familiar stillness pull your nervous system out of overdrive.',
+    ASC: 'light, weather, and street cadence land straight in your chest, sharpening intuition from day one.',
+    DSC: 'small talk fades early—meals stretch late and closeness forms without the usual wall.',
+  },
+  Mercury: {
+    MC: 'your sharpest ideas finally catch the room—writing, pitching, and live exchange turn directly into momentum.',
+    IC: 'racing mental tabs settle into a clear study—scattered notes and private questions finally click into order.',
+    ASC: 'your mind wakes up the second your shoes hit the street—every walk sparks a conversation that shifts your plans.',
+    DSC: 'quick minds meet yours mid-sentence, turning casual café tables into genuine turning points.',
+  },
+  Venus: {
+    MC: 'taste and proportion open doors faster than strain—rooms soften before you even pitch.',
+    IC: 'ordinary mornings feel too lovely to rush—domestic beauty and slow tables remind you what living tastes like.',
+    ASC: 'your armor drops without trying—strangers meet you halfway and ease stops feeling like something to earn.',
+    DSC: 'you stop auditioning to be liked—warmth arrives unforced, and connection meets you while you are simply living.',
+  },
+  Mars: {
+    MC: 'hesitation burns off on arrival—you can ship a year’s work in a season if you pace the voltage.',
+    IC: 'stagnant routines crack open fast—built for a fierce reset, brutal when you only want deep sleep.',
+    ASC: 'courage hits before doubt wakes up—your stride speeds up and blunt clarity replaces waiting.',
+    DSC: 'chemistry and friction share the exact same wire—bold people wake up your backbone and refuse polite apathy.',
+  },
+  Jupiter: {
+    MC: 'local ceilings stop holding—generous timing, wider stages, and cross-border openings meet your stride.',
+    IC: 'scarcity loosens in your chest—spacious rooms, wide skies, and warm hospitality give you room to dream bigger.',
+    ASC: 'life feels like walking into a tailwind—humor comes easy and strangers hand you doors you didn’t know were unlocked.',
+    DSC: 'generous allies and worldly encounters double the scale of what you dare imagine next.',
+  },
+  Saturn: {
+    MC: 'nobody hands out shortcuts—this longitude tests what you can build when no one is clapping, forging authority that lasts.',
+    IC: 'comfort never arrives cheap—solitude clears clutter fast until you build real roots from stone.',
+    ASC: 'small talk falls flat and excuses evaporate—humbling early on, formidable for the spine it gives you.',
+    DSC: 'casual promises cool fast while commitments get tested early—keep the people who show up in winter.',
+  },
+  Uranus: {
+    MC: 'safe career scripts snap open—sudden pivots and original rooms pull you into work that finally fits your mind.',
+    IC: 'home stops following anyone else’s blueprint—flexible stays and sudden turns bring overdue air.',
+    ASC: 'routine breaks open overnight—serendipity rewires your week faster than careful itineraries ever could.',
+    DSC: 'eccentric allies walk in sideways and wake up conversations that had gone numb.',
+  },
+  Neptune: {
+    MC: 'imagination outruns rigid metrics—film, music, and poetic work thrive, so put practical deals in writing.',
+    IC: 'sea fog, lamplight, and silence soften chronic speed until your nervous system remembers stillness.',
+    ASC: 'color, sound, and mood land in high definition—magical for art, porous if you skip boundaries.',
+    DSC: 'unspoken tenderness melts defenses fast—savor the poetry while letting ordinary Tuesdays confirm what is real.',
+  },
+  Pluto: {
+    MC: 'cosmetic ambition burns off overnight—power dynamics sit near the surface, demanding real substance.',
+    IC: 'old ghosts unpack early—an intense, clarifying chapter that retires habits you already outlived.',
+    ASC: 'rooms feel your presence before you speak—magnetism runs high and every season sheds an old skin.',
+    DSC: 'relationships refuse to stay polite for long—mirrors run deep, unforgiving of half-truths and unforgettable.',
+  },
+  Chiron: {
+    MC: 'hard-won honesty outshines polished perfection—the lessons you paid for become your most trusted voice.',
+    IC: 'an old private ache finally finds warm light, turning memory into steadier sanctuary.',
+    ASC: 'taking off the armor disarms the whole street—plain self-acceptance opens warmer rooms than rehearsed poise.',
+    DSC: 'candid one-on-one mirrors mend relational patterns you carried far too long.',
+  },
+  NorthNode: {
+    MC: 'a calling waits just past the résumé you already mastered—say yes to the room that stretches your edge.',
+    IC: 'trajectory turns inward, pulling you toward roots and chosen people built for your next decade.',
+    ASC: 'borrowed scripts fall away until you step straight into the version of yourself you’ve been circling.',
+    DSC: 'fateful allies cross your path and bend the arc of your next five years past solo grit.',
+  },
 };
 
 /**
- * Plain-English "Start with the answer" summary for any scored destination.
- * Written strictly for cultural reflection and exploratory inspiration.
+ * 4-Part Goosebumps verdict for any scored destination—anchored directly in the
+ * tightest active line and exact kilometer orb, free of Mad-Libs concatenation.
  */
 export function getCityAnswerSummary(score: CityScoreResult): {
   verdict: string;
@@ -1188,26 +1873,22 @@ export function getCityAnswerSummary(score: CityScoreResult): {
     (a, b) => b[1] - a[1],
   );
   const topDim = rankedDims[0][0];
-  const secondDim = rankedDims[1][0];
   const primaryInf = score.influences[0];
   const cityName = score.city.name;
   const vibeTag = score.city.vibe ?? DIM_VIBE_TAGS[topDim];
 
   if (primaryInf) {
     const interp = getLineInterpretation(primaryInf.planet, primaryInf.angle);
+    const planetLabel = PLANET_COLORS[primaryInf.planet].label;
+    const angleLabel = ANGLE_LONG_LABEL[primaryInf.angle];
     const distRounded = Math.round(primaryInf.distanceKm);
-    const proximity =
+    const distanceClause =
       distRounded < 80
-        ? `right along your ${primaryInf.planet} ${primaryInf.angle} line (${distRounded} km)`
-        : `within orb of your ${primaryInf.planet} ${primaryInf.angle} line (${distRounded} km)`;
-    const toneLead =
-      score.overallScore >= 72
-        ? `${cityName} stands out clearly for ${DIM_PLAIN_LABEL[topDim]} and ${DIM_PLAIN_LABEL[secondDim]}`
-        : score.overallScore >= 58
-          ? `${cityName} brings a textured blend for ${DIM_PLAIN_LABEL[topDim]}`
-          : `${cityName} offers a lively, growth-oriented contrast around ${DIM_PLAIN_LABEL[topDim]}`;
+        ? `With your ${planetLabel} ${angleLabel} crossing ${distRounded} km from ${cityName}`
+        : `With your ${planetLabel} ${angleLabel} passing ${distRounded} km from ${cityName}`;
+    const mirror = CITY_VERDICT_HOOK[primaryInf.planet][primaryInf.angle];
     return {
-      verdict: `${toneLead}, sitting ${proximity}. ${interp.theme}.`,
+      verdict: `${distanceClause}, ${mirror}`,
       vibeTag,
       watchOut: interp.watchouts,
     };
@@ -1216,18 +1897,19 @@ export function getCityAnswerSummary(score: CityScoreResult): {
   const closest = score.closestLine;
   if (closest) {
     const interp = getLineInterpretation(closest.planet, closest.angle);
+    const planetLabel = PLANET_COLORS[closest.planet].label;
     const distRounded = Math.round(closest.distanceKm);
     return {
-      verdict: `${cityName} sits outside the tight 350 km line orb—so daily life feels calm and unforced here, with a gentle echo from ${closest.planet} ${closest.angle} (${distRounded} km away).`,
-      vibeTag: score.city.vibe ?? 'Balanced Canvas',
-      watchOut: `Because no major line passes directly overhead, rely on lived climate, budget, and community fit alongside this subtle backdrop. ${interp.watchouts}`,
+      verdict: `${cityName} sits beyond your tight 350 km line orb—the sky steps back so daily life stays breathable and self-authored, with only a distant echo of ${planetLabel} ${closest.angle} (${distRounded} km away).`,
+      vibeTag: score.city.vibe ?? 'Open Canvas',
+      watchOut: `Unmarked cities let your lived habits, climate fit, and chosen circle steer the chapter. ${interp.watchouts}`,
     };
   }
 
   return {
-    verdict: `${cityName} reads as an open, neutral canvas in this chart, ideal for shaping routines around practical comfort rather than heightened planetary contrast.`,
-    vibeTag: score.city.vibe ?? 'Neutral Canvas',
+    verdict: `${cityName} opens as uncluttered ground in your birth sky—no meridian pushes your tempo, leaving you free to write the chapter at your own cadence.`,
+    vibeTag: score.city.vibe ?? 'Open Horizon',
     watchOut:
-      'Use planetary maps as reflective travel inspiration rather than fixed rules—on-the-ground visits always carry the final word.',
+      'When the sky stays still, notice how your body responds to the light, the streets, and the people you choose first.',
   };
 }

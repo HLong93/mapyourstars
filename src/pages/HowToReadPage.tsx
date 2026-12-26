@@ -16,6 +16,7 @@ import {
 } from '../data/interpretations';
 import { CELEBRITY_PRESETS } from '../data/celebrityPresets';
 import rawCities from '../data/relocationCities.json';
+import { planetToRoute } from '../seo/routesManifest';
 
 export type EditorialRoute =
   | '/'
@@ -585,16 +586,16 @@ export function HowToReadPage(props: SeoPageProps = {}) {
           <header style={{ paddingBottom: '36px' }}>
             <h1>How to read an astrocartography map</h1>
             <p className="mys-mono-lead">
-              An astrocartography map projects the ten classical celestial bodies at the exact
-              instant of birth onto Earth&rsquo;s surface—tracing forty lines where each body stood
-              overhead, underfoot, rising, or setting. This field guide walks through the four
-              primary angles, orb distance, birth-time sensitivity, and deeper celestial layers:
-              paran crossings, relocated charts, local space azimuths, the solar terminator, and
-              2027 outer-planet transits.
+              An astrocartography map projects twelve celestial bodies at the exact instant of birth
+              onto Earth&rsquo;s surface—tracing 48 planetary lines (10 classical planets plus
+              Chiron and the True North Node) where each body stood overhead, underfoot, rising, or
+              setting. This field guide walks through the four primary angles, orb distance,
+              birth-time sensitivity, and deeper celestial layers: paran crossings, relocated
+              charts, local space azimuths, the solar terminator, and 2027 outer-planet transits.
             </p>
             <nav className="mys-mono-toc" aria-label="Guide contents">
               <a href="#angles-heading">Four angles</a>
-              <a href="#planets-heading">Ten planets</a>
+              <a href="#planets-heading">Twelve bodies</a>
               <a href="#orb-heading">Orb attenuation</a>
               <a href="#parans-heading">Paran crossings</a>
               <a href="#relocated-heading">Relocated charts</a>
@@ -602,6 +603,7 @@ export function HowToReadPage(props: SeoPageProps = {}) {
               <a href="#terminator-heading">Solar terminator</a>
               <a href="#transits-heading">2027 transits</a>
               <a href="#sensitivity-heading">Birth-time drift</a>
+              <a href="#explore-guides-heading">All 12 planet guides</a>
             </nav>
           </header>
 
@@ -785,15 +787,16 @@ export function HowToReadPage(props: SeoPageProps = {}) {
             </div>
           </section>
 
-          {/* 2. Ten Celestial Bodies */}
+          {/* 2. Twelve Celestial Bodies */}
           <section className="mys-mono-section" aria-labelledby="planets-heading">
             <div className="mys-mono-prose">
-              <h2 id="planets-heading">Ten celestial bodies at a glance</h2>
+              <h2 id="planets-heading">Twelve celestial bodies at a glance</h2>
               <p>
                 Pigment distinguishes <em>which</em> celestial body you are reading, while stroke
                 style distinguishes <em>which angle</em> it holds. In the Atlas Studio, the default
                 Highlights lens surfaces just the most legible story lines first so you can explore
-                without visual clutter before toggling all forty trajectories.
+                without visual clutter before toggling all 48 trajectories (including Chiron and
+                the True North Node). Click any body below to read its complete four-angle guide.
               </p>
             </div>
 
@@ -825,7 +828,12 @@ export function HowToReadPage(props: SeoPageProps = {}) {
                             verticalAlign: 'middle',
                           }}
                         />
-                        <span style={{ fontWeight: 500 }}>{planet}</span>
+                        <a
+                          href={planetToRoute(planet)}
+                          style={{ fontWeight: 500, color: 'var(--ed-ink)', textDecoration: 'none' }}
+                        >
+                          {meta.label}
+                        </a>
                       </td>
                       <td className="mys-mono-muted">{meta.motif}</td>
                       <td>{mc}</td>
@@ -1243,6 +1251,150 @@ export function HowToReadPage(props: SeoPageProps = {}) {
             </div>
           </section>
 
+          {/* 10. Internal Link Grid: All 12 Planet Guides, Archive & Calculators */}
+          <section className="mys-mono-section" aria-labelledby="explore-guides-heading">
+            <div className="mys-mono-prose">
+              <h2 id="explore-guides-heading">
+                Deep-dive planet guides, calculators, and archive charts
+              </h2>
+              <p>
+                Continue from the foundational mechanics above into individual planetary line
+                monographs, specialized calculators, and Rodden-rated celebrity breakdowns:
+              </p>
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))',
+                gap: '10px',
+                marginTop: '18px',
+                marginBottom: '26px',
+              }}
+            >
+              {PLANET_ORDER.map((planet) => {
+                const pal = PLANET_COLORS[planet];
+                return (
+                  <a
+                    key={planet}
+                    href={planetToRoute(planet)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      padding: '10px 12px',
+                      backgroundColor: 'var(--ed-plate)',
+                      border: '1px solid var(--ed-rule)',
+                      color: 'var(--ed-ink)',
+                      textDecoration: 'none',
+                      fontSize: '0.88rem',
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: '8px',
+                        height: '8px',
+                        borderRadius: '50%',
+                        backgroundColor: pal.color,
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span style={{ color: pal.color }}>{pal.glyph}</span>
+                    <span>{pal.label} Line</span>
+                  </a>
+                );
+              })}
+            </div>
+
+            <div className="mys-mono-grid-2">
+              <div className="mys-mono-rule-item">
+                <h3>
+                  <a href="/lines" style={{ color: 'var(--ed-accent)', textDecoration: 'none' }}>
+                    All 48 Planetary Lines Index →
+                  </a>
+                </h3>
+                <p className="mys-mono-muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+                  Filter all 12 celestial bodies and 4 angles by Career, Love, Wealth, Peace, or
+                  Nomad focus.
+                </p>
+              </div>
+              <div className="mys-mono-rule-item">
+                <h3>
+                  <a
+                    href="/relocation-chart-calculator"
+                    style={{ color: 'var(--ed-accent)', textDecoration: 'none' }}
+                  >
+                    Relocation Chart Calculator →
+                  </a>
+                </h3>
+                <p className="mys-mono-muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+                  Compare natal vs. relocated Whole-Sign Rising signs, Midheaven shifts, and
+                  angular house placements.
+                </p>
+              </div>
+              <div className="mys-mono-rule-item">
+                <h3>
+                  <a
+                    href="/celebrities"
+                    style={{ color: 'var(--ed-accent)', textDecoration: 'none' }}
+                  >
+                    Rodden-Rated Celebrity Archive →
+                  </a>
+                </h3>
+                <p className="mys-mono-muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+                  Inspect real 48-line sanctuaries and crucible zones for Taylor Swift, Albert
+                  Einstein, Princess Diana, and Frida Kahlo.
+                </p>
+              </div>
+              <div className="mys-mono-rule-item">
+                <h3>
+                  <a
+                    href="/birthday-solar-return-map"
+                    style={{ color: 'var(--ed-accent)', textDecoration: 'none' }}
+                  >
+                    Birthday Solar Return Map →
+                  </a>
+                </h3>
+                <p className="mys-mono-muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+                  Solve your exact UTC Solar Return instant and rank 2026–2027 birthday travel
+                  cities across the globe.
+                </p>
+              </div>
+              <div className="mys-mono-rule-item">
+                <h3>
+                  <a
+                    href="/astrocartography-for-love"
+                    style={{ color: 'var(--ed-accent)', textDecoration: 'none' }}
+                  >
+                    Astrocartography for Love &amp; Couples →
+                  </a>
+                </h3>
+                <p className="mys-mono-muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+                  Explore Venus, Moon, and Descendant sanctuaries or compare 2–6 charts in{' '}
+                  <a href="/couples-astrocartography" style={{ color: 'var(--ed-accent)' }}>
+                    Couples Together Mode
+                  </a>
+                  .
+                </p>
+              </div>
+              <div className="mys-mono-rule-item">
+                <h3>
+                  <a
+                    href="/best-places-to-live-astrology"
+                    style={{ color: 'var(--ed-accent)', textDecoration: 'none' }}
+                  >
+                    Best Places to Live by Astrology →
+                  </a>
+                </h3>
+                <p className="mys-mono-muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+                  Rank 291 global destinations across 5 life dimensions with climate, budget, and
+                  safety filters.
+                </p>
+              </div>
+            </div>
+          </section>
+
           <div className="mys-mono-cta">
             <div style={{ maxWidth: '48ch' }}>
               <h2 style={{ fontSize: '1.7rem', marginBottom: '6px' }}>
@@ -1270,6 +1422,9 @@ export function HowToReadPage(props: SeoPageProps = {}) {
           astronomy.
         </span>
         <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
+          <a href="/lines">All 48 Lines</a>
+          <a href="/celebrities">Celebrities</a>
+          <a href="/relocation-chart-calculator">Relocation Calculator</a>
           <a href="/sample-report" onClick={(e) => handleEditorialRoute('/sample-report', props, e)}>
             Sample Report
           </a>

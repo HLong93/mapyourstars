@@ -6,7 +6,7 @@
   "description": "Free deterministic astrocartography calculator and interactive map built with VSOP87 astronomy engine.",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/prerender.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"
@@ -15,7 +15,6 @@
     "@types/three": "^0.188.0",
     "astronomy-engine": "^2.1.19",
     "lucide-react": "^0.475.0",
-    "maplibre-gl": "^5.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "three": "^0.188.0"

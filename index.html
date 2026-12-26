@@ -6,7 +6,7 @@
     <title>MapYourStars — Photorealistic 3D Celestial Astrocartography Atlas</title>
     <meta
       name="description"
-      content="Explore your personal sky across a living photorealistic 3D Earth and Vellum 2D atlas. Compute 40 planetary lines, paran crossings, relocated birth charts, local space rays, and 2027 transits locally in your browser with deterministic VSOP87 astronomy."
+      content="Explore your personal sky across a living photorealistic 3D Earth and Vellum 2D atlas. Compute 48 planetary lines (12 bodies x MC/IC/ASC/DSC incl. Chiron &amp; North Node), paran crossings, relocated birth charts, local space rays, and 2027 transits locally in your browser with deterministic VSOP87 astronomy."
     />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://mapyourstars.com/" />
@@ -21,7 +21,7 @@
     />
     <meta
       property="og:description"
-      content="Where on Earth do your stars come alive? Interactive 3D Earth astrocartography with 40 planetary lines, paran crossings, relocated birth charts, and collectible print editions."
+      content="Where on Earth do your stars come alive? Interactive 3D Earth astrocartography with 48 planetary lines (12 bodies x MC/IC/ASC/DSC incl. Chiron &amp; North Node), paran crossings, relocated birth charts, and collectible print editions."
     />
 
     <!-- Twitter -->
@@ -32,18 +32,26 @@
     />
     <meta
       name="twitter:description"
-      content="Explore your 40 planetary lines, relocated rising signs, and paran crossings on a living 3D Earth."
+      content="Explore your 48 planetary lines (12 bodies x MC/IC/ASC/DSC incl. Chiron &amp; North Node), relocated rising signs, and paran crossings on a living 3D Earth."
     />
 
     <meta name="theme-color" content="#050914" />
 
-    <!-- Bespoke Editorial & Horological Typography with graceful offline system fallbacks -->
+    <!-- Bespoke Editorial & Horological Typography with non-blocking load and offline system fallbacks -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Azeret+Mono:wght@400;500;600&family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,500;0,6..96,600;0,6..96,700;1,6..96,400&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Hanken+Grotesk:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Azeret+Mono:wght@400;500;600&family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,500;0,6..96,600;0,6..96,700;1,6..96,400&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Hanken+Grotesk:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
 
     <!-- Structured Data: WebApplication -->
     <script type="application/ld+json">
@@ -55,7 +63,7 @@
         "applicationCategory": "LifestyleApplication",
         "operatingSystem": "Web",
         "browserRequirements": "Requires JavaScript and WebGL-capable browser",
-        "description": "Interactive photorealistic 3D Earth and Vellum 2D astrocartography studio computing 40 planetary lines, paran crossings, relocated charts, local space rays, and outer-planet transits locally with deterministic VSOP87 astronomical algorithms.",
+        "description": "Interactive photorealistic 3D Earth and Vellum 2D astrocartography studio computing 48 planetary lines (12 bodies x MC/IC/ASC/DSC incl. Chiron & North Node), paran crossings, relocated charts, local space rays, and outer-planet transits locally with deterministic VSOP87 astronomical algorithms.",
         "offers": {
           "@type": "Offer",
           "price": "0",
@@ -63,7 +71,7 @@
         },
         "featureList": [
           "Interactive photorealistic 3D Celestial Earth and 2D Vellum Atlas modes",
-          "40 planetary lines (10 bodies x MC/IC/ASC/DSC) powered by deterministic VSOP87 astronomy",
+          "48 planetary lines (12 bodies x MC/IC/ASC/DSC incl. Chiron & North Node) powered by deterministic VSOP87, Keplerian Chiron, and Meeus lunar-node astronomy",
           "Birth-moment Solar Terminator shadow, Paran Crossings, Local Space rays, and 2027 transits",
           "Live Relocated Nativity Wheel with Whole-Sign ASC/MC shifts",
           "Live horological birth-time sensitivity scrubber",

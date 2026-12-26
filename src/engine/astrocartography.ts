@@ -35,6 +35,8 @@ export const PLANETS: readonly Planet[] = [
   'Uranus',
   'Neptune',
   'Pluto',
+  'Chiron',
+  'NorthNode',
 ] as const;
 
 export const ANGLES: readonly Angle[] = ['MC', 'IC', 'ASC', 'DSC'] as const;
@@ -64,7 +66,7 @@ const MERIDIAN_LAT_MAX = 89.5;
 const MERIDIAN_LAT_STEP = 2.5;
 const UNKNOWN_SAMPLE_HOURS = [2, 6, 10, 14, 18, 22] as const;
 
-const PLANET_TO_BODY: Record<Planet, Astronomy.Body> = {
+export const PLANET_TO_BODY: Partial<Record<Planet, Astronomy.Body>> = {
   Sun: Astronomy.Body.Sun,
   Moon: Astronomy.Body.Moon,
   Mercury: Astronomy.Body.Mercury,
@@ -76,6 +78,229 @@ const PLANET_TO_BODY: Record<Planet, Astronomy.Body> = {
   Neptune: Astronomy.Body.Neptune,
   Pluto: Astronomy.Body.Pluto,
 };
+
+// JPL/MPC J2000 osculating Keplerian elements for 2060 Chiron
+const CHIRON_A = 13.698;
+const CHIRON_E = 0.3792;
+const CHIRON_SQRT_1_MINUS_E2 = Math.sqrt(1 - CHIRON_E * CHIRON_E);
+const CHIRON_I_RAD = 6.931 * DEG2RAD;
+const CHIRON_OMEGA_NODE_RAD = 209.328 * DEG2RAD;
+const CHIRON_ARG_PERI_RAD = 339.32 * DEG2RAD;
+const CHIRON_TP_JD = 2450128.2;
+const CHIRON_PERIOD_DAYS = 18518.18;
+const CHIRON_MEAN_MOTION = (2 * Math.PI) / CHIRON_PERIOD_DAYS;
+
+const CHIRON_COS_O = Math.cos(CHIRON_OMEGA_NODE_RAD);
+const CHIRON_SIN_O = Math.sin(CHIRON_OMEGA_NODE_RAD);
+const CHIRON_COS_W = Math.cos(CHIRON_ARG_PERI_RAD);
+const CHIRON_SIN_W = Math.sin(CHIRON_ARG_PERI_RAD);
+const CHIRON_COS_I = Math.cos(CHIRON_I_RAD);
+const CHIRON_SIN_I = Math.sin(CHIRON_I_RAD);
+
+const CHIRON_PX = CHIRON_COS_O * CHIRON_COS_W - CHIRON_SIN_O * CHIRON_SIN_W * CHIRON_COS_I;
+const CHIRON_PY = CHIRON_SIN_O * CHIRON_COS_W + CHIRON_COS_O * CHIRON_SIN_W * CHIRON_COS_I;
+const CHIRON_PZ = CHIRON_SIN_W * CHIRON_SIN_I;
+const CHIRON_QX = -CHIRON_COS_O * CHIRON_SIN_W - CHIRON_SIN_O * CHIRON_COS_W * CHIRON_COS_I;
+const CHIRON_QY = -CHIRON_SIN_O * CHIRON_SIN_W + CHIRON_COS_O * CHIRON_COS_W * CHIRON_COS_I;
+const CHIRON_QZ = CHIRON_COS_W * CHIRON_SIN_I;
+
+const ROT_ECL_EQJ = Astronomy.Rotation_ECL_EQJ();
+const DEFAULT_GEOCENTRIC_OBSERVER = new Astronomy.Observer(0, 0, 0);
+
+function norm360(deg: number): number {
+  const x = ((deg % 360) + 360) % 360;
+  return x >= 360 ? 0 : x;
+}
+
+/**
+ * Deterministic Keplerian local ephemeris for 2060 Chiron using JPL/MPC J2000 elements.
+ * Converts heliocentric J2000 ecliptic vector into J2000 equatorial (EQJ), subtracts Earth's
+ * heliocentric EQJ vector, and rotates to True Ecliptic of Date (ECT) & True Equator of Date (EQD).
+ */
+export function computeChironCoordinates(utcDate: Date): {
+  raHours: number;
+  decDeg: number;
+  eclipticLon: number;
+  eclipticLat: number;
+} {
+  const time = Astronomy.MakeTime(utcDate);
+  const jdTt = time.tt + 2451545.0;
+
+  let M = CHIRON_MEAN_MOTION * (jdTt - CHIRON_TP_JD);
+  M = ((M % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+
+  // Solve Kepler's equation M = E - e sin(E) via Newton-Raphson.
+  let E = M + CHIRON_E * Math.sin(M);
+  for (let iter = 0; iter < 12; iter++) {
+    const f = E - CHIRON_E * Math.sin(E) - M;
+    const fp = 1 - CHIRON_E * Math.cos(E);
+    const dE = f / fp;
+    E -= dE;
+    if (Math.abs(dE) < 1e-12) break;
+  }
+
+  const xOrb = CHIRON_A * (Math.cos(E) - CHIRON_E);
+  const yOrb = CHIRON_A * CHIRON_SQRT_1_MINUS_E2 * Math.sin(E);
+
+  const helioEcl = new Astronomy.Vector(
+    xOrb * CHIRON_PX + yOrb * CHIRON_QX,
+    xOrb * CHIRON_PY + yOrb * CHIRON_QY,
+    xOrb * CHIRON_PZ + yOrb * CHIRON_QZ,
+    time,
+  );
+
+  const helioEqj = Astronomy.RotateVector(ROT_ECL_EQJ, helioEcl);
+  const earthEqj = Astronomy.HelioVector(Astronomy.Body.Earth, time);
+  const geoEqj = new Astronomy.Vector(
+    helioEqj.x - earthEqj.x,
+    helioEqj.y - earthEqj.y,
+    helioEqj.z - earthEqj.z,
+    time,
+  );
+
+  const geoEct = Astronomy.RotateVector(Astronomy.Rotation_EQJ_ECT(time), geoEqj);
+  const eclipticLon = norm360(Math.atan2(geoEct.y, geoEct.x) * RAD2DEG);
+  const eclipticLat = Math.atan2(geoEct.z, Math.hypot(geoEct.x, geoEct.y)) * RAD2DEG;
+
+  const geoEqd = Astronomy.RotateVector(Astronomy.Rotation_EQJ_EQD(time), geoEqj);
+  const eq = Astronomy.EquatorFromVector(geoEqd);
+
+  return {
+    raHours: eq.ra,
+    decDeg: eq.dec,
+    eclipticLon,
+    eclipticLat,
+  };
+}
+
+/**
+ * Deterministic Meeus Astronomical Algorithms (Ch. 47) True Lunar Ascending Node ephemeris.
+ * Computes mean node + principal periodic lunar perturbations + nutation in longitude (β = 0°),
+ * then converts to geocentric true equatorial (RA, Dec) via true obliquity of date.
+ */
+export function computeNorthNodeCoordinates(utcDate: Date): {
+  raHours: number;
+  decDeg: number;
+  eclipticLon: number;
+  eclipticLat: number;
+} {
+  const time = Astronomy.MakeTime(utcDate);
+  const T = time.tt / 36525.0;
+  const T2 = T * T;
+  const T3 = T2 * T;
+  const T4 = T3 * T;
+
+  // Mean longitude of the Moon's ascending node (Meeus Ch. 47)
+  const omegaMean = norm360(
+    125.0445479 -
+      1934.1362891 * T +
+      0.0020754 * T2 +
+      T3 / 467441.0 -
+      T4 / 60616000.0,
+  );
+
+  // Fundamental Delaunay lunar/solar arguments (Meeus Ch. 47)
+  const D =
+    norm360(
+      297.8501921 +
+        445267.1114034 * T -
+        0.0018819 * T2 +
+        T3 / 545868.0 -
+        T4 / 113065000.0,
+    ) * DEG2RAD;
+  const M =
+    norm360(
+      357.5291092 +
+        35999.0502909 * T -
+        0.0001536 * T2 +
+        T3 / 24490000.0,
+    ) * DEG2RAD;
+  const Mp =
+    norm360(
+      134.9633964 +
+        477198.8675055 * T +
+        0.0087414 * T2 +
+        T3 / 69699.0 -
+        T4 / 14712000.0,
+    ) * DEG2RAD;
+  const F =
+    norm360(
+      93.272095 +
+        483202.0175233 * T -
+        0.0036539 * T2 -
+        T3 / 3526000.0 +
+        T4 / 863310000.0,
+    ) * DEG2RAD;
+
+  // Periodic perturbation terms for True Ascending Lunar Node
+  const deltaOmega =
+    -1.4979 * Math.sin(2 * (D - F)) -
+    0.15 * Math.sin(M) -
+    0.1226 * Math.sin(2 * D) +
+    0.1176 * Math.sin(2 * F) -
+    0.0801 * Math.sin(2 * (Mp - F));
+
+  const tilt = Astronomy.e_tilt(time);
+  const dpsiDeg = tilt.dpsi / 3600.0;
+  const eclipticLon = norm360(omegaMean + deltaOmega + dpsiDeg);
+
+  // Convert (λ, β = 0°) on True Ecliptic of Date to True Equator of Date (RA, Dec)
+  const eps = tilt.tobl * DEG2RAD;
+  const lam = eclipticLon * DEG2RAD;
+  const raRad = Math.atan2(Math.sin(lam) * Math.cos(eps), Math.cos(lam));
+  const decRad = Math.asin(clamp(Math.sin(eps) * Math.sin(lam), -1, 1));
+  const raHours = norm360(raRad * RAD2DEG) / 15;
+  const decDeg = decRad * RAD2DEG;
+
+  return {
+    raHours,
+    decDeg,
+    eclipticLon,
+    eclipticLat: 0,
+  };
+}
+
+/**
+ * Computes apparent true-equator-of-date (RA hours, Dec deg) for any of the 12 supported bodies.
+ */
+export function computeBodyEquatorial(
+  planet: Planet,
+  utcDate: Date,
+  observer: Astronomy.Observer = DEFAULT_GEOCENTRIC_OBSERVER,
+): { raHours: number; decDeg: number } {
+  if (planet === 'Chiron') {
+    const c = computeChironCoordinates(utcDate);
+    return { raHours: c.raHours, decDeg: c.decDeg };
+  }
+  if (planet === 'NorthNode') {
+    const n = computeNorthNodeCoordinates(utcDate);
+    return { raHours: n.raHours, decDeg: n.decDeg };
+  }
+  const body = PLANET_TO_BODY[planet]!;
+  const eq = Astronomy.Equator(body, utcDate, observer, true, true);
+  return { raHours: eq.ra, decDeg: eq.dec };
+}
+
+/**
+ * Computes apparent Tropical ecliptic longitude [0, 360) for any of the 12 supported bodies.
+ */
+export function computeBodyEclipticLon(planet: Planet, utcDate: Date): number {
+  if (planet === 'Sun') {
+    return norm360(Astronomy.SunPosition(utcDate).elon);
+  }
+  if (planet === 'Moon') {
+    return norm360(Astronomy.EclipticGeoMoon(utcDate).lon);
+  }
+  if (planet === 'Chiron') {
+    return computeChironCoordinates(utcDate).eclipticLon;
+  }
+  if (planet === 'NorthNode') {
+    return computeNorthNodeCoordinates(utcDate).eclipticLon;
+  }
+  const body = PLANET_TO_BODY[planet]!;
+  const vec = Astronomy.GeoVector(body, utcDate, true);
+  return norm360(Astronomy.Ecliptic(vec).elon);
+}
 
 /**
  * Normalizes any longitude in degrees into [-180, 180].
@@ -327,20 +552,18 @@ function buildHorizonSegments(
 }
 
 /**
- * Computes all 40 astrocartography planetary lines (10 celestial bodies × 4 angles)
- * for an exact UTC Date using the MIT-licensed VSOP87-based `astronomy-engine`.
+ * Computes all 48 astrocartography planetary lines (12 celestial bodies × 4 angles)
+ * for an exact UTC Date using VSOP87 `astronomy-engine` for the 10 planets plus
+ * deterministic Keplerian Chiron & Meeus Ch. 47 True Lunar North Node ephemerides.
  */
 export function computePlanetaryLines(utcDate: Date): PlanetaryLine[] {
-  const observer = new Astronomy.Observer(0, 0, 0);
+  const observer = DEFAULT_GEOCENTRIC_OBSERVER;
   const gmstHours = Astronomy.SiderealTime(utcDate); // Apparent Greenwich Sidereal Time [0, 24)
   const lines: PlanetaryLine[] = [];
 
   for (const planet of PLANETS) {
-    const body = PLANET_TO_BODY[planet];
     // True equator of date with aberration matches apparent sidereal time (GAST).
-    const eq = Astronomy.Equator(body, utcDate, observer, true, true);
-    const raHours = eq.ra;
-    const decDeg = eq.dec;
+    const { raHours, decDeg } = computeBodyEquatorial(planet, utcDate, observer);
 
     const mcLonDeg = normalizeLon((raHours - gmstHours) * 15);
     const icLonDeg = normalizeLon(mcLonDeg + 180);
@@ -390,7 +613,7 @@ export function computePlanetaryLines(utcDate: Date): PlanetaryLine[] {
 }
 
 /**
- * Convenience wrapper: converts a BirthInput (with IANA timezone) into UTC and computes all 40 lines.
+ * Convenience wrapper: converts a BirthInput (with IANA timezone) into UTC and computes all 48 lines.
  */
 export function computeChartFromBirthInput(birthInput: BirthInput): {
   timezone: TimezoneResolution;
@@ -421,6 +644,19 @@ const PLANET_BASE_AFFINITY: Record<Planet, AffinityProfile> = {
   Uranus: { Career: 8, Love: -4, Wealth: 4, Peace: -10, Nomad: 24 },
   Neptune: { Career: -4, Love: 10, Wealth: -4, Peace: 12, Nomad: 12 },
   Pluto: { Career: 12, Love: -6, Wealth: 8, Peace: -14, Nomad: 4 },
+  Chiron: { Career: 6, Love: 12, Wealth: 2, Peace: 14, Nomad: 8 },
+  NorthNode: { Career: 16, Love: 14, Wealth: 10, Peace: 8, Nomad: 14 },
+};
+
+const MALEFIC_ORB_KM = 120;
+const CRUCIBLE_ORB_KM = 90;
+const CRUCIBLE_OVERALL_CAP = 66;
+const MALEFIC_PLANETS = new Set<Planet>(['Saturn', 'Pluto', 'Mars']);
+const BENEFIC_ANCHOR_PLANETS = new Set<Planet>(['Jupiter', 'Venus', 'Sun']);
+const MALEFIC_SEVERITY: Partial<Record<Planet, number>> = {
+  Saturn: 1.0,
+  Pluto: 1.05,
+  Mars: 0.88,
 };
 
 const ANGLE_MULTIPLIERS: Record<Angle, Record<Dimension, number>> = {
@@ -449,7 +685,13 @@ function getLineContributions(
 }
 
 function classifyPolarity(planet: Planet): LineInfluence['polarity'] {
-  if (planet === 'Venus' || planet === 'Jupiter' || planet === 'Sun' || planet === 'Moon') {
+  if (
+    planet === 'Venus' ||
+    planet === 'Jupiter' ||
+    planet === 'Sun' ||
+    planet === 'Moon' ||
+    planet === 'NorthNode'
+  ) {
     return 'harmonious';
   }
   if (planet === 'Mars' || planet === 'Saturn' || planet === 'Pluto' || planet === 'Uranus') {
@@ -485,7 +727,10 @@ function averageScores(scores: DimensionScores): number {
 }
 
 /**
- * Scores a single city against a set of 40 planetary lines.
+ * Scores a single city against a set of 48 planetary lines.
+ * Detects exact angular malefic hits (Saturn/Pluto/Mars <= 120 km) that are not
+ * outweighed by a tight (<= 120 km) Jupiter/Venus/Sun line, applying an authentic
+ * friction penalty to overallScore and flagging dominant (< 90 km) hits as Crucibles.
  */
 export function scoreCity(lines: PlanetaryLine[], city: CityLocation): CityScoreResult {
   const rawSums: Record<Dimension, number> = {
@@ -539,17 +784,68 @@ export function scoreCity(lines: PlanetaryLine[], city: CityLocation): CityScore
     Nomad: finalizeScore(rawSums.Nomad),
   };
 
+  // Evaluate tight angular malefic friction (Malefic Stacking Paradox fix)
+  const tightMalefics = influences.filter(
+    (inf) => MALEFIC_PLANETS.has(inf.planet) && inf.distanceKm <= MALEFIC_ORB_KM,
+  );
+  const tightBenefics = influences.filter(
+    (inf) => BENEFIC_ANCHOR_PLANETS.has(inf.planet) && inf.distanceKm <= MALEFIC_ORB_KM,
+  );
+
+  const bestTightMalefic = tightMalefics[0] ?? null;
+  const bestTightBenefic = tightBenefics[0] ?? null;
+  const isUnmitigatedMalefic = Boolean(
+    bestTightMalefic &&
+      (!bestTightBenefic || bestTightBenefic.orbWeight < bestTightMalefic.orbWeight),
+  );
+
+  const dominantLine = influences[0] ?? null;
+  const isCrucible = Boolean(
+    dominantLine &&
+      MALEFIC_PLANETS.has(dominantLine.planet) &&
+      dominantLine.distanceKm < CRUCIBLE_ORB_KM &&
+      (!bestTightBenefic || bestTightBenefic.orbWeight < dominantLine.orbWeight),
+  );
+
+  let frictionPenalty = 0;
+  if (isUnmitigatedMalefic) {
+    let maleficForce = 0;
+    for (const m of tightMalefics) {
+      const proximity = Math.pow(clamp(1 - m.distanceKm / MALEFIC_ORB_KM, 0, 1), 0.75);
+      maleficForce += proximity * (MALEFIC_SEVERITY[m.planet] ?? 0.9);
+    }
+    let beneficRelief = 0;
+    for (const b of tightBenefics) {
+      const proximity = Math.pow(clamp(1 - b.distanceKm / MALEFIC_ORB_KM, 0, 1), 0.75);
+      beneficRelief += proximity * 0.65;
+    }
+    const netFriction = Math.max(0, maleficForce - beneficRelief);
+    frictionPenalty = Math.round(Math.min(28, netFriction * 22));
+  }
+
+  const rawOverall = averageScores(scores);
+  const penalizedOverall = Math.round(clamp(rawOverall - frictionPenalty, 0, 100));
+  const overallScore = isCrucible
+    ? Math.min(penalizedOverall, CRUCIBLE_OVERALL_CAP)
+    : penalizedOverall;
+
+  const baseSanctuary = 0.45 * overallScore + 0.35 * scores.Peace + 0.2 * scores.Love;
+  const sanctuaryPenalty = isCrucible ? 14 : Math.round(frictionPenalty * 0.5);
+  const sanctuaryScore = Math.round(clamp(baseSanctuary - sanctuaryPenalty, 0, 100));
+
   return {
     city,
-    overallScore: averageScores(scores),
+    overallScore,
     scores,
     influences,
     closestLine,
+    isCrucible,
+    sanctuaryScore,
   };
 }
 
 /**
- * Scores and ranks an array of cities against a chart's 40 planetary lines.
+ * Scores and ranks an array of cities against a chart's 48 planetary lines.
  * Returns results sorted by `overallScore` descending (ties broken by city name).
  */
 export function scoreCities(lines: PlanetaryLine[], cities: CityLocation[]): CityScoreResult[] {
