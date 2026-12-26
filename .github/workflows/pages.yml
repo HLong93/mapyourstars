@@ -1,0 +1,122 @@
+name: Test and publish Pages
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund --registry=https://registry.npmjs.org/ --replace-registry-host=always
+      - name: Run unit tests
+        run: npm test
+      - name: Typecheck and build
+        run: npm run build
+      - name: Check the site identity and public files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s dist/index.html
+          test -s dist/_redirects
+          test -s dist/robots.txt
+          grep -Fq 'MapYourStars' dist/index.html
+          grep -Fq 'https://mapyourstars.com/' dist/sitemap.xml
+          if find dist \( -type l -o -name '.env*' -o -name '*.pem' -o -name '*.key' -o -name '*.map' -o -name '_worker.js' \) -print -quit | grep -q .; then
+            echo "::error::Unexpected private, linked, or executable output in dist"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: site-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  production:
+    needs: build
+    if: github.repository == 'HLong93/mapyourstars' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PAGES_PROJECT: mapyourstars
+      PRODUCTION_DOMAIN: mapyourstars.com
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-${{ github.sha }}
+          path: site
+      - name: Install the Pages CLI
+        run: npm install -g wrangler@4.177.0 --no-audit --no-fund
+      - name: Confirm this is still the main branch head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq '.sha')" = "$GITHUB_SHA"
+      - name: Confirm target and deploy the tested artifact
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing Cloudflare account variable}"
+          : "${CLOUDFLARE_API_TOKEN:?Missing Pages deployment secret}"
+          branch="$(node --input-type=module <<'NODE'
+          const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token, PAGES_PROJECT: project, PRODUCTION_DOMAIN: domain } = process.env;
+          const url = 'https://api.cloudflare.com/client/v4/accounts/' + account + '/pages/projects/' + project;
+          const res = await fetch(url, { headers: { Authorization: 'Bearer ' + token }, redirect: 'error' });
+          if (!res.ok) throw new Error('Could not read Pages project, status ' + res.status);
+          const { success, result: p } = await res.json();
+          if (!success || p?.name !== project || p.subdomain !== project + '.pages.dev' ||
+              !p.domains?.includes(domain) || !p.production_branch || !/^[A-Za-z0-9._/-]+$/.test(p.production_branch)) {
+            throw new Error('Expected existing Pages project and domain were not found');
+          }
+          console.log(p.production_branch);
+          NODE
+          )"
+          wrangler pages deploy site --project-name="$PAGES_PROJECT" --branch="$branch" --commit-hash="$GITHUB_SHA"
+      - name: Verify the release over HTTPS
+        shell: bash
+        run: |
+          set -euo pipefail
+          asset=$(grep -oE '/assets/[^"]+\.js' site/index.html | sed -n '1p')
+          test -n "$asset"
+          for n in {1..18}; do
+            if curl -fsS --max-time 12 "https://$PRODUCTION_DOMAIN/?release=$GITHUB_SHA" -o "$RUNNER_TEMP/live.html" &&
+              grep -Fq "$asset" "$RUNNER_TEMP/live.html" &&
+              curl -fsS --max-time 15 "https://$PRODUCTION_DOMAIN$asset" -o "$RUNNER_TEMP/live.js" &&
+              cmp -s "$RUNNER_TEMP/live.js" "site$asset"; then
+              echo "Verified https://$PRODUCTION_DOMAIN/ for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::The expected JavaScript bundle is not yet live at https://$PRODUCTION_DOMAIN/"
+          exit 1

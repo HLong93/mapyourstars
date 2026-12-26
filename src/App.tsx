@@ -1,0 +1,1565 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarClock, Clock, RotateCcw, X } from 'lucide-react';
+import type {
+  Angle,
+  BirthInput,
+  CityLocation,
+  CityScoreResult,
+  DeltaMinutes,
+  Dimension,
+  Planet,
+} from './engine/types';
+import {
+  DIMENSIONS,
+  compareCities,
+  computeLocalSpaceLines,
+  computeParanCrossings,
+  computePlanetaryLines,
+  computeRelocatedChart,
+  computeSolarTerminator,
+  computeTimeSensitivity,
+  computeTransitLines,
+  formatUtcOffset,
+  haversineKm,
+  localToUtc,
+  scoreCities,
+  scoreCity,
+  scoreCouples,
+} from './engine';
+import { CELEBRITY_PRESETS } from './data/celebrityPresets';
+import {
+  LIFE_LENS_PRESETS,
+  type LifeLensId,
+} from './data/interpretations';
+import relocationCitiesRaw from './data/relocationCities.json';
+import {
+  AtlasCanvas,
+  type AtlasProjection,
+  type JourneyArc,
+  type LifeMapPin,
+  type MapFocusCommand,
+} from './components/AtlasCanvas';
+import { TopBar, type AppRoute, type AtlasMode, type StudioTheme } from './components/TopBar';
+import { ArrivalHero } from './components/ArrivalHero';
+import { StudioHUD } from './components/StudioHUD';
+import {
+  PlaceDossier,
+  type CompanionProfile,
+  type ContinentFilter,
+  type DossierTab,
+  type FocusDimension,
+  type GroupCityResult,
+  type LifeMapEntry,
+  type TierFilter,
+} from './components/PlaceDossier';
+import { BirthplaceSearch, type SelectedBirthplace } from './components/BirthplaceSearch';
+import { PosterExportModal, type PosterEdition } from './components/PosterExportModal';
+import { UnlockModal } from './components/UnlockModal';
+import {
+  isAudioEnabled,
+  playCityLock,
+  playDialTick,
+  playGlobeSpin,
+  playLensSwitch,
+  playRevealChord,
+  toggleAudio,
+} from './lib/observatoryAudio';
+
+const HowToReadPage = lazy(() => import('./pages/HowToReadPage'));
+const SampleReportPage = lazy(() => import('./pages/SampleReportPage'));
+const MethodologyPage = lazy(() => import('./pages/MethodologyPage'));
+
+const RELOCATION_CITIES = relocationCitiesRaw as unknown as CityLocation[];
+const DEFAULT_PRESET = CELEBRITY_PRESETS[0]; // Taylor Swift (post-1970, clean first load)
+const DEFAULT_COMPANION_PRESET = CELEBRITY_PRESETS[3] ?? CELEBRITY_PRESETS[1];
+const TRANSIT_2027_DATE = new Date('2027-06-15T12:00:00Z');
+const LIFEMAP_STORAGE_KEY = 'mapyourstars_lifemap_v2';
+const THEME_STORAGE_KEY = 'mapyourstars_theme_v2';
+
+const GROUP_COLORS = ['#82BFC6', '#D48A9A', '#9A8CC9'];
+
+const ROUTE_TITLES: Record<AppRoute, string> = {
+  '/': 'MapYourStars — Interactive 3D Celestial Astrocartography Globe & Atlas',
+  '/how-to-read-astrocartography-map':
+    'How to Read an Astrocartography Map (MC, IC, ASC, DSC & Orbs) | MapYourStars',
+  '/sample-report': 'Sample Astrocartography Relocation Report | MapYourStars',
+  '/methodology': 'Astronomical Methodology, VSOP87 & Privacy | MapYourStars',
+};
+
+function parseRoute(pathname: string): AppRoute {
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  if (normalized === '/how-to-read-astrocartography-map') {
+    return '/how-to-read-astrocartography-map';
+  }
+  if (normalized === '/sample-report') return '/sample-report';
+  if (normalized === '/methodology') return '/methodology';
+  return '/';
+}
+
+function presetToBirthInput(preset: (typeof CELEBRITY_PRESETS)[number]): BirthInput {
+  return {
+    birthDate: preset.birthDate,
+    birthTime: preset.birthTime,
+    tz: preset.tz,
+    lat: preset.lat,
+    lon: preset.lon,
+    city: preset.city,
+    country: preset.country,
+  };
+}
+
+function shiftLocalTimeLabel(baseTime: string, offsetMinutes: number): string {
+  const [hStr, mStr] = baseTime.split(':');
+  const baseMin = (Number(hStr) || 0) * 60 + (Number(mStr) || 0);
+  const total = baseMin + offsetMinutes;
+  const dayShift = Math.floor(total / 1440);
+  const wrapped = ((total % 1440) + 1440) % 1440;
+  const hh = String(Math.floor(wrapped / 60)).padStart(2, '0');
+  const mm = String(wrapped % 60).padStart(2, '0');
+  if (dayShift > 0) return `${hh}:${mm} +${dayShift}d`;
+  if (dayShift < 0) return `${hh}:${mm} ${dayShift}d`;
+  return `${hh}:${mm}`;
+}
+
+function loadSavedLifeMap(): LifeMapEntry[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LIFEMAP_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (x): x is LifeMapEntry =>
+        x &&
+        typeof x.id === 'string' &&
+        typeof x.name === 'string' &&
+        typeof x.lat === 'number' &&
+        typeof x.lon === 'number',
+    );
+  } catch {
+    return [];
+  }
+}
+
+function loadSavedTheme(): StudioTheme {
+  if (typeof window === 'undefined') return 'nocturne';
+  try {
+    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (raw === 'parchment' || raw === 'nocturne') return raw;
+  } catch {
+    // ignore storage failures
+  }
+  return 'nocturne';
+}
+
+function toInitials(label: string): string {
+  const parts = label.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'T';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+interface SyncTravelerCompact {
+  l: string;
+  d: string;
+  t: string;
+  z: string;
+  la?: number;
+  lo?: number;
+  c?: string;
+}
+
+function encodeSyncFragment(travelers: SyncTravelerCompact[]): string {
+  const json = JSON.stringify({ v: 2, p: travelers });
+  const bytes = new TextEncoder().encode(json);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeSyncFragment(hash: string): SyncTravelerCompact[] | null {
+  const match = hash.match(/sync=([A-Za-z0-9_-]+)/);
+  if (!match) return null;
+  try {
+    const b64 = match[1].replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+    const bin = atob(b64 + pad);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as {
+      v?: number;
+      p?: SyncTravelerCompact[];
+    };
+    if (!parsed || !Array.isArray(parsed.p) || parsed.p.length < 2) return null;
+    return parsed.p.slice(0, 4).filter((t) => t && t.d && t.t && t.z);
+  } catch {
+    return null;
+  }
+}
+
+export function App() {
+  const [route, setRoute] = useState<AppRoute>(() =>
+    typeof window !== 'undefined' ? parseRoute(window.location.pathname) : '/',
+  );
+  const [theme, setTheme] = useState<StudioTheme>(loadSavedTheme);
+  const [audioOn, setAudioOn] = useState<boolean>(() => isAudioEnabled());
+
+  // Two-stage consumer architecture: Stage A ('arrival') -> Stage B ('studio')
+  const [atlasMode, setAtlasMode] = useState<AtlasMode>('arrival');
+  const [projection, setProjection] = useState<AtlasProjection>('globe');
+
+  // Primary Birth Chart (Taylor Swift default — post-1970, clean load)
+  const [activePresetId, setActivePresetId] = useState<string | null>(DEFAULT_PRESET.id);
+  const [birthInput, setBirthInput] = useState<BirthInput>(() =>
+    presetToBirthInput(DEFAULT_PRESET),
+  );
+  const [preferEarlierDst, setPreferEarlierDst] = useState(true);
+  const [editPopoverOpen, setEditPopoverOpen] = useState(false);
+
+  // Life Lens & Custom Planet/Angle Visibility (DEFAULT: Highlights = clean luminous story)
+  const defaultLens = LIFE_LENS_PRESETS[0];
+  const [activeLensId, setActiveLensId] = useState<LifeLensId | 'custom'>('highlights');
+  const [visiblePlanets, setVisiblePlanets] = useState<Set<Planet>>(
+    () => new Set(defaultLens.planets),
+  );
+  const [visibleAngles, setVisibleAngles] = useState<Set<Angle>>(
+    () => new Set(defaultLens.angles),
+  );
+
+  // Horological Time Scrubber & Layer Dock Toggles
+  const [timeOffsetMinutes, setTimeOffsetMinutes] = useState(0);
+  const [sweep24h, setSweep24h] = useState(false);
+  const [deltaMinutes, setDeltaMinutes] = useState<DeltaMinutes>(0);
+  const [showTerminator, setShowTerminator] = useState(true);
+  const [showParans, setShowParans] = useState(false);
+  const [showLocalSpace, setShowLocalSpace] = useState(false);
+  const [showTransits, setShowTransits] = useState(false);
+  const [showSensitivityBands, setShowSensitivityBands] = useState(false);
+
+  // Right Single-Side Collapsible PlaceDossier
+  const [dossierOpen, setDossierOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
+  );
+  const [dossierTab, setDossierTab] = useState<DossierTab>('cities');
+  const [continentFilter, setContinentFilter] = useState<ContinentFilter>('All');
+  const [tierFilter, setTierFilter] = useState<TierFilter>('curated');
+  const [focusDim, setFocusDim] = useState<FocusDimension>('Overall');
+
+  // Active Place, Map Inspection, Spin Ritual & Compare State
+  const [activePlaceCity, setActivePlaceCity] = useState<CityLocation | null>(null);
+  const [clickedPin, setClickedPin] = useState<{
+    lat: number;
+    lon: number;
+    label?: string;
+  } | null>(null);
+  const [inspectedLineId, setInspectedLineId] = useState<string | null>(null);
+  const [focusCommand, setFocusCommand] = useState<MapFocusCommand | null>(null);
+  const [spinNonce, setSpinNonce] = useState(0);
+  const [spinTarget, setSpinTarget] = useState<{
+    lat: number;
+    lon: number;
+    label?: string;
+  } | null>(null);
+
+  const [compareCityAId, setCompareCityAId] = useState<string | null>(null);
+  const [compareCityBId, setCompareCityBId] = useState<string | null>(null);
+
+  // My Life Map (persisted in localStorage)
+  const [lifeMapEntries, setLifeMapEntries] = useState<LifeMapEntry[]>(loadSavedLifeMap);
+
+  // Together Mode (2-4 Travelers + #sync= URL fragment)
+  const [companions, setCompanions] = useState<CompanionProfile[]>(() => [
+    {
+      id: 'comp-1',
+      label: DEFAULT_COMPANION_PRESET.name,
+      birthInput: presetToBirthInput(DEFAULT_COMPANION_PRESET),
+    },
+  ]);
+  const [showTogetherLines, setShowTogetherLines] = useState(false);
+  const [importedSyncNotice, setImportedSyncNotice] = useState<string | null>(null);
+
+  // Modals (Collectible Posters + Unlock Dossier)
+  const [posterModalOpen, setPosterModalOpen] = useState(false);
+  const [posterInitialEdition, setPosterInitialEdition] = useState<PosterEdition>('nocturne');
+  const [posterInitialCityId, setPosterInitialCityId] = useState<string | null>(null);
+  const [unlockModalOpen, setUnlockModalOpen] = useState(false);
+  const [isDemoUnlocked, setIsDemoUnlocked] = useState(false);
+
+  const editPopoverRef = useRef<HTMLDivElement>(null);
+  const lastTickRef = useRef<number>(0);
+
+  // Sync theme to document root & meta theme-color
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', theme === 'parchment' ? '#F4ECE0' : '#050914');
+    }
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  // Persist Life Map entries locally
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LIFEMAP_STORAGE_KEY, JSON.stringify(lifeMapEntries));
+    } catch {
+      // ignore
+    }
+  }, [lifeMapEntries]);
+
+  // Decode client-only #sync=... invite fragment on mount
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.location.hash) return;
+    const decoded = decodeSyncFragment(window.location.hash);
+    if (!decoded || decoded.length < 2) return;
+
+    const [first, ...rest] = decoded;
+    setActivePresetId(null);
+    setBirthInput({
+      birthDate: first.d,
+      birthTime: first.t,
+      tz: first.z,
+      lat: first.la ?? 40.7128,
+      lon: first.lo ?? -74.006,
+      city: first.c || first.l || 'Traveler 1',
+      country: '',
+    });
+    setCompanions(
+      rest.map((item, idx) => ({
+        id: `sync-comp-${idx + 1}`,
+        label: item.l || `Traveler ${idx + 2}`,
+        birthInput: {
+          birthDate: item.d,
+          birthTime: item.t,
+          tz: item.z,
+          lat: item.la ?? 51.5074,
+          lon: item.lo ?? -0.1278,
+          city: item.c || `City ${idx + 2}`,
+          country: '',
+        },
+      })),
+    );
+    setAtlasMode('studio');
+    setDossierOpen(true);
+    setDossierTab('together');
+    setShowTogetherLines(true);
+    setImportedSyncNotice(
+      `Loaded ${decoded.length}-traveler shared map locally from your #sync link.`,
+    );
+  }, []);
+
+  // Browser history navigation sync
+  useEffect(() => {
+    const onPopState = () => {
+      setRoute(parseRoute(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    document.title = ROUTE_TITLES[route];
+  }, [route]);
+
+  // Close Edit Birth Record popover on Escape or outside click
+  useEffect(() => {
+    if (!editPopoverOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEditPopoverOpen(false);
+    };
+    const onOutside = (e: MouseEvent) => {
+      if (editPopoverRef.current && !editPopoverRef.current.contains(e.target as Node)) {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('.birth-pill')) return;
+        setEditPopoverOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onOutside);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onOutside);
+    };
+  }, [editPopoverOpen]);
+
+  const navigate = useCallback((nextRoute: AppRoute) => {
+    if (typeof window !== 'undefined' && window.location.pathname !== nextRoute) {
+      window.history.pushState({}, '', nextRoute);
+    }
+    setRoute(nextRoute);
+    setEditPopoverOpen(false);
+    if (nextRoute !== '/') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, []);
+
+  // 1. Primary UTC resolution & live horological scrubber offset
+  const baseTimezone = useMemo(() => {
+    try {
+      return localToUtc(birthInput.birthDate, birthInput.birthTime, birthInput.tz, {
+        preferEarlierDst,
+      });
+    } catch {
+      const fb = presetToBirthInput(DEFAULT_PRESET);
+      return localToUtc(fb.birthDate, fb.birthTime, fb.tz);
+    }
+  }, [birthInput.birthDate, birthInput.birthTime, birthInput.tz, preferEarlierDst]);
+
+  const effectiveUtcDate = useMemo(
+    () => new Date(baseTimezone.utcDate.getTime() + timeOffsetMinutes * 60_000),
+    [baseTimezone.utcDate, timeOffsetMinutes],
+  );
+
+  const primaryLines = useMemo(
+    () => computePlanetaryLines(effectiveUtcDate),
+    [effectiveUtcDate],
+  );
+
+  // 2. Solar Terminator (instant, lightweight, updates live with scrubber!)
+  const solarTerminator = useMemo(
+    () => computeSolarTerminator(effectiveUtcDate),
+    [effectiveUtcDate],
+  );
+
+  // 3. Paran Crossings (computed when layer is ON or Place tab is open)
+  const parans = useMemo(() => {
+    if (!showParans && !(atlasMode === 'studio' && dossierOpen && dossierTab === 'place')) {
+      return [];
+    }
+    return computeParanCrossings(primaryLines);
+  }, [showParans, atlasMode, dossierOpen, dossierTab, primaryLines]);
+
+  // 4. Local Space Rays (radiate from selected place or birthplace when ON)
+  const localSpaceRays = useMemo(() => {
+    if (!showLocalSpace) return [];
+    const lat = activePlaceCity?.lat ?? birthInput.lat ?? 40.3356;
+    const lon = activePlaceCity?.lon ?? birthInput.lon ?? -75.9269;
+    return computeLocalSpaceLines(effectiveUtcDate, lat, lon);
+  }, [showLocalSpace, effectiveUtcDate, activePlaceCity, birthInput.lat, birthInput.lon]);
+
+  // 5. 2027 Outer-Planet Transit Lines (computed lazily)
+  const transitLines = useMemo(() => {
+    if (!showTransits && !(atlasMode === 'studio' && dossierOpen && dossierTab === 'place')) {
+      return [];
+    }
+    return computeTransitLines(TRANSIT_2027_DATE);
+  }, [showTransits, atlasMode, dossierOpen, dossierTab]);
+
+  // 6. Sensitivity Bands (computed when Bands toggle is ON)
+  const sensitivityResult = useMemo(() => {
+    if (!showSensitivityBands) return null;
+    const effectiveDelta: DeltaMinutes = deltaMinutes === 0 ? 15 : deltaMinutes;
+    return computeTimeSensitivity(birthInput, RELOCATION_CITIES, effectiveDelta);
+  }, [showSensitivityBands, birthInput, deltaMinutes]);
+
+  // 7. Score all 291 curated cities & apply Continent / Tier / Focus filters
+  const allRankedCities = useMemo(
+    () => scoreCities(primaryLines, RELOCATION_CITIES),
+    [primaryLines],
+  );
+
+  const filteredRankedCities = useMemo(() => {
+    const subset = allRankedCities.filter((item) => {
+      const c = item.city;
+      if (tierFilter === 'curated') {
+        if (c.tier === 'unfiltered') return false;
+      } else if (tierFilter !== 'all') {
+        if (c.tier !== tierFilter) return false;
+      }
+      if (continentFilter !== 'All' && c.continent !== continentFilter) {
+        return false;
+      }
+      return true;
+    });
+
+    if (focusDim === 'Overall') return subset;
+    return [...subset].sort(
+      (a, b) =>
+        b.scores[focusDim] - a.scores[focusDim] ||
+        b.overallScore - a.overallScore ||
+        a.city.name.localeCompare(b.city.name),
+    );
+  }, [allRankedCities, continentFilter, tierFilter, focusDim]);
+
+  // 8. Birthplace reading
+  const birthplaceCity: CityLocation | null = useMemo(() => {
+    if (birthInput.lat === undefined || birthInput.lon === undefined) return null;
+    return {
+      id: '__birthplace__',
+      name: birthInput.city || 'Birthplace',
+      country: birthInput.country || '',
+      lat: birthInput.lat,
+      lon: birthInput.lon,
+      tz: birthInput.tz,
+    };
+  }, [birthInput.city, birthInput.country, birthInput.lat, birthInput.lon, birthInput.tz]);
+
+  const birthplaceScore = useMemo(
+    () => (birthplaceCity ? scoreCity(primaryLines, birthplaceCity) : null),
+    [primaryLines, birthplaceCity],
+  );
+
+  // 9. Active Place Deep-Read score
+  const activePlaceScore: CityScoreResult | null = useMemo(() => {
+    const target = activePlaceCity ?? filteredRankedCities[0]?.city ?? allRankedCities[0]?.city;
+    if (!target) return null;
+    return scoreCity(primaryLines, target);
+  }, [activePlaceCity, filteredRankedCities, allRankedCities, primaryLines]);
+
+  // 10. Compare 2-City Duel
+  const compareCityA = useMemo(() => {
+    if (compareCityAId) {
+      const hit = RELOCATION_CITIES.find((c) => c.id === compareCityAId);
+      if (hit) return hit;
+    }
+    return filteredRankedCities[0]?.city ?? allRankedCities[0]?.city ?? RELOCATION_CITIES[0];
+  }, [compareCityAId, filteredRankedCities, allRankedCities]);
+
+  const compareCityB = useMemo(() => {
+    if (compareCityBId) {
+      const hit = RELOCATION_CITIES.find((c) => c.id === compareCityBId);
+      if (hit) return hit;
+    }
+    return filteredRankedCities[1]?.city ?? allRankedCities[1]?.city ?? RELOCATION_CITIES[1];
+  }, [compareCityBId, filteredRankedCities, allRankedCities]);
+
+  const comparison = useMemo(
+    () => compareCities(primaryLines, compareCityA, compareCityB),
+    [primaryLines, compareCityA, compareCityB],
+  );
+
+  // 11. Together Mode (2 to 4 Travelers)
+  const shouldComputeTogether =
+    showTogetherLines || (atlasMode === 'studio' && dossierOpen && dossierTab === 'together');
+
+  const companionCharts = useMemo(() => {
+    if (!shouldComputeTogether) return [];
+    return companions.map((comp, idx) => {
+      try {
+        const tz = localToUtc(
+          comp.birthInput.birthDate,
+          comp.birthInput.birthTime,
+          comp.birthInput.tz,
+        );
+        return {
+          id: comp.id,
+          label: comp.label,
+          color: GROUP_COLORS[idx % GROUP_COLORS.length],
+          timezone: tz,
+          lines: computePlanetaryLines(tz.utcDate),
+        };
+      } catch {
+        return {
+          id: comp.id,
+          label: comp.label,
+          color: GROUP_COLORS[idx % GROUP_COLORS.length],
+          timezone: baseTimezone,
+          lines: primaryLines,
+        };
+      }
+    });
+  }, [shouldComputeTogether, companions, baseTimezone, primaryLines]);
+
+  const rankedCoupleCities = useMemo(() => {
+    if (!shouldComputeTogether || companionCharts.length !== 1) return [];
+    return scoreCouples(primaryLines, companionCharts[0].lines, RELOCATION_CITIES);
+  }, [shouldComputeTogether, primaryLines, companionCharts]);
+
+  const rankedGroupCities: GroupCityResult[] = useMemo(() => {
+    if (!shouldComputeTogether || companionCharts.length < 2) return [];
+    const primaryLabelShort = activePresetId
+      ? CELEBRITY_PRESETS.find((p) => p.id === activePresetId)?.name.split(' ')[0] ?? 'You'
+      : 'You';
+
+    const allScoreMaps = [
+      { id: 'primary', label: primaryLabelShort, list: allRankedCities },
+      ...companionCharts.map((ch) => ({
+        id: ch.id,
+        label: ch.label.split(' ')[0] || ch.label,
+        list: scoreCities(ch.lines, RELOCATION_CITIES),
+      })),
+    ];
+
+    const byCity = new Map<string, CityScoreResult[]>();
+    for (const s of allScoreMaps) {
+      for (const item of s.list) {
+        let arr = byCity.get(item.city.id);
+        if (!arr) {
+          arr = [];
+          byCity.set(item.city.id, arr);
+        }
+        arr.push(item);
+      }
+    }
+
+    const results: GroupCityResult[] = [];
+    for (const city of RELOCATION_CITIES) {
+      const scores = byCity.get(city.id);
+      if (!scores || scores.length < 2) continue;
+      const overalls = scores.map((s) => s.overallScore);
+      const mean = overalls.reduce((a, b) => a + b, 0) / overalls.length;
+      const minVal = Math.min(...overalls);
+      const maxVal = Math.max(...overalls);
+      const balanceScore = Math.max(0, Math.round(100 - (maxVal - minVal) * 1.6));
+      const groupScore = Math.round(mean * 0.72 + minVal * 0.28);
+
+      const dims = {} as Record<Dimension, number>;
+      for (const d of DIMENSIONS) {
+        dims[d] = Math.round(
+          scores.reduce((acc, s) => acc + s.scores[d], 0) / scores.length,
+        );
+      }
+
+      const planetCounts = new Map<Planet, number>();
+      for (const s of scores) {
+        const seen = new Set(s.influences.map((inf) => inf.planet));
+        for (const p of seen) planetCounts.set(p, (planetCounts.get(p) ?? 0) + 1);
+      }
+      const echoPlanets = [...planetCounts.entries()]
+        .filter(([, count]) => count >= 2)
+        .map(([p]) => p);
+
+      results.push({
+        city,
+        groupScore,
+        balanceScore,
+        scores: dims,
+        travelerScores: scores.map((s, i) => ({
+          id: allScoreMaps[i].id,
+          label: allScoreMaps[i].label,
+          overall: s.overallScore,
+        })),
+        echoPlanets,
+      });
+    }
+
+    return results.sort(
+      (a, b) =>
+        b.groupScore - a.groupScore ||
+        b.balanceScore - a.balanceScore ||
+        a.city.name.localeCompare(b.city.name),
+    );
+  }, [shouldComputeTogether, companionCharts, allRankedCities, activePresetId]);
+
+  // 12. Life Map Globe Overlays (Pins & Golden Great-Circle Arcs)
+  const lifeMapPins: LifeMapPin[] = useMemo(
+    () =>
+      lifeMapEntries.map((e) => ({
+        id: e.id,
+        name: e.name,
+        lat: e.lat,
+        lon: e.lon,
+        kind: e.kind,
+      })),
+    [lifeMapEntries],
+  );
+
+  const journeyArcs: JourneyArc[] = useMemo(() => {
+    if (lifeMapEntries.length < 2) return [];
+    const arcs: JourneyArc[] = [];
+    for (let i = 1; i < lifeMapEntries.length; i++) {
+      const prev = lifeMapEntries[i - 1];
+      const curr = lifeMapEntries[i];
+      arcs.push({
+        id: `${prev.id}->${curr.id}`,
+        from: { lat: prev.lat, lon: prev.lon, name: prev.name },
+        to: { lat: curr.lat, lon: curr.lon, name: curr.name },
+        kind: curr.kind,
+        label: `${prev.name} → ${curr.name}`,
+      });
+    }
+    return arcs;
+  }, [lifeMapEntries]);
+
+  // 13. Top 3 Map Markers
+  const mapTopCities = useMemo(() => {
+    if (showTogetherLines && companionCharts.length === 1 && rankedCoupleCities.length > 0) {
+      return rankedCoupleCities.slice(0, 3).map((item, idx) => ({
+        city: item.city,
+        rank: idx + 1,
+        score: item.coupleScore,
+      }));
+    }
+    return filteredRankedCities.slice(0, 3).map((item, idx) => ({
+      city: item.city,
+      rank: idx + 1,
+      score: focusDim === 'Overall' ? item.overallScore : item.scores[focusDim],
+    }));
+  }, [
+    showTogetherLines,
+    companionCharts.length,
+    rankedCoupleCities,
+    filteredRankedCities,
+    focusDim,
+  ]);
+
+  // Active Chart Label for TopBar Pill
+  const activePreset = useMemo(
+    () =>
+      activePresetId
+        ? CELEBRITY_PRESETS.find((p) => p.id === activePresetId) ?? null
+        : null,
+    [activePresetId],
+  );
+
+  const activeChartLabel = activePreset
+    ? activePreset.name
+    : birthInput.city || 'Personal Chart';
+
+  // Relocated chart for PosterExportModal (when Boarding Pass is opened)
+  const posterRelocatedChart = useMemo(() => {
+    if (!posterModalOpen) return null;
+    const city =
+      (posterInitialCityId &&
+        RELOCATION_CITIES.find((c) => c.id === posterInitialCityId)) ||
+      activePlaceCity ||
+      filteredRankedCities[0]?.city;
+    if (!city) return null;
+    try {
+      return computeRelocatedChart(effectiveUtcDate, city.lat, city.lon);
+    } catch {
+      return null;
+    }
+  }, [
+    posterModalOpen,
+    posterInitialCityId,
+    activePlaceCity,
+    filteredRankedCities,
+    effectiveUtcDate,
+  ]);
+
+  // =========================================================================
+  // Event Handlers
+  // =========================================================================
+
+  const handleSelectPreset = (presetId: string) => {
+    const preset = CELEBRITY_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    setActivePresetId(preset.id);
+    setBirthInput(presetToBirthInput(preset));
+    setTimeOffsetMinutes(0);
+    setCompareCityAId(null);
+    setCompareCityBId(null);
+    setActivePlaceCity(null);
+    setClickedPin(null);
+    setInspectedLineId(null);
+    playLensSwitch();
+  };
+
+  const handleChangeBirthInput = (next: BirthInput) => {
+    setActivePresetId(null);
+    setBirthInput(next);
+  };
+
+  const handleEnterStudio = () => {
+    setAtlasMode('studio');
+    setEditPopoverOpen(false);
+    playRevealChord();
+    const top = filteredRankedCities[0]?.city ?? birthplaceCity;
+    if (top) {
+      setFocusCommand({
+        nonce: Date.now(),
+        kind: 'point',
+        lat: top.lat,
+        lon: top.lon,
+        zoom: 2.35,
+      });
+    }
+    if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+      setDossierOpen(true);
+    } else {
+      setDossierOpen(false);
+    }
+  };
+
+  const handleSelectLens = (lensId: LifeLensId) => {
+    const preset = LIFE_LENS_PRESETS.find((l) => l.id === lensId);
+    if (!preset) return;
+    setActiveLensId(lensId);
+    setVisiblePlanets(new Set(preset.planets));
+    setVisibleAngles(new Set(preset.angles));
+    playLensSwitch();
+  };
+
+  const handleTogglePlanet = (planet: Planet) => {
+    setActiveLensId('custom');
+    setVisiblePlanets((prev) => {
+      const next = new Set(prev);
+      if (next.has(planet)) next.delete(planet);
+      else next.add(planet);
+      return next;
+    });
+  };
+
+  const handleToggleAngle = (angle: Angle) => {
+    setActiveLensId('custom');
+    setVisibleAngles((prev) => {
+      const next = new Set(prev);
+      if (next.has(angle)) next.delete(angle);
+      else next.add(angle);
+      return next;
+    });
+  };
+
+  const handleChangeTimeOffset = (minutes: number) => {
+    setTimeOffsetMinutes(minutes);
+    const now = Date.now();
+    if (now - lastTickRef.current > 65) {
+      lastTickRef.current = now;
+      playDialTick();
+    }
+  };
+
+  const handleFlyToCity = useCallback((city: CityLocation) => {
+    setActivePlaceCity(city);
+    setClickedPin(null);
+    setFocusCommand({
+      nonce: Date.now(),
+      kind: 'point',
+      lat: city.lat,
+      lon: city.lon,
+      zoom: 4.1,
+    });
+    playCityLock();
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setDossierOpen(false);
+    }
+  }, []);
+
+  const handleSelectPlaceForDeepRead = useCallback((city: CityLocation) => {
+    setActivePlaceCity(city);
+    setClickedPin(null);
+    setDossierOpen(true);
+    setDossierTab('place');
+    setFocusCommand({
+      nonce: Date.now(),
+      kind: 'point',
+      lat: city.lat,
+      lon: city.lon,
+      zoom: 3.85,
+    });
+    playCityLock();
+  }, []);
+
+  const handleSelectCityById = useCallback((cityId: string) => {
+    const hit = RELOCATION_CITIES.find((c) => c.id === cityId);
+    if (!hit) return;
+    setActivePlaceCity(hit);
+    setClickedPin(null);
+    setDossierOpen(true);
+    setDossierTab('place');
+    playCityLock();
+  }, []);
+
+  const handleGlobeClick = useCallback((coords: { lat: number; lon: number }) => {
+    // Snap to a nearby curated city if within 55 km; otherwise open custom coordinate reading
+    let nearest: CityLocation | null = null;
+    let nearestDist = Infinity;
+    for (const c of RELOCATION_CITIES) {
+      const d = haversineKm(coords.lat, coords.lon, c.lat, c.lon);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearest = c;
+      }
+    }
+
+    if (nearest && nearestDist <= 55) {
+      setActivePlaceCity(nearest);
+      setClickedPin(null);
+    } else {
+      const label = nearest
+        ? `Near ${nearest.name}`
+        : 'Selected Coordinate';
+      const customCity: CityLocation = {
+        id: `__coord_${coords.lat.toFixed(2)}_${coords.lon.toFixed(2)}`,
+        name: label,
+        country: nearest ? `${Math.round(nearestDist)} km from ${nearest.name}, ${nearest.country}` : 'Open Earth',
+        lat: Number(coords.lat.toFixed(3)),
+        lon: Number(coords.lon.toFixed(3)),
+      };
+      setActivePlaceCity(customCity);
+      setClickedPin({ lat: customCity.lat, lon: customCity.lon, label });
+    }
+    setDossierOpen(true);
+    setDossierTab('place');
+    playCityLock();
+  }, []);
+
+  const handleSpinGlobe = () => {
+    const pool = filteredRankedCities.slice(0, 24).filter(
+      (item) => item.city.id !== activePlaceCity?.id,
+    );
+    const list = pool.length > 0 ? pool : allRankedCities.slice(0, 20);
+    if (list.length === 0) return;
+    const pick = list[Math.floor(Math.random() * list.length)].city;
+    setActivePlaceCity(pick);
+    setClickedPin(null);
+    setSpinTarget({ lat: pick.lat, lon: pick.lon, label: pick.name });
+    setSpinNonce((n) => n + 1);
+    setDossierOpen(true);
+    setDossierTab('place');
+    playGlobeSpin();
+  };
+
+  const handleCompareWithCity = (city: CityLocation) => {
+    if (city.id !== compareCityB.id) {
+      setCompareCityAId(city.id);
+    } else {
+      setCompareCityBId(compareCityA.id);
+      setCompareCityAId(city.id);
+    }
+    setDossierOpen(true);
+    setDossierTab('compare');
+  };
+
+  const handleFrameCompareOnMap = () => {
+    const minLon = Math.min(compareCityA.lon, compareCityB.lon);
+    const maxLon = Math.max(compareCityA.lon, compareCityB.lon);
+    const minLat = Math.min(compareCityA.lat, compareCityB.lat);
+    const maxLat = Math.max(compareCityA.lat, compareCityB.lat);
+    setFocusCommand({
+      nonce: Date.now(),
+      kind: 'bounds',
+      bounds: [
+        [minLon, minLat],
+        [maxLon, maxLat],
+      ],
+    });
+  };
+
+  const handleUpsertLifeMap = (
+    city: Pick<CityLocation, 'id' | 'name' | 'country' | 'lat' | 'lon'>,
+    kind: 'lived' | 'visited' | 'dream',
+    note?: string,
+  ) => {
+    setLifeMapEntries((prev) => {
+      const existing = prev.find((e) => e.cityId === city.id);
+      if (existing) {
+        return prev.map((e) =>
+          e.cityId === city.id
+            ? { ...e, kind, note: note !== undefined ? note : e.note }
+            : e,
+        );
+      }
+      return [
+        ...prev,
+        {
+          id: `lm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          cityId: city.id,
+          name: city.name,
+          country: city.country,
+          lat: city.lat,
+          lon: city.lon,
+          kind,
+          note: note ?? '',
+          addedAt: Date.now(),
+        },
+      ];
+    });
+    playCityLock();
+  };
+
+  const handleRemoveLifeMap = (entryId: string) => {
+    setLifeMapEntries((prev) => prev.filter((e) => e.id !== entryId));
+  };
+
+  const handleAddCompanion = () => {
+    if (companions.length >= 3) return;
+    const presetIdx = (companions.length + 1) % CELEBRITY_PRESETS.length;
+    const preset = CELEBRITY_PRESETS[presetIdx];
+    setCompanions((prev) => [
+      ...prev,
+      {
+        id: `comp-${Date.now()}`,
+        label: `Traveler ${prev.length + 2}`,
+        birthInput: presetToBirthInput(preset),
+      },
+    ]);
+  };
+
+  const handleRemoveCompanion = (id: string) => {
+    setCompanions((prev) => (prev.length <= 1 ? prev : prev.filter((c) => c.id !== id)));
+  };
+
+  const handleUpdateCompanion = (id: string, patch: Partial<CompanionProfile>) => {
+    setCompanions((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  };
+
+  const handleBuildSyncUrl = (initialsOnly: boolean): string => {
+    const list: SyncTravelerCompact[] = [
+      {
+        l: initialsOnly ? toInitials(activeChartLabel) : activeChartLabel,
+        d: birthInput.birthDate,
+        t: birthInput.birthTime,
+        z: birthInput.tz,
+        la: birthInput.lat,
+        lo: birthInput.lon,
+        c: initialsOnly ? undefined : birthInput.city,
+      },
+      ...companions.map((c) => ({
+        l: initialsOnly ? toInitials(c.label) : c.label,
+        d: c.birthInput.birthDate,
+        t: c.birthInput.birthTime,
+        z: c.birthInput.tz,
+        la: c.birthInput.lat,
+        lo: c.birthInput.lon,
+        c: initialsOnly ? undefined : c.birthInput.city,
+      })),
+    ];
+    const encoded = encodeSyncFragment(list);
+    const origin =
+      typeof window !== 'undefined' ? window.location.origin : 'https://mapyourstars.com';
+    return `${origin}/#sync=${encoded}`;
+  };
+
+  const handleOpenPoster = (edition?: PosterEdition, cityId?: string | null) => {
+    setPosterInitialEdition(edition ?? (theme === 'parchment' ? 'parchment' : 'nocturne'));
+    setPosterInitialCityId(cityId ?? activePlaceCity?.id ?? null);
+    setPosterModalOpen(true);
+  };
+
+  const handleOpenBoardingPass = (city: CityLocation) => {
+    setActivePlaceCity(city);
+    handleOpenPoster('boarding-pass', city.id);
+  };
+
+  const defaultPosterTitle =
+    showTogetherLines && companions.length >= 1
+      ? `${activeChartLabel} & ${companions[0].label} Atlas`
+      : `${activeChartLabel} — Natal Atlas`;
+
+  const birthplaceForMap = birthplaceCity
+    ? {
+        name: birthplaceCity.name,
+        country: birthplaceCity.country,
+        lat: birthplaceCity.lat,
+        lon: birthplaceCity.lon,
+      }
+    : null;
+
+  const birthplacePickerValue: SelectedBirthplace = {
+    name: birthInput.city || 'Reading, PA',
+    country: birthInput.country || 'United States',
+    lat: birthInput.lat ?? 40.3356,
+    lon: birthInput.lon ?? -75.9269,
+    tz: birthInput.tz,
+  };
+
+  const effectiveLocalTimeLabel = shiftLocalTimeLabel(
+    birthInput.birthTime,
+    timeOffsetMinutes,
+  );
+
+  const isStudioDesktopInset =
+    atlasMode === 'studio' && dossierOpen ? 392 : 0;
+
+  return (
+    <div
+      className={`app-shell ${
+        route === '/' && atlasMode === 'studio' ? 'app-shell--studio' : ''
+      }`}
+      data-theme={theme}
+    >
+      <TopBar
+        currentRoute={route}
+        atlasMode={atlasMode}
+        onNavigate={navigate}
+        onReturnToArrival={() => {
+          setAtlasMode('arrival');
+          setEditPopoverOpen(false);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onOpenPoster={() => handleOpenPoster()}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'nocturne' ? 'parchment' : 'nocturne'))}
+        audioEnabled={audioOn}
+        onToggleAudio={() => setAudioOn(toggleAudio())}
+        activeChartLabel={activeChartLabel}
+        birthInput={birthInput}
+        editPopoverOpen={editPopoverOpen}
+        onToggleEditPopover={() => setEditPopoverOpen((prev) => !prev)}
+      />
+
+      {/* Sleek Slide-Down Edit Birth Record Popover (in Studio mode) */}
+      {route === '/' && atlasMode === 'studio' && editPopoverOpen && (
+        <div
+          ref={editPopoverRef}
+          className="birth-popover"
+          role="dialog"
+          aria-label="Edit active birth chart"
+        >
+          <div className="birth-popover__head">
+            <div className="birth-popover__title">
+              <CalendarClock size={15} className="accent-icon" aria-hidden="true" />
+              <span>Birth Record</span>
+            </div>
+            <button
+              type="button"
+              className="btn btn--ghost btn--xs"
+              aria-label="Close birth record editor"
+              onClick={() => setEditPopoverOpen(false)}
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="birth-popover__body">
+            <div className="field-row">
+              <div className="field">
+                <label className="field__label" htmlFor="pop-birth-date">
+                  Birth date
+                </label>
+                <input
+                  id="pop-birth-date"
+                  type="date"
+                  className="obs-input mono tabular"
+                  value={birthInput.birthDate}
+                  onChange={(e) =>
+                    handleChangeBirthInput({ ...birthInput, birthDate: e.target.value })
+                  }
+                />
+              </div>
+              <div className="field">
+                <label className="field__label" htmlFor="pop-birth-time">
+                  Birth time
+                </label>
+                <input
+                  id="pop-birth-time"
+                  type="time"
+                  className="obs-input mono tabular"
+                  value={birthInput.birthTime}
+                  onChange={(e) =>
+                    handleChangeBirthInput({ ...birthInput, birthTime: e.target.value })
+                  }
+                />
+              </div>
+            </div>
+
+            <BirthplaceSearch
+              idPrefix="popover"
+              label="Birthplace"
+              value={birthplacePickerValue}
+              compact
+              onSelect={(place) =>
+                handleChangeBirthInput({
+                  ...birthInput,
+                  city: place.name,
+                  country: place.country,
+                  lat: place.lat,
+                  lon: place.lon,
+                  tz: place.tz,
+                })
+              }
+            />
+
+            <div className="popover-utc mono tabular">
+              <Clock size={12} className="accent-icon" aria-hidden="true" />
+              <span>
+                UTC {baseTimezone.utcIso.slice(0, 16).replace('T', ' ')} (
+                {formatUtcOffset(baseTimezone.offsetMinutes)})
+              </span>
+            </div>
+
+            {baseTimezone.isDstAmbiguous && baseTimezone.ambiguousOffsetsMinutes && (
+              <div className="arrival-tz-notice">
+                <span>DST overlap:</span>
+                <div className="arrival-tz-notice__actions">
+                  <button
+                    type="button"
+                    className={`pill-btn ${preferEarlierDst ? 'pill-btn--active' : ''}`}
+                    onClick={() => setPreferEarlierDst(true)}
+                  >
+                    Earlier ({formatUtcOffset(baseTimezone.ambiguousOffsetsMinutes[0])})
+                  </button>
+                  <button
+                    type="button"
+                    className={`pill-btn ${!preferEarlierDst ? 'pill-btn--active' : ''}`}
+                    onClick={() => setPreferEarlierDst(false)}
+                  >
+                    Later ({formatUtcOffset(baseTimezone.ambiguousOffsetsMinutes[1])})
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="popover-presets">
+              <span className="popover-presets__label">Switch documented sky</span>
+              <div className="popover-presets__row">
+                {CELEBRITY_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`story-chip ${activePresetId === preset.id ? 'story-chip--active' : ''}`}
+                    onClick={() => handleSelectPreset(preset.id)}
+                  >
+                    {preset.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="popover-footer">
+              <button
+                type="button"
+                className="inline-action"
+                onClick={() => {
+                  setEditPopoverOpen(false);
+                  setAtlasMode('arrival');
+                }}
+              >
+                <RotateCcw size={12} aria-hidden="true" /> Return to arrival story
+              </button>
+              <button
+                type="button"
+                className="btn btn--brass btn--sm"
+                onClick={() => setEditPopoverOpen(false)}
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          MAIN ROUTE VIEW: STAGE A (ARRIVAL) OR STAGE B (FULL-VIEWPORT STUDIO)
+         ===================================================================== */}
+      {route === '/' ? (
+        atlasMode === 'arrival' ? (
+          <main className="arrival-page">
+            <ArrivalHero
+              globeSlot={
+                <AtlasCanvas
+                  lines={primaryLines}
+                  visiblePlanets={visiblePlanets}
+                  visibleAngles={visibleAngles}
+                  topCities={mapTopCities}
+                  birthplace={birthplaceForMap}
+                  selectedCity={null}
+                  inspectedLineId={null}
+                  onInspectLine={() => {}}
+                  onSelectCity={() => {}}
+                  theme={theme}
+                  projection="globe"
+                  mode="arrival"
+                  solarTerminator={solarTerminator}
+                  showTerminator={true}
+                  showNightLights={theme === 'nocturne'}
+                  showMapControls={false}
+                  showLineInspector={false}
+                />
+              }
+              birthInput={birthInput}
+              onChangeBirthInput={handleChangeBirthInput}
+              activePresetId={activePresetId}
+              onSelectPreset={handleSelectPreset}
+              timezone={baseTimezone}
+              preferEarlierDst={preferEarlierDst}
+              onChangePreferEarlierDst={setPreferEarlierDst}
+              deltaMinutes={deltaMinutes}
+              onToggleUnsureTime={() => {
+                setDeltaMinutes((prev) => {
+                  const next = prev === 0 ? 15 : 0;
+                  setShowSensitivityBands(next !== 0);
+                  return next;
+                });
+              }}
+              onEnterStudio={handleEnterStudio}
+              onNavigate={navigate}
+              onOpenUnlock={() => setUnlockModalOpen(true)}
+            />
+          </main>
+        ) : (
+          <main className="studio-stage">
+            <AtlasCanvas
+              lines={primaryLines}
+              partnerLines={
+                showTogetherLines && companionCharts.length === 1
+                  ? companionCharts[0].lines
+                  : null
+              }
+              groupLines={
+                showTogetherLines && companionCharts.length >= 2
+                  ? companionCharts.map((c) => ({
+                      id: c.id,
+                      label: c.label,
+                      color: c.color,
+                      lines: c.lines,
+                    }))
+                  : undefined
+              }
+              sensitivity={sensitivityResult}
+              showSensitivityBands={showSensitivityBands}
+              visiblePlanets={visiblePlanets}
+              visibleAngles={visibleAngles}
+              topCities={mapTopCities}
+              birthplace={birthplaceForMap}
+              selectedCity={activePlaceCity}
+              compareCityA={compareCityA}
+              compareCityB={compareCityB}
+              showCompare={dossierOpen && dossierTab === 'compare'}
+              inspectedLineId={inspectedLineId}
+              onInspectLine={setInspectedLineId}
+              onSelectCity={handleSelectCityById}
+              onGlobeClick={handleGlobeClick}
+              focusCommand={focusCommand}
+              theme={theme}
+              projection={projection}
+              mode="studio"
+              spinNonce={spinNonce}
+              spinTarget={spinTarget}
+              solarTerminator={solarTerminator}
+              showTerminator={showTerminator}
+              parans={parans}
+              showParans={showParans}
+              localSpaceRays={localSpaceRays}
+              showLocalSpace={showLocalSpace}
+              transitLines={transitLines}
+              showTransits={showTransits}
+              journeyArcs={journeyArcs}
+              lifeMapPins={lifeMapPins}
+              showNightLights={theme === 'nocturne'}
+              showMapControls={true}
+              showLineInspector={true}
+              rightInsetPx={isStudioDesktopInset}
+              clickedPin={clickedPin}
+            />
+
+            <StudioHUD
+              theme={theme}
+              allCities={RELOCATION_CITIES}
+              onVerifyCity={handleSelectPlaceForDeepRead}
+              onSpinGlobe={handleSpinGlobe}
+              activeLensId={activeLensId}
+              onSelectLens={handleSelectLens}
+              visiblePlanets={visiblePlanets}
+              onTogglePlanet={handleTogglePlanet}
+              visibleAngles={visibleAngles}
+              onToggleAngle={handleToggleAngle}
+              projection={projection}
+              onToggleProjection={() =>
+                setProjection((p) => (p === 'globe' ? 'mercator' : 'globe'))
+              }
+              showTerminator={showTerminator}
+              onToggleTerminator={() => setShowTerminator((v) => !v)}
+              showParans={showParans}
+              onToggleParans={() => setShowParans((v) => !v)}
+              showLocalSpace={showLocalSpace}
+              onToggleLocalSpace={() => setShowLocalSpace((v) => !v)}
+              showTransits={showTransits}
+              onToggleTransits={() => setShowTransits((v) => !v)}
+              showSensitivityBands={showSensitivityBands}
+              onToggleSensitivityBands={() => {
+                setShowSensitivityBands((prev) => {
+                  const next = !prev;
+                  if (next && deltaMinutes === 0) setDeltaMinutes(15);
+                  return next;
+                });
+              }}
+              timeOffsetMinutes={timeOffsetMinutes}
+              onChangeTimeOffset={handleChangeTimeOffset}
+              sweep24h={sweep24h}
+              onToggleSweep24h={() => {
+                setSweep24h((prev) => {
+                  const next = !prev;
+                  if (!next) {
+                    setTimeOffsetMinutes((m) => Math.max(-30, Math.min(30, m)));
+                  }
+                  return next;
+                });
+              }}
+              effectiveLocalTimeLabel={effectiveLocalTimeLabel}
+              dossierOpen={dossierOpen}
+            />
+
+            <PlaceDossier
+              open={dossierOpen}
+              onToggleOpen={() => setDossierOpen((prev) => !prev)}
+              theme={theme}
+              activeTab={dossierTab}
+              onChangeTab={(tab) => {
+                setDossierTab(tab);
+                if (tab === 'together') setShowTogetherLines(true);
+              }}
+              continentFilter={continentFilter}
+              onChangeContinentFilter={setContinentFilter}
+              tierFilter={tierFilter}
+              onChangeTierFilter={setTierFilter}
+              focusDim={focusDim}
+              onChangeFocusDim={setFocusDim}
+              birthplaceScore={birthplaceScore}
+              rankedCities={filteredRankedCities}
+              allCities={RELOCATION_CITIES}
+              activePlaceScore={activePlaceScore}
+              effectiveUtcDate={effectiveUtcDate}
+              primaryLines={primaryLines}
+              parans={parans}
+              transitLines={transitLines}
+              showParans={showParans}
+              onToggleParans={() => setShowParans((v) => !v)}
+              showTransits={showTransits}
+              onToggleTransits={() => setShowTransits((v) => !v)}
+              onFlyToCity={handleFlyToCity}
+              onSelectPlaceForDeepRead={handleSelectPlaceForDeepRead}
+              onInspectLine={(lineId) => {
+                setInspectedLineId(lineId);
+                if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                  setDossierOpen(false);
+                }
+              }}
+              onCompareWithCity={handleCompareWithCity}
+              onOpenBoardingPass={handleOpenBoardingPass}
+              lifeMapEntries={lifeMapEntries}
+              onUpsertLifeMap={handleUpsertLifeMap}
+              onRemoveLifeMap={handleRemoveLifeMap}
+              birthplaceCity={birthplaceCity}
+              compareCityA={compareCityA}
+              compareCityB={compareCityB}
+              onChangeCompareA={(city) => setCompareCityAId(city.id)}
+              onChangeCompareB={(city) => setCompareCityBId(city.id)}
+              onSwapCompare={() => {
+                const a = compareCityA.id;
+                const b = compareCityB.id;
+                setCompareCityAId(b);
+                setCompareCityBId(a);
+              }}
+              onFrameCompareOnMap={handleFrameCompareOnMap}
+              comparison={comparison}
+              primaryLabel={activeChartLabel}
+              companions={companions}
+              onAddCompanion={handleAddCompanion}
+              onRemoveCompanion={handleRemoveCompanion}
+              onUpdateCompanion={handleUpdateCompanion}
+              showTogetherLines={showTogetherLines}
+              onToggleTogetherLines={() => setShowTogetherLines((v) => !v)}
+              rankedCoupleCities={rankedCoupleCities}
+              rankedGroupCities={rankedGroupCities}
+              onBuildSyncUrl={handleBuildSyncUrl}
+              importedSyncNotice={importedSyncNotice}
+              isUnlocked={isDemoUnlocked}
+              onOpenUnlock={() => setUnlockModalOpen(true)}
+              onOpenSampleReport={() => navigate('/sample-report')}
+            />
+          </main>
+        )
+      ) : (
+        <main
+          className="editorial-page-wrap"
+          onClick={(e) => {
+            const anchor = (e.target as HTMLElement | null)?.closest('a');
+            if (!anchor) return;
+            const href = anchor.getAttribute('href');
+            if (
+              href === '/' ||
+              href === '/how-to-read-astrocartography-map' ||
+              href === '/sample-report' ||
+              href === '/methodology'
+            ) {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
+              navigate(href);
+            }
+          }}
+        >
+          <Suspense
+            fallback={
+              <div className="editorial-fallback">
+                <h1>Loading observatory monograph...</h1>
+              </div>
+            }
+          >
+            {route === '/how-to-read-astrocartography-map' && (
+              <HowToReadPage
+                onLaunchMap={() => {
+                  setAtlasMode('studio');
+                  navigate('/');
+                }}
+                onBackToAtlas={() => {
+                  setAtlasMode('studio');
+                  navigate('/');
+                }}
+                onNavigate={(r) => navigate(parseRoute(r))}
+                theme={theme}
+              />
+            )}
+            {route === '/sample-report' && (
+              <SampleReportPage
+                onLaunchMap={() => {
+                  setAtlasMode('studio');
+                  navigate('/');
+                }}
+                onBackToAtlas={() => {
+                  setAtlasMode('studio');
+                  navigate('/');
+                }}
+                onNavigate={(r) => navigate(parseRoute(r))}
+                theme={theme}
+              />
+            )}
+            {route === '/methodology' && (
+              <MethodologyPage
+                onLaunchMap={() => {
+                  setAtlasMode('studio');
+                  navigate('/');
+                }}
+                onBackToAtlas={() => {
+                  setAtlasMode('studio');
+                  navigate('/');
+                }}
+                onNavigate={(r) => navigate(parseRoute(r))}
+                theme={theme}
+              />
+            )}
+          </Suspense>
+        </main>
+      )}
+
+      <PosterExportModal
+        open={posterModalOpen}
+        onClose={() => setPosterModalOpen(false)}
+        defaultTitle={defaultPosterTitle}
+        birthInput={birthInput}
+        timezone={baseTimezone}
+        lines={primaryLines}
+        visiblePlanets={visiblePlanets}
+        visibleAngles={visibleAngles}
+        topCities={filteredRankedCities.length > 0 ? filteredRankedCities : allRankedCities}
+        couplesMode={showTogetherLines && companions.length === 1}
+        partnerInput={
+          showTogetherLines && companions.length === 1
+            ? companions[0].birthInput
+            : undefined
+        }
+        partnerLines={
+          showTogetherLines && companionCharts.length === 1
+            ? companionCharts[0].lines
+            : undefined
+        }
+        topCoupleCities={rankedCoupleCities}
+        initialEdition={posterInitialEdition}
+        initialCityId={posterInitialCityId}
+        theme={theme}
+        solarTerminator={solarTerminator}
+        relocatedChart={posterRelocatedChart}
+      />
+
+      <UnlockModal
+        open={unlockModalOpen}
+        onClose={() => setUnlockModalOpen(false)}
+        onOpenSampleReport={() => navigate('/sample-report')}
+        onDemoUnlock={() => setIsDemoUnlocked(true)}
+        isDemoUnlocked={isDemoUnlocked}
+        couplesMode={showTogetherLines && companions.length >= 1}
+        birthDate={birthInput.birthDate}
+        birthCity={birthInput.city || ''}
+        partnerCity={showTogetherLines ? companions[0]?.birthInput.city : undefined}
+      />
+    </div>
+  );
+}
+
+export default App;
