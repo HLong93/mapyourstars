@@ -149,7 +149,7 @@ export const EDITORIAL_THEME_CSS = `
   .mys-mono-main {
     max-width: 860px;
     margin: 0 auto;
-    padding: 64px 28px 96px;
+    padding: 52px 28px 96px;
   }
 
   .mys-mono-prose {
@@ -395,10 +395,10 @@ export const EDITORIAL_THEME_CSS = `
   .mys-mono-toc {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px 22px;
+    gap: 8px 18px;
     padding: 16px 0 0;
     border-top: 1px solid var(--ed-rule-faint);
-    font-size: 0.88rem;
+    font-size: 0.84rem;
   }
 
   .mys-mono-toc a {
@@ -579,47 +579,6 @@ export function HowToReadPage(props: SeoPageProps = {}) {
   return (
     <div className="mys-mono-page" data-theme={theme}>
       <style>{EDITORIAL_THEME_CSS}</style>
-
-      <header className="mys-mono-header">
-        <button
-          type="button"
-          className="mys-mono-brand"
-          onClick={() => handleEditorialRoute('/', props)}
-        >
-          <BrandAstrolabeMark />
-          <span>
-            MapYour<span style={{ color: 'var(--ed-accent)' }}>Stars</span>
-          </span>
-        </button>
-        <nav className="mys-mono-nav" aria-label="Editorial navigation">
-          <a
-            href="/how-to-read-astrocartography-map"
-            aria-current="page"
-            onClick={(e) => handleEditorialRoute('/how-to-read-astrocartography-map', props, e)}
-          >
-            Reading Guide
-          </a>
-          <a
-            href="/sample-report"
-            onClick={(e) => handleEditorialRoute('/sample-report', props, e)}
-          >
-            Sample Report
-          </a>
-          <a
-            href="/methodology"
-            onClick={(e) => handleEditorialRoute('/methodology', props, e)}
-          >
-            Methodology
-          </a>
-          <button
-            type="button"
-            className="mys-mono-btn-ghost"
-            onClick={() => handleEditorialRoute('/', props)}
-          >
-            Open Atlas
-          </button>
-        </nav>
-      </header>
 
       <main className="mys-mono-main">
         <article>

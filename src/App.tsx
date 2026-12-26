@@ -931,6 +931,32 @@ export function App() {
     });
   };
 
+  const handleFrameLifeMapOnGlobe = useCallback(
+    (entriesOverride?: LifeMapEntry[]) => {
+      const list = entriesOverride ?? lifeMapEntries;
+      if (list.length < 2) return;
+      let minLon = Infinity;
+      let maxLon = -Infinity;
+      let minLat = Infinity;
+      let maxLat = -Infinity;
+      for (const e of list) {
+        if (e.lon < minLon) minLon = e.lon;
+        if (e.lon > maxLon) maxLon = e.lon;
+        if (e.lat < minLat) minLat = e.lat;
+        if (e.lat > maxLat) maxLat = e.lat;
+      }
+      setFocusCommand({
+        nonce: Date.now(),
+        kind: 'bounds',
+        bounds: [
+          [minLon, minLat],
+          [maxLon, maxLat],
+        ],
+      });
+    },
+    [lifeMapEntries],
+  );
+
   const handleUpsertLifeMap = (
     city: Pick<CityLocation, 'id' | 'name' | 'country' | 'lat' | 'lon'>,
     kind: 'lived' | 'visited' | 'dream',
@@ -938,27 +964,30 @@ export function App() {
   ) => {
     setLifeMapEntries((prev) => {
       const existing = prev.find((e) => e.cityId === city.id);
-      if (existing) {
-        return prev.map((e) =>
-          e.cityId === city.id
-            ? { ...e, kind, note: note !== undefined ? note : e.note }
-            : e,
-        );
+      const next = existing
+        ? prev.map((e) =>
+            e.cityId === city.id
+              ? { ...e, kind, note: note !== undefined ? note : e.note }
+              : e,
+          )
+        : [
+            ...prev,
+            {
+              id: `lm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              cityId: city.id,
+              name: city.name,
+              country: city.country,
+              lat: city.lat,
+              lon: city.lon,
+              kind,
+              note: note ?? '',
+              addedAt: Date.now(),
+            },
+          ];
+      if (!existing && next.length >= 2) {
+        handleFrameLifeMapOnGlobe(next);
       }
-      return [
-        ...prev,
-        {
-          id: `lm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          cityId: city.id,
-          name: city.name,
-          country: city.country,
-          lat: city.lat,
-          lon: city.lon,
-          kind,
-          note: note ?? '',
-          addedAt: Date.now(),
-        },
-      ];
+      return next;
     });
     playCityLock();
   };
@@ -1384,6 +1413,9 @@ export function App() {
               onChangeTab={(tab) => {
                 setDossierTab(tab);
                 if (tab === 'together') setShowTogetherLines(true);
+                if (tab === 'lifemap' && lifeMapEntries.length >= 2) {
+                  handleFrameLifeMapOnGlobe();
+                }
               }}
               continentFilter={continentFilter}
               onChangeContinentFilter={setContinentFilter}
@@ -1416,6 +1448,7 @@ export function App() {
               lifeMapEntries={lifeMapEntries}
               onUpsertLifeMap={handleUpsertLifeMap}
               onRemoveLifeMap={handleRemoveLifeMap}
+              onFrameLifeMapOnGlobe={() => handleFrameLifeMapOnGlobe()}
               birthplaceCity={birthplaceCity}
               compareCityA={compareCityA}
               compareCityB={compareCityB}

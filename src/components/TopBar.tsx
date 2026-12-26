@@ -184,7 +184,7 @@ export function TopBar({
 
         <button
           type="button"
-          className={`icon-pill icon-pill--square ${audioEnabled ? 'icon-pill--active' : ''}`}
+          className={`icon-pill icon-pill--square topbar__audio-btn ${audioEnabled ? 'icon-pill--active' : ''}`}
           onClick={onToggleAudio}
           aria-pressed={audioEnabled}
           aria-label={audioEnabled ? 'Mute observatory chimes' : 'Enable subtle observatory chimes'}
@@ -248,6 +248,15 @@ export function TopBar({
               {item.label}
             </a>
           ))}
+          <button
+            type="button"
+            className="mobile-nav-drawer__audio"
+            onClick={onToggleAudio}
+            aria-pressed={audioEnabled}
+          >
+            {audioEnabled ? <Volume2 size={15} aria-hidden="true" /> : <VolumeX size={15} aria-hidden="true" />}
+            <span>Observatory chimes: {audioEnabled ? 'On' : 'Muted'}</span>
+          </button>
           {isStudioFloating && (
             <button
               type="button"

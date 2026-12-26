@@ -912,19 +912,23 @@ export const PLANET_GLYPHS: Record<Planet, string> = {
   Pluto: '♇',
 };
 
+/**
+ * Zodiac symbols pinned to monochrome text presentation (VS15 U+FE0E) so
+ * operating systems do not substitute purple emoji squares.
+ */
 export const ZODIAC_GLYPHS: Record<ZodiacSign, string> = {
-  Aries: '♈',
-  Taurus: '♉',
-  Gemini: '♊',
-  Cancer: '♋',
-  Leo: '♌',
-  Virgo: '♍',
-  Libra: '♎',
-  Scorpio: '♏',
-  Sagittarius: '♐',
-  Capricorn: '♑',
-  Aquarius: '♒',
-  Pisces: '♓',
+  Aries: '♈\uFE0E',
+  Taurus: '♉\uFE0E',
+  Gemini: '♊\uFE0E',
+  Cancer: '♋\uFE0E',
+  Leo: '♌\uFE0E',
+  Virgo: '♍\uFE0E',
+  Libra: '♎\uFE0E',
+  Scorpio: '♏\uFE0E',
+  Sagittarius: '♐\uFE0E',
+  Capricorn: '♑\uFE0E',
+  Aquarius: '♒\uFE0E',
+  Pisces: '♓\uFE0E',
 };
 
 export type LifeLensId = 'highlights' | 'love' | 'career' | 'luck' | 'peace' | 'all';

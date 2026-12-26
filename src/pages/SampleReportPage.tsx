@@ -111,7 +111,21 @@ const REPORT_EXTRA_CSS = `
       grid-template-columns: 1fr;
     }
   }
+  .mys-rep-print-brand {
+    display: none;
+  }
   @media print {
+    .mys-rep-print-brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 12px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid #C7B390;
+      font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
+      font-size: 13pt;
+      color: #110E0A;
+    }
     @page {
       margin: 15mm 14mm;
     }
@@ -242,48 +256,16 @@ export function SampleReportPage(props: SeoPageProps = {}) {
     <div className="mys-mono-page" data-theme={theme}>
       <style>{EDITORIAL_THEME_CSS + REPORT_EXTRA_CSS}</style>
 
-      <header className="mys-mono-header no-print">
-        <button
-          type="button"
-          className="mys-mono-brand"
-          onClick={() => handleEditorialRoute('/', props)}
-        >
-          <BrandAstrolabeMark />
-          <span>
-            MapYour<span style={{ color: 'var(--ed-accent)' }}>Stars</span>
-          </span>
-        </button>
-        <nav className="mys-mono-nav" aria-label="Editorial navigation">
-          <a
-            href="/how-to-read-astrocartography-map"
-            onClick={(e) => handleEditorialRoute('/how-to-read-astrocartography-map', props, e)}
-          >
-            Reading Guide
-          </a>
-          <a
-            href="/sample-report"
-            aria-current="page"
-            onClick={(e) => handleEditorialRoute('/sample-report', props, e)}
-          >
-            Sample Report
-          </a>
-          <a
-            href="/methodology"
-            onClick={(e) => handleEditorialRoute('/methodology', props, e)}
-          >
-            Methodology
-          </a>
-          <button
-            type="button"
-            className="mys-mono-btn-ghost"
-            onClick={() => handleEditorialRoute('/', props)}
-          >
-            Open Atlas
-          </button>
-        </nav>
-      </header>
-
       <main className="mys-mono-main">
+        <div className="mys-rep-print-brand">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <BrandAstrolabeMark />
+            MapYourStars
+          </span>
+          <span style={{ fontFamily: 'var(--font-sans, system-ui, sans-serif)', fontSize: '9pt', color: '#554A3E' }}>
+            Locational Astronomy Sample Dossier · mapyourstars.com
+          </span>
+        </div>
         <article>
           {/* Printable Monograph Masthead */}
           <div className="mys-rep-top">

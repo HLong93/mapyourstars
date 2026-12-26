@@ -419,7 +419,12 @@ export function StudioHUD({
             ) : (
               <MapIcon size={13} aria-hidden="true" />
             )}
-            <span>{projection === 'globe' ? '3D Globe' : '2D Atlas'}</span>
+            <span className="layer-pill__proj-full">
+              {projection === 'globe' ? '3D Globe' : '2D Atlas'}
+            </span>
+            <span className="layer-pill__proj-short">
+              {projection === 'globe' ? '3D' : '2D'}
+            </span>
           </button>
 
           <span className="layer-dock__sep" aria-hidden="true" />

@@ -455,6 +455,7 @@ a:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 22px;
 }
 
 .field__label {
@@ -767,6 +768,11 @@ a:focus-visible {
   border-color: var(--brass);
   background: var(--bg-active);
   color: var(--brass);
+}
+
+.unsure-chip__short,
+.layer-pill__proj-short {
+  display: none;
 }
 
 .arrival-tz-notice {
@@ -1992,10 +1998,9 @@ a:focus-visible {
 /* Filter Strips inside Cities Tab */
 .filter-strip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
-  overflow-x: auto;
-  padding-bottom: 2px;
 }
 
 .filter-strip--sub {
@@ -2648,6 +2653,13 @@ a:focus-visible {
    TAB 3: My Life Map
    ============================================================================ */
 
+.lifemap-intro__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .lifemap-stats {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -2988,8 +3000,13 @@ a:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   padding: 10px 0;
+}
+
+.traveler-row--primary {
+  justify-content: flex-start;
+  gap: 10px;
 }
 
 .traveler-row__toggle {
@@ -3447,6 +3464,7 @@ a:focus-visible {
   }
 
   .mobile-nav-drawer__chart,
+  .mobile-nav-drawer__audio,
   .mobile-nav-drawer__return {
     display: flex;
     align-items: center;
@@ -3459,6 +3477,13 @@ a:focus-visible {
     font-size: 13.5px;
     font-weight: 500;
     text-align: left;
+  }
+
+  .mobile-nav-drawer__audio {
+    color: var(--ink-secondary);
+    border-top: 1px solid var(--border-hairline);
+    border-bottom: 0;
+    margin-top: 4px;
   }
 
   .mobile-nav-drawer__return {
@@ -3486,11 +3511,12 @@ a:focus-visible {
   .arrival-hero-stage {
     min-height: auto;
     display: block;
+    padding-top: var(--topbar-height);
   }
 
   .arrival-hero__globe-bg {
     position: relative;
-    height: 340px;
+    height: 224px;
     width: 100%;
   }
 
@@ -3499,14 +3525,14 @@ a:focus-visible {
   }
 
   .arrival-hero__bottom-fade {
-    top: 230px;
+    top: calc(var(--topbar-height) + 152px);
     bottom: auto;
-    height: 114px;
+    height: 76px;
   }
 
   .arrival-hero__foreground {
     min-height: auto;
-    padding: 6px 20px 44px;
+    padding: 4px 18px 36px;
     pointer-events: auto;
   }
 
@@ -3732,8 +3758,117 @@ a:focus-visible {
   }
 }
 
+@media (max-width: 560px) {
+  .topbar {
+    padding: 0 12px;
+    gap: 6px;
+  }
+
+  .brand-mark {
+    gap: 7px;
+  }
+
+  .brand-mark__emblem {
+    width: 20px;
+    height: 20px;
+  }
+
+  .brand-mark__name {
+    font-size: 16.5px;
+  }
+
+  .topbar__audio-btn {
+    display: none;
+  }
+
+  .topbar__right {
+    gap: 6px;
+  }
+
+  .icon-pill,
+  .topbar__menu-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .topbar__right .btn--sm {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .arrival-hero__headline {
+    font-size: 2rem;
+    line-height: 1.05;
+  }
+
+  .arrival-hero__subtitle {
+    margin: 8px 0 14px;
+    font-size: 0.96rem;
+    line-height: 1.42;
+  }
+
+  .arrival-form {
+    padding: 12px 0;
+    gap: 9px;
+  }
+
+  .arrival-form__row {
+    gap: 8px;
+  }
+
+  .arrival-form .obs-input {
+    height: 38px;
+    padding: 0 9px;
+    font-size: 13px;
+  }
+
+  .arrival-form .search-input-box .obs-input {
+    padding-left: 30px;
+    padding-right: 26px;
+  }
+
+  .unsure-chip__full,
+  .layer-pill__proj-full {
+    display: none;
+  }
+
+  .unsure-chip__short,
+  .layer-pill__proj-short {
+    display: inline;
+  }
+
+  .unsure-chip {
+    padding: 0 6px;
+    font-size: 10.5px;
+  }
+
+  .arrival-stories {
+    margin-top: 12px;
+  }
+
+  .arrival-stories__note {
+    display: none;
+  }
+
+  .layer-dock {
+    padding: 3px 4px;
+    gap: 2px;
+  }
+
+  .layer-pill {
+    height: 28px;
+    padding: 0 7px;
+    font-size: 11px;
+    gap: 3.5px;
+  }
+
+  .layer-dock__sep {
+    margin: 0 1px;
+  }
+}
+
 @media (max-width: 440px) {
-  .arrival-form__row,
   .field-row {
     grid-template-columns: 1fr;
   }

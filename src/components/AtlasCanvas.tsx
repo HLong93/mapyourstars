@@ -143,7 +143,7 @@ const THEME_PAINTS = {
     coastOuter: '#040812',
     coastOuterOpacity: 0.65,
     coast: '#CFA65B',
-    coastOpacity: 0.42,
+    coastOpacity: 0.44,
     graticuleMinor: '#CFA65B',
     graticuleMinorOpacity: 0.075,
     graticuleMajor: '#CFA65B',
@@ -153,65 +153,65 @@ const THEME_PAINTS = {
     terminatorGlow: '#E8B767',
     terminatorLine: '#F2CC82',
     compareArc: '#F2ECE0',
-    compareArcOpacity: 0.68,
+    compareArcOpacity: 0.72,
     partnerColor: '#C9CDD4',
     pinBg: 'rgba(6, 11, 24, 0.88)',
     pinStroke: '#D4AE6A',
     pinCore: '#F5EFE2',
     selectedStroke: '#F5EFE2',
     selectedFill: 'rgba(245, 239, 226, 0.16)',
-    glowOpacity: 0.2,
+    glowOpacity: 0.22,
     sky: {
       'sky-color': 'rgba(3, 6, 14, 0)',
-      'horizon-color': '#35548A',
-      'sky-horizon-blend': 0.5,
+      'horizon-color': '#4B74B8',
+      'sky-horizon-blend': 0.56,
       'atmosphere-blend': [
         'interpolate',
         ['linear'],
         ['zoom'],
         0,
-        0.68,
+        0.86,
         4.5,
-        0.42,
+        0.54,
         7,
         0,
       ],
     } as maplibregl.SkySpecification,
   },
   parchment: {
-    ocean: '#ECE2D2',
-    land: '#F7F1E7',
+    ocean: '#E2D7C5',
+    land: '#F8F2E8',
     coastOuter: '#B8A084',
-    coastOuterOpacity: 0.4,
-    coast: '#7E6549',
-    coastOpacity: 0.85,
-    graticuleMinor: '#8F7659',
-    graticuleMinorOpacity: 0.15,
-    graticuleMajor: '#785D3E',
-    graticuleMajorOpacity: 0.28,
+    coastOuterOpacity: 0.44,
+    coast: '#735B40',
+    coastOpacity: 0.88,
+    graticuleMinor: '#8C7356',
+    graticuleMinorOpacity: 0.16,
+    graticuleMajor: '#755A3B',
+    graticuleMajorOpacity: 0.3,
     nightShadow: '#473928',
     nightShadowOpacity: 0.14,
     terminatorGlow: '#9C6B14',
     terminatorLine: '#875C1A',
     compareArc: '#8E3828',
-    compareArcOpacity: 0.72,
+    compareArcOpacity: 0.76,
     partnerColor: '#6D5D4E',
-    pinBg: 'rgba(247, 241, 231, 0.94)',
+    pinBg: 'rgba(248, 242, 232, 0.96)',
     pinStroke: '#A63A2B',
     pinCore: '#A63A2B',
     selectedStroke: '#A63A2B',
     selectedFill: 'rgba(166, 58, 43, 0.15)',
-    glowOpacity: 0.11,
+    glowOpacity: 0.12,
     sky: {
       'sky-color': 'rgba(236, 226, 210, 0)',
-      'horizon-color': '#DFD1BC',
-      'sky-horizon-blend': 0.3,
+      'horizon-color': '#D7C7AE',
+      'sky-horizon-blend': 0.28,
       'atmosphere-blend': [
         'interpolate',
         ['linear'],
         ['zoom'],
         0,
-        0.08,
+        0.07,
         5,
         0.02,
         7,
@@ -229,14 +229,14 @@ function computeResponsiveDefaultZoom(
 ): number {
   const minDim = Math.min(width, height);
   if (projection === 'globe') {
-    if (width < 520) return 0.78;
+    if (width < 520) return mode === 'arrival' ? 0.78 : 0.92;
     if (mode === 'arrival') {
-      return minDim >= 820 ? 1.56 : 1.32;
+      return minDim >= 820 ? 1.98 : 1.76;
     }
-    return minDim >= 820 ? 1.48 : 1.26;
+    return minDim >= 820 ? 2.02 : 1.8;
   }
   if (width < 520) return 0.58;
-  return minDim >= 820 ? 1.28 : 1.08;
+  return minDim >= 820 ? 1.32 : 1.12;
 }
 
 function createBaseMapStyle(
@@ -596,10 +596,10 @@ function createBaseMapStyle(
         type: 'line',
         source: 'journey-arcs',
         paint: {
-          'line-color': theme === 'parchment' ? '#9C6B14' : '#E8C57B',
-          'line-opacity': 0.24,
-          'line-width': 5,
-          'line-blur': 2.5,
+          'line-color': theme === 'parchment' ? '#A6681B' : '#E8C170',
+          'line-opacity': theme === 'parchment' ? 0.24 : 0.36,
+          'line-width': 6.8,
+          'line-blur': 3.2,
         },
       },
       {
@@ -608,9 +608,9 @@ function createBaseMapStyle(
         source: 'journey-arcs',
         filter: ['==', ['get', 'kind'], 'lived'],
         paint: {
-          'line-color': theme === 'parchment' ? '#8E5B12' : '#E7C785',
-          'line-opacity': 0.88,
-          'line-width': 1.8,
+          'line-color': theme === 'parchment' ? '#9C6216' : '#F1CE7E',
+          'line-opacity': 0.96,
+          'line-width': 2.3,
         },
       },
       {
@@ -619,10 +619,10 @@ function createBaseMapStyle(
         source: 'journey-arcs',
         filter: ['==', ['get', 'kind'], 'visited'],
         paint: {
-          'line-color': theme === 'parchment' ? '#1F6E75' : '#85BCC2',
-          'line-opacity': 0.82,
-          'line-width': 1.5,
-          'line-dasharray': [4, 2.5],
+          'line-color': theme === 'parchment' ? '#A6681B' : '#E8C170',
+          'line-opacity': 0.92,
+          'line-width': 2.15,
+          'line-dasharray': [5.5, 2.8],
         },
       },
       {
@@ -631,10 +631,10 @@ function createBaseMapStyle(
         source: 'journey-arcs',
         filter: ['==', ['get', 'kind'], 'dream'],
         paint: {
-          'line-color': theme === 'parchment' ? '#9E3E55' : '#D9A4AE',
-          'line-opacity': 0.76,
-          'line-width': 1.4,
-          'line-dasharray': [2, 3],
+          'line-color': theme === 'parchment' ? '#9E3E55' : '#E7B482',
+          'line-opacity': 0.88,
+          'line-width': 2.0,
+          'line-dasharray': [2.6, 2.8],
         },
       },
       {
@@ -861,10 +861,17 @@ function drawBackdropCanvas(
 
   // Subtle celestial atmospheric aura behind the 3D globe
   if (projection === 'globe') {
-    const rAura = Math.min(width, height) * 0.46;
-    const aura = ctx.createRadialGradient(globeCx, globeCy, rAura * 0.55, globeCx, globeCy, rAura * 1.15);
-    aura.addColorStop(0, 'rgba(72, 114, 184, 0.14)');
-    aura.addColorStop(0.55, 'rgba(207, 166, 91, 0.04)');
+    const rAura = Math.min(width, height) * 0.5;
+    const aura = ctx.createRadialGradient(
+      globeCx,
+      globeCy,
+      rAura * 0.5,
+      globeCx,
+      globeCy,
+      rAura * 1.18,
+    );
+    aura.addColorStop(0, 'rgba(84, 134, 218, 0.20)');
+    aura.addColorStop(0.52, 'rgba(212, 174, 106, 0.065)');
     aura.addColorStop(1, 'rgba(3, 6, 14, 0)');
     ctx.fillStyle = aura;
     ctx.fillRect(0, 0, width, height);
@@ -1007,6 +1014,12 @@ function drawSunburst(
   ctx.restore();
 }
 
+interface GlobeSilhouette {
+  cx: number;
+  cy: number;
+  r: number;
+}
+
 interface OverlayRenderArgs {
   ctx: CanvasRenderingContext2D;
   width: number;
@@ -1015,7 +1028,11 @@ interface OverlayRenderArgs {
   centerLon: number;
   centerLat: number;
   isGlobe: boolean;
-  project: (lon: number, lat: number) => { x: number; y: number; visible: boolean; fade: number };
+  globeSilhouette: GlobeSilhouette | null;
+  project: (
+    lon: number,
+    lat: number,
+  ) => { x: number; y: number; visible: boolean; fade: number; dot: number };
   theme: AtlasTheme;
   mode: AtlasMode;
   lines: PlanetaryLine[];
@@ -1048,6 +1065,7 @@ function renderCartographicOverlay({
   height,
   zoom,
   isGlobe,
+  globeSilhouette,
   project,
   theme,
   mode,
@@ -1075,40 +1093,131 @@ function renderCartographicOverlay({
   const isParchment = theme === 'parchment';
   const placed: BBox[] = [];
 
-  // Safe inner bounds so inline curve labels never collide with top/bottom/right HUD chrome
+  // Safe inner viewport bounds so NOTHING draws behind open right folio or collides with top/bottom HUD
+  const safeRight = width - Math.max(18, rightInsetPx + 16);
   const leftMargin = mode === 'arrival' && width >= 1024 ? Math.round(width * 0.42) : 22;
-  const rightMargin = width - Math.max(24, rightInsetPx + 18);
-  const topMargin = mode === 'arrival' ? 68 : 78;
-  const bottomMargin = mode === 'arrival' ? 62 : 96;
+  const rightMargin = width - Math.max(26, rightInsetPx + 22);
+  const topMargin = mode === 'arrival' ? 74 : 90;
+  const bottomMargin = Math.max(topMargin + 40, height - (mode === 'arrival' ? 68 : 142));
 
-  // 1. Classical Italic Ocean & Continent Watermarks (underneath everything else)
+  // 0. Sculptural 3D Globe Limb Halo, Cast Shadow (Parchment) & Atmospheric Corona (Nocturne)
+  if (isGlobe && globeSilhouette && globeSilhouette.r > 60 && globeSilhouette.r < Math.max(width, height) * 0.68) {
+    const { cx, cy, r } = globeSilhouette;
+    ctx.save();
+    if (isParchment) {
+      // Soft museum tabletop cast drop-shadow framing the archival vellum sphere
+      const outerShadow = ctx.createRadialGradient(cx, cy, r - 1, cx, cy, r + 24);
+      outerShadow.addColorStop(0, 'rgba(86, 65, 42, 0.24)');
+      outerShadow.addColorStop(0.45, 'rgba(116, 90, 58, 0.09)');
+      outerShadow.addColorStop(1, 'rgba(116, 90, 58, 0)');
+      ctx.fillStyle = outerShadow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 24, 0, Math.PI * 2);
+      ctx.arc(cx, cy, r, 0, Math.PI * 2, true);
+      ctx.fill('evenodd');
+
+      // Subtle inner spherical shading so sunlit edge never dissolves into the parchment page
+      const innerShade = ctx.createRadialGradient(cx - r * 0.18, cy - r * 0.16, r * 0.64, cx, cy, r);
+      innerShade.addColorStop(0, 'rgba(112, 86, 54, 0)');
+      innerShade.addColorStop(0.76, 'rgba(112, 86, 54, 0.04)');
+      innerShade.addColorStop(1, 'rgba(92, 68, 40, 0.18)');
+      ctx.fillStyle = innerShade;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Engraved double sepia-brass astrolabe bezel ring
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 0.6, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(118, 88, 52, 0.64)';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 6.5, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(143, 106, 46, 0.26)';
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+
+      // Four fine cardinal registration ticks
+      ctx.strokeStyle = 'rgba(130, 96, 48, 0.45)';
+      ctx.lineWidth = 0.9;
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * (r + 3), cy + Math.sin(a) * (r + 3));
+        ctx.lineTo(cx + Math.cos(a) * (r + 10), cy + Math.sin(a) * (r + 10));
+        ctx.stroke();
+      }
+    } else {
+      // Luminous sapphire-gold atmospheric limb corona for Nocturne 3D Earth
+      const corona = ctx.createRadialGradient(cx, cy, r - 2, cx, cy, r + 28);
+      corona.addColorStop(0, 'rgba(118, 174, 255, 0.34)');
+      corona.addColorStop(0.28, 'rgba(78, 134, 224, 0.17)');
+      corona.addColorStop(0.62, 'rgba(212, 174, 106, 0.07)');
+      corona.addColorStop(1, 'rgba(3, 6, 14, 0)');
+      ctx.fillStyle = corona;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 28, 0, Math.PI * 2);
+      ctx.arc(cx, cy, Math.max(1, r - 2), 0, Math.PI * 2, true);
+      ctx.fill('evenodd');
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 0.6, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(166, 206, 255, 0.36)';
+      ctx.lineWidth = 1.05;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 1. Classical Italic Ocean & Continent Watermarks (strictly culled well inside globe limb)
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
+  const insideGlobeDisk = (x: number, y: number, halfSpan: number): boolean => {
+    if (!isGlobe || !globeSilhouette) return true;
+    const dist = Math.hypot(x - globeSilhouette.cx, y - globeSilhouette.cy);
+    return dist + halfSpan < globeSilhouette.r * 0.89;
+  };
+
   const oceanFontSize = width < 520 ? 11 : zoom > 2.4 ? 14 : 12.5;
   ctx.font = `italic 400 ${oceanFontSize}px "EB Garamond", Georgia, serif`;
-  ctx.fillStyle = isParchment ? 'rgba(116, 98, 76, 0.34)' : 'rgba(176, 198, 232, 0.25)';
+  ctx.fillStyle = isParchment ? 'rgba(104, 86, 64, 0.36)' : 'rgba(182, 204, 236, 0.26)';
 
   for (const ocean of worldLabels.oceans) {
     const pt = project(ocean.lon, ocean.lat);
-    if (!pt.visible || pt.fade < 0.1) continue;
-    if (pt.x < 30 || pt.x > width - 30 || pt.y < 30 || pt.y > height - 30) continue;
-    ctx.globalAlpha = pt.fade * (mode === 'arrival' ? 0.72 : 1);
+    if (!pt.visible) continue;
+    if (isGlobe && pt.dot < 0.38) continue;
     const spaced = ocean.name.split('').join(' ');
+    const tw = ctx.measureText(spaced).width;
+    if (pt.x - tw * 0.5 < 24 || pt.x + tw * 0.5 > safeRight - 10 || pt.y < 36 || pt.y > height - 36) {
+      continue;
+    }
+    if (!insideGlobeDisk(pt.x, pt.y, tw * 0.45)) continue;
+    const limbFade = isGlobe ? smoothstep(0.38, 0.6, pt.dot) : 1;
+    ctx.globalAlpha = limbFade * (mode === 'arrival' ? 0.7 : 0.95);
     ctx.fillText(spaced, pt.x, pt.y);
   }
 
   if (zoom < 3.4) {
     const contFontSize = width < 520 ? 10.5 : 12;
     ctx.font = `500 ${contFontSize}px "EB Garamond", Georgia, serif`;
-    ctx.fillStyle = isParchment ? 'rgba(92, 74, 54, 0.28)' : 'rgba(218, 196, 152, 0.22)';
+    ctx.fillStyle = isParchment ? 'rgba(88, 70, 50, 0.28)' : 'rgba(218, 196, 152, 0.22)';
     for (const cont of worldLabels.continents) {
       const pt = project(cont.lon, cont.lat);
-      if (!pt.visible || pt.fade < 0.15) continue;
-      if (pt.x < 30 || pt.x > width - 30 || pt.y < 30 || pt.y > height - 30) continue;
-      ctx.globalAlpha = pt.fade * (mode === 'arrival' ? 0.68 : 0.95);
-      ctx.fillText(cont.name.split('').join(' '), pt.x, pt.y);
+      if (!pt.visible) continue;
+      if (isGlobe && pt.dot < 0.4) continue;
+      const spaced = cont.name.split('').join(' ');
+      const tw = ctx.measureText(spaced).width;
+      if (pt.x - tw * 0.5 < 24 || pt.x + tw * 0.5 > safeRight - 10 || pt.y < 36 || pt.y > height - 36) {
+        continue;
+      }
+      if (!insideGlobeDisk(pt.x, pt.y, tw * 0.45)) continue;
+      const limbFade = isGlobe ? smoothstep(0.4, 0.62, pt.dot) : 1;
+      ctx.globalAlpha = limbFade * (mode === 'arrival' ? 0.65 : 0.92);
+      ctx.fillText(spaced, pt.x, pt.y);
     }
   }
   ctx.restore();
@@ -1116,7 +1225,7 @@ function renderCartographicOverlay({
   // 2. Subsolar Star Emblem
   if (showTerminator && solarTerminator) {
     const sunPt = project(solarTerminator.subsolarLon, solarTerminator.subsolarLat);
-    if (sunPt.visible && sunPt.fade > 0.05) {
+    if (sunPt.visible && sunPt.fade > 0.05 && sunPt.x < safeRight) {
       drawSunburst(ctx, sunPt.x, sunPt.y, theme, sunPt.fade);
     }
   }
@@ -1127,7 +1236,7 @@ function renderCartographicOverlay({
     for (const paran of parans) {
       const pt = project(paran.lon, paran.lat);
       if (!pt.visible || pt.fade < 0.08) continue;
-      if (pt.x < -20 || pt.x > width + 20 || pt.y < -20 || pt.y > height + 20) continue;
+      if (pt.x < -12 || pt.x > safeRight || pt.y < -12 || pt.y > height + 12) continue;
 
       const isBandMatch = selectedLat !== null && Math.abs(paran.lat - selectedLat) <= 1.5;
       const starColor =
@@ -1161,13 +1270,13 @@ function renderCartographicOverlay({
       ctx.stroke();
 
       if (isBandMatch) {
-        const tag = `${PLANET_GLYPHS[paran.planetA]}${paran.angleA}×${PLANET_GLYPHS[paran.planetB]}${paran.angleB}`;
+        const tag = `${PLANET_GLYPHS[paran.planetA]}\uFE0E${paran.angleA}×${PLANET_GLYPHS[paran.planetB]}\uFE0E${paran.angleB}`;
         ctx.font = '500 10px "Azeret Mono", monospace';
         const tw = ctx.measureText(tag).width;
         const bx = pt.x + 9;
         const by = pt.y - 8;
         const box: BBox = [bx - 3, by - 2, bx + tw + 9, by + 16];
-        if (canPlaceBox(placed, box)) {
+        if (bx + tw + 9 <= safeRight && canPlaceBox(placed, box)) {
           placed.push(box);
           drawRoundedRect(ctx, bx - 2, by, tw + 8, 15, 3);
           ctx.fillStyle = isParchment
@@ -1198,7 +1307,7 @@ function renderCartographicOverlay({
   ) => {
     const pt = project(lon, lat);
     if (!pt.visible || pt.fade < 0.12) return;
-    if (pt.x < 10 || pt.x > width - 10 || pt.y < 14 || pt.y > height - 14) return;
+    if (pt.x < 10 || pt.x > safeRight || pt.y < 14 || pt.y > height - 14) return;
 
     ctx.save();
     ctx.globalAlpha = pt.fade;
@@ -1220,7 +1329,6 @@ function renderCartographicOverlay({
     const h = emphasis === 'primary' ? 20 : 18;
     const w = tw + padX * 2;
 
-    // Try placing to the right first, then left, then above
     const candidates: [number, number][] = [
       [pt.x + 12, pt.y - h / 2],
       [pt.x - 12 - w, pt.y - h / 2],
@@ -1230,7 +1338,7 @@ function renderCartographicOverlay({
 
     let chosen: [number, number] | null = null;
     for (const [cx, cy] of candidates) {
-      if (cx < 8 || cx + w > width - 8 || cy < 8 || cy + h > height - 8) continue;
+      if (cx < 8 || cx + w > safeRight || cy < 12 || cy + h > height - 12) continue;
       const box: BBox = [cx - 3, cy - 3, cx + w + 3, cy + h + 3];
       if (canPlaceBox(placed, box)) {
         placed.push(box);
@@ -1243,8 +1351,8 @@ function renderCartographicOverlay({
       const [bx, by] = chosen;
       drawRoundedRect(ctx, bx, by, w, h, 3);
       ctx.fillStyle = isParchment
-        ? 'rgba(248, 242, 233, 0.94)'
-        : 'rgba(7, 12, 25, 0.88)';
+        ? 'rgba(248, 242, 233, 0.95)'
+        : 'rgba(7, 12, 25, 0.90)';
       ctx.fill();
       ctx.strokeStyle = accent;
       ctx.lineWidth = emphasis === 'primary' ? 1.05 : 0.8;
@@ -1259,18 +1367,10 @@ function renderCartographicOverlay({
   };
 
   if (mode === 'studio') {
-    if (selectedCity) {
-      drawCityPill(
-        selectedCity.lon,
-        selectedCity.lat,
-        selectedCity.name,
-        isParchment ? '#A63A2B' : '#F2EDE2',
-        'primary',
-      );
-    }
-
+    const compareIds = new Set<string>();
     if (showCompare) {
       if (compareCityA) {
+        compareIds.add(compareCityA.id);
         drawCityPill(
           compareCityA.lon,
           compareCityA.lat,
@@ -1280,6 +1380,7 @@ function renderCartographicOverlay({
         );
       }
       if (compareCityB) {
+        compareIds.add(compareCityB.id);
         drawCityPill(
           compareCityB.lon,
           compareCityB.lat,
@@ -1290,7 +1391,18 @@ function renderCartographicOverlay({
       }
     }
 
+    if (selectedCity && !compareIds.has(selectedCity.id)) {
+      drawCityPill(
+        selectedCity.lon,
+        selectedCity.lat,
+        selectedCity.name,
+        isParchment ? '#A63A2B' : '#F2EDE2',
+        'primary',
+      );
+    }
+
     for (const item of topCities) {
+      if (compareIds.has(item.city.id)) continue;
       if (selectedCity && selectedCity.id === item.city.id) continue;
       drawCityPill(
         item.city.lon,
@@ -1344,33 +1456,31 @@ function renderCartographicOverlay({
   const visibleLines = lines.filter(
     (l) => visiblePlanets.has(l.planet) && visibleAngles.has(l.angle),
   );
-  // Render focused line first so its label ALWAYS wins collision priority
   const orderedLines = activeLineId
     ? [...visibleLines].sort((a, b) => (a.id === activeLineId ? -1 : b.id === activeLineId ? 1 : 0))
     : visibleLines;
 
-  // Limit max labels slightly in arrival mode so the rotating hero sphere breathes luxuriously
-  const maxLabelsPerLine = mode === 'arrival' ? 1 : zoom >= 2.2 ? 2 : 1;
+  const maxLabelsPerLine = mode === 'arrival' ? 1 : zoom >= 1.6 ? 2 : 1;
 
   for (const line of orderedLines) {
     const isFocused = activeLineId === line.id;
     const isDimmed = Boolean(activeLineId && !isFocused);
     const color = getThemePlanetColor(line.planet, theme);
-    const labelText = `${PLANET_GLYPHS[line.planet]} ${line.planet} · ${line.angle}`;
+    const labelText = `${PLANET_GLYPHS[line.planet]}\uFE0E ${line.planet} · ${line.angle}`;
 
     ctx.font = isFocused
       ? '600 11px "Hanken Grotesk", -apple-system, sans-serif'
       : '500 10.5px "Hanken Grotesk", -apple-system, sans-serif';
     const tw = ctx.measureText(labelText).width;
-    const pillW = tw + 12;
-    const pillH = 18;
+    const pillW = tw + 13;
+    const pillH = 19;
 
     let placedForLine = 0;
+    const lineLabelAnchors: [number, number][] = [];
 
     for (const seg of line.segments) {
       if (placedForLine >= maxLabelsPerLine || seg.length < 3) continue;
 
-      // Project visible screen-space chain of vertices for this segment
       const pts: { x: number; y: number; fade: number }[] = [];
       for (let i = 0; i < seg.length; i++) {
         const pt = project(seg[i][0], seg[i][1]);
@@ -1380,33 +1490,40 @@ function renderCartographicOverlay({
       }
       if (pts.length < 3) continue;
 
-      // Filter to points cleanly inside the readable viewport frame
       const inBoundsIdx: number[] = [];
       for (let i = 1; i < pts.length - 1; i++) {
         const p = pts[i];
         if (
-          p.x >= leftMargin + pillW * 0.4 &&
-          p.x <= rightMargin - pillW * 0.4 &&
-          p.y >= topMargin &&
-          p.y <= bottomMargin
+          p.x >= leftMargin + pillW * 0.5 &&
+          p.x <= rightMargin - pillW * 0.5 &&
+          p.y >= topMargin + pillH * 0.5 &&
+          p.y <= bottomMargin - pillH * 0.5
         ) {
           inBoundsIdx.push(i);
         }
       }
       if (inBoundsIdx.length === 0) continue;
 
-      // Try deterministic evenly-spaced anchor fractions along the visible curve segment
       const fractions =
         maxLabelsPerLine === 2
           ? [0.32, 0.68, 0.5, 0.2, 0.8]
-          : [0.48, 0.3, 0.68, 0.2, 0.82];
+          : [0.46, 0.28, 0.68, 0.18, 0.82];
 
       for (const frac of fractions) {
         if (placedForLine >= maxLabelsPerLine) break;
         const idx = inBoundsIdx[Math.min(inBoundsIdx.length - 1, Math.floor(frac * inBoundsIdx.length))];
         const p = pts[idx];
 
-        // Find neighbor points separated by at least ~14px for clean tangent angle
+        // Keep multiple labels on the same line well separated (>= 175px)
+        let tooCloseSameLine = false;
+        for (const [ax, ay] of lineLabelAnchors) {
+          if (Math.hypot(p.x - ax, p.y - ay) < 175) {
+            tooCloseSameLine = true;
+            break;
+          }
+        }
+        if (tooCloseSameLine) continue;
+
         let prevIdx = Math.max(0, idx - 1);
         while (prevIdx > 0 && Math.hypot(p.x - pts[prevIdx].x, p.y - pts[prevIdx].y) < 14) {
           prevIdx--;
@@ -1422,44 +1539,45 @@ function renderCartographicOverlay({
         const dx = pts[nextIdx].x - pts[prevIdx].x;
         const dy = pts[nextIdx].y - pts[prevIdx].y;
         const span = Math.hypot(dx, dy);
-        if (span < 6 || span > 420) continue; // Skip discontinuities
+        if (span < 6 || span > 420) continue;
 
         let angle = Math.atan2(dy, dx);
-        // Keep text reading cleanly left-to-right (never upside down)
         if (angle > Math.PI / 2) angle -= Math.PI;
         if (angle < -Math.PI / 2) angle += Math.PI;
 
-        // Compute rotated AABB for collision checking
         const cosA = Math.abs(Math.cos(angle));
         const sinA = Math.abs(Math.sin(angle));
         const halfW = (pillW * cosA + pillH * sinA) * 0.5 + 4;
         const halfH = (pillW * sinA + pillH * cosA) * 0.5 + 4;
         const box: BBox = [p.x - halfW, p.y - halfH, p.x + halfW, p.y + halfH];
 
+        // Strict right-folio & HUD clipping guard
+        if (box[0] < leftMargin || box[2] > rightMargin || box[1] < topMargin || box[3] > bottomMargin) {
+          continue;
+        }
         if (!canPlaceBox(placed, box)) continue;
         placed.push(box);
+        lineLabelAnchors.push([p.x, p.y]);
         placedForLine++;
 
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(angle);
-        ctx.globalAlpha = p.fade * (isDimmed ? 0.16 : isFocused ? 1 : mode === 'arrival' ? 0.86 : 0.96);
+        ctx.globalAlpha = p.fade * (isDimmed ? 0.16 : isFocused ? 1 : mode === 'arrival' ? 0.82 : 0.96);
 
-        // Translucent capsule halo matching theme
-        drawRoundedRect(ctx, -pillW / 2, -pillH / 2, pillW, pillH, 9);
+        drawRoundedRect(ctx, -pillW / 2, -pillH / 2, pillW, pillH, 9.5);
         ctx.fillStyle = isParchment
           ? isFocused
             ? 'rgba(250, 245, 236, 0.97)'
-            : 'rgba(246, 239, 229, 0.89)'
+            : 'rgba(247, 240, 230, 0.91)'
           : isFocused
-            ? 'rgba(7, 13, 28, 0.95)'
-            : 'rgba(6, 11, 24, 0.80)';
+            ? 'rgba(7, 13, 28, 0.96)'
+            : 'rgba(6, 11, 24, 0.84)';
         ctx.fill();
         ctx.strokeStyle = color;
-        ctx.lineWidth = isFocused ? 1.25 : 0.8;
+        ctx.lineWidth = isFocused ? 1.25 : 0.85;
         ctx.stroke();
 
-        // Crisp inline planetary glyph + name + angle
         ctx.fillStyle = isParchment ? color : isFocused ? '#FFF8E8' : color;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -1477,10 +1595,9 @@ function renderCartographicOverlay({
   for (const city of worldLabels.cities) {
     if (city.rank > maxRank) continue;
     const pt = project(city.lon, city.lat);
-    if (!pt.visible || pt.fade < 0.22) continue;
-    if (pt.x < 16 || pt.x > width - 16 || pt.y < 16 || pt.y > height - 16) continue;
+    if (!pt.visible || pt.fade < 0.24) continue;
+    if (pt.x < 16 || pt.x > safeRight - 10 || pt.y < 18 || pt.y > height - 18) continue;
 
-    // Skip duplicating a visible top/selected city by proximity
     let nearFocal = false;
     if (selectedCity && Math.abs(selectedCity.lat - city.lat) < 0.6 && Math.abs(selectedCity.lon - city.lon) < 0.6) {
       nearFocal = true;
@@ -1500,18 +1617,17 @@ function renderCartographicOverlay({
     const tw = ctx.measureText(city.name).width;
     const bx = pt.x + 6;
     const by = pt.y - 7;
+    if (bx + tw + 4 > safeRight) continue;
     const box: BBox = [pt.x - 4, by - 2, bx + tw + 5, by + 15];
     if (!canPlaceBox(placed, box)) continue;
     placed.push(box);
 
     ctx.globalAlpha = pt.fade * (mode === 'arrival' ? 0.55 : city.rank === 1 ? 0.82 : 0.68);
-    // Subtle engraved city dot
     ctx.beginPath();
     ctx.arc(pt.x, pt.y, city.rank === 1 ? 2.0 : 1.5, 0, Math.PI * 2);
     ctx.fillStyle = isParchment ? '#6E5A44' : '#CFA65B';
     ctx.fill();
 
-    // Subtle crisp text halo for instant contrast over land/lines
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 2.6;
@@ -1786,7 +1902,7 @@ function FallbackMap2D({
   const globeRadius = Math.min(size.width - rightInsetPx, size.height) * 0.39 * view.zoom;
 
   const project = useCallback(
-    (lon: number, lat: number): { x: number; y: number; visible: boolean; fade: number } => {
+    (lon: number, lat: number): { x: number; y: number; visible: boolean; fade: number; dot: number } => {
       if (isGlobe) {
         const res = projectOrthographic(
           lon,
@@ -1802,12 +1918,13 @@ function FallbackMap2D({
           y: res.y,
           visible: res.visible,
           fade: smoothstep(0.06, 0.34, res.dot),
+          dot: res.dot,
         };
       }
       const scale = Math.max(size.width / 360, size.height / 180) * view.zoom;
       const x = (size.width - rightInsetPx) / 2 + (lon - view.centerLon) * scale;
       const y = size.height / 2 - (lat - view.centerLat) * scale;
-      return { x, y, visible: true, fade: 1 };
+      return { x, y, visible: true, fade: 1, dot: 1 };
     },
     [
       isGlobe,
@@ -2232,6 +2349,7 @@ function FallbackMap2D({
       centerLon: view.centerLon,
       centerLat: view.centerLat,
       isGlobe,
+      globeSilhouette: isGlobe ? { cx: globeCx, cy: globeCy, r: globeRadius } : null,
       project,
       theme,
       mode,
@@ -2463,6 +2581,9 @@ export function AtlasCanvas({
   const reticleBloomRef = useRef<ReticleBloomState | null>(null);
   const reticleRafRef = useRef<number>(0);
   const idlePausedUntilRef = useRef<number>(0);
+  const modeTransitionUntilRef = useRef<number>(0);
+  const pendingFocusRef = useRef<MapFocusCommand | null>(null);
+  const lastHandledFocusNonceRef = useRef<number>(0);
   const isSpinningRef = useRef(false);
   const prevModeRef = useRef<AtlasMode>(mode);
   const prevSpinNonceRef = useRef<number>(spinNonce);
@@ -2731,12 +2852,12 @@ export function AtlasCanvas({
       if (isGlobe) {
         const dot = globeFrontDot(lon, lat, center.lng, center.lat);
         if (dot <= 0.08 && zoom < 5.5) {
-          return { x: -9999, y: -9999, visible: false, fade: 0 };
+          return { x: -9999, y: -9999, visible: false, fade: 0, dot };
         }
         if (internalTransform?.isLocationOccluded) {
           try {
             if (internalTransform.isLocationOccluded(new maplibregl.LngLat(lon, lat))) {
-              return { x: -9999, y: -9999, visible: false, fade: 0 };
+              return { x: -9999, y: -9999, visible: false, fade: 0, dot };
             }
           } catch {
             // Fall back to dot-product hemisphere culling
@@ -2744,11 +2865,66 @@ export function AtlasCanvas({
         }
         const pt = map.project([lon, lat]);
         const fade = zoom >= 5.5 ? 1 : smoothstep(0.08, 0.34, dot);
-        return { x: pt.x, y: pt.y, visible: Number.isFinite(pt.x) && Number.isFinite(pt.y), fade };
+        return {
+          x: pt.x,
+          y: pt.y,
+          visible: Number.isFinite(pt.x) && Number.isFinite(pt.y),
+          fade,
+          dot,
+        };
       }
       const pt = map.project([lon, lat]);
-      return { x: pt.x, y: pt.y, visible: Number.isFinite(pt.x) && Number.isFinite(pt.y), fade: 1 };
+      return {
+        x: pt.x,
+        y: pt.y,
+        visible: Number.isFinite(pt.x) && Number.isFinite(pt.y),
+        fade: 1,
+        dot: 1,
+      };
     };
+
+    // Measure exact screen-space 3D globe silhouette circle for limb halo & watermark bounds
+    let globeSilhouette: GlobeSilhouette | null = null;
+    if (isGlobe && zoom < 3.4) {
+      const centerPt = map.project(center);
+      if (Number.isFinite(centerPt.x) && Number.isFinite(centerPt.y)) {
+        const lat0 = (center.lat * Math.PI) / 180;
+        const lon0 = (center.lng * Math.PI) / 180;
+        const sinLat0 = Math.sin(lat0);
+        const cosLat0 = Math.cos(lat0);
+        let maxR = 0;
+        const sampleAngles = [48, 56, 63, 69, 74, 78, 81, 84, 86.5, 88.5];
+        for (const deg of sampleAngles) {
+          const delta = (deg * Math.PI) / 180;
+          const sinD = Math.sin(delta);
+          const cosD = Math.cos(delta);
+          const sinLat2 = sinLat0 * cosD;
+          const lat2 = Math.asin(Math.max(-1, Math.min(1, sinLat2)));
+          const lon2 = lon0 + Math.atan2(sinD * cosLat0, cosD - sinLat0 * sinLat2);
+          const testLon = (((((lon2 * 180) / Math.PI) + 180) % 360) + 360) % 360 - 180;
+          const testLat = (lat2 * 180) / Math.PI;
+          if (internalTransform?.isLocationOccluded) {
+            try {
+              if (internalTransform.isLocationOccluded(new maplibregl.LngLat(testLon, testLat))) {
+                continue;
+              }
+            } catch {
+              // Ignore occlusion error
+            }
+          }
+          const sp = map.project([testLon, testLat]);
+          if (Number.isFinite(sp.x) && Number.isFinite(sp.y)) {
+            const dist = Math.hypot(sp.x - centerPt.x, sp.y - centerPt.y);
+            if (dist > maxR && dist < Math.max(width, height)) {
+              maxR = dist;
+            }
+          }
+        }
+        if (maxR > 60) {
+          globeSilhouette = { cx: centerPt.x, cy: centerPt.y, r: maxR };
+        }
+      }
+    }
 
     renderCartographicOverlay({
       ctx,
@@ -2758,6 +2934,7 @@ export function AtlasCanvas({
       centerLon: center.lng,
       centerLat: center.lat,
       isGlobe,
+      globeSilhouette,
       project,
       theme: s.theme,
       mode: s.mode,
@@ -2876,10 +3053,13 @@ export function AtlasCanvas({
         // Style already carries projection & sky
       }
 
+      const w = map.getContainer().clientWidth || 1280;
+      const h = map.getContainer().clientHeight || 800;
+
       // Apply right-spotlight framing if starting in Arrival desktop mode
-      if (overlayStateRef.current.mode === 'arrival' && map.getContainer().clientWidth >= 1024) {
+      if (overlayStateRef.current.mode === 'arrival' && w >= 1024) {
         map.setPadding({
-          left: Math.round(map.getContainer().clientWidth * 0.30),
+          left: Math.round(w * 0.32),
           right: 20,
           top: 20,
           bottom: 20,
@@ -2894,6 +3074,41 @@ export function AtlasCanvas({
       }
 
       hydrateSources();
+
+      // Execute any initial focusCommand that arrived before WebGL map load completed (e.g. Studio entry)
+      const pending = pendingFocusRef.current;
+      if (pending && pending.nonce !== lastHandledFocusNonceRef.current) {
+        pendingFocusRef.current = null;
+        lastHandledFocusNonceRef.current = pending.nonce;
+        const reduced = prefersReducedMotion();
+        const padRight = overlayStateRef.current.rightInsetPx;
+        const proj = overlayStateRef.current.projection;
+        const baseStudioZoom = computeResponsiveDefaultZoom(w, h, proj, overlayStateRef.current.mode);
+
+        if (pending.kind === 'point' && pending.lat !== undefined && pending.lon !== undefined) {
+          const requestedZoom = pending.zoom ?? baseStudioZoom;
+          // Preserve full commanding 3D globe silhouette on Studio entry (zoom <= 2.5), while honoring deep city flies
+          const entryZoom =
+            proj === 'globe' && requestedZoom <= 2.5
+              ? Math.min(requestedZoom, baseStudioZoom + 0.08)
+              : requestedZoom;
+          modeTransitionUntilRef.current = performance.now() + (reduced ? 0 : 1000);
+          map.easeTo({
+            center: [pending.lon, pending.lat],
+            zoom: entryZoom,
+            padding: { left: 0, right: padRight, top: 0, bottom: 0 },
+            duration: reduced ? 0 : 880,
+            essential: true,
+          });
+        } else if (pending.kind === 'bounds' && pending.bounds) {
+          map.fitBounds(pending.bounds, {
+            padding: { top: 90, bottom: 100, left: 60, right: Math.max(60, padRight + 40) },
+            maxZoom: 4.4,
+            duration: reduced ? 0 : 720,
+          });
+        }
+      }
+
       paintWebGLOverlay();
     });
 
@@ -3101,10 +3316,11 @@ export function AtlasCanvas({
     safeSet('solar-terminator-line', 'line-color', p.terminatorLine);
     safeSet('paran-lat-band-line', 'line-color', isParchment ? '#9C6B14' : '#E7C785');
     safeSet('partner-lines-stroke', 'line-color', p.partnerColor);
-    safeSet('journey-arcs-glow', 'line-color', isParchment ? '#9C6B14' : '#E8C57B');
-    safeSet('journey-arcs-lived', 'line-color', isParchment ? '#8E5B12' : '#E7C785');
-    safeSet('journey-arcs-visited', 'line-color', isParchment ? '#1F6E75' : '#85BCC2');
-    safeSet('journey-arcs-dream', 'line-color', isParchment ? '#9E3E55' : '#D9A4AE');
+    safeSet('journey-arcs-glow', 'line-color', isParchment ? '#A6681B' : '#E8C170');
+    safeSet('journey-arcs-glow', 'line-opacity', isParchment ? 0.24 : 0.36);
+    safeSet('journey-arcs-lived', 'line-color', isParchment ? '#9C6216' : '#F1CE7E');
+    safeSet('journey-arcs-visited', 'line-color', isParchment ? '#A6681B' : '#E8C170');
+    safeSet('journey-arcs-dream', 'line-color', isParchment ? '#9E3E55' : '#E7B482');
     safeSet('compare-arc-glow', 'line-color', p.compareArc);
     safeSet('compare-arc-line', 'line-color', p.compareArc);
     safeSet('compare-arc-line', 'line-opacity', p.compareArcOpacity);
@@ -3298,27 +3514,32 @@ export function AtlasCanvas({
       const target =
         selectedCity ?? topCities[0]?.city ?? birthplace ?? { lat: 24, lon: 10 };
       const targetZoom = computeResponsiveDefaultZoom(w, h, projection, 'studio');
+      modeTransitionUntilRef.current = performance.now() + (reduced ? 0 : 1380);
       map.flyTo({
         center: [target.lon, target.lat],
-        zoom: Math.max(targetZoom, projection === 'globe' ? 1.85 : 1.5),
+        zoom: Math.max(targetZoom, projection === 'globe' ? 1.92 : 1.55),
         padding: { left: 0, right: rightInsetPx, top: 0, bottom: 0 },
-        duration: reduced ? 0 : 1250,
+        duration: reduced ? 0 : 1220,
         essential: true,
       });
     } else if (prevModeRef.current === 'studio' && mode === 'arrival') {
+      modeTransitionUntilRef.current = performance.now() + (reduced ? 0 : 900);
       map.easeTo({
         zoom: computeResponsiveDefaultZoom(w, h, projection, 'arrival'),
         padding:
           w >= 1024
-            ? { left: Math.round(w * 0.30), right: 20, top: 20, bottom: 20 }
+            ? { left: Math.round(w * 0.32), right: 20, top: 20, bottom: 20 }
             : { left: 0, right: 0, top: 0, bottom: 0 },
         duration: reduced ? 0 : 820,
       });
     } else if (mode === 'studio') {
-      map.easeTo({
-        padding: { left: 0, right: rightInsetPx, top: 0, bottom: 0 },
-        duration: reduced ? 0 : 320,
-      });
+      // Do not cancel an in-flight arrival -> studio choreographed flyTo reveal
+      if (performance.now() >= modeTransitionUntilRef.current) {
+        map.easeTo({
+          padding: { left: 0, right: rightInsetPx, top: 0, bottom: 0 },
+          duration: reduced ? 0 : 320,
+        });
+      }
     }
 
     prevModeRef.current = mode;
@@ -3414,7 +3635,13 @@ export function AtlasCanvas({
   useEffect(() => {
     if (!focusCommand || useFallback2D) return;
     const map = mapRef.current;
-    if (!map || !mapReadyRef.current) return;
+    if (!map || !mapReadyRef.current) {
+      pendingFocusRef.current = focusCommand;
+      return;
+    }
+    if (focusCommand.nonce === lastHandledFocusNonceRef.current) return;
+    lastHandledFocusNonceRef.current = focusCommand.nonce;
+
     const reduced = prefersReducedMotion();
     const w = map.getContainer().clientWidth || 1280;
     const h = map.getContainer().clientHeight || 800;
@@ -3606,8 +3833,8 @@ export function AtlasCanvas({
         />
       )}
 
-      {/* Unobtrusive Bottom-Left Cartographic Micro-Controls (Studio Mode Only) */}
-      {showMapControls && mode === 'studio' && (
+      {/* Unobtrusive Bottom-Left Cartographic Micro-Controls (Desktop Studio Only) */}
+      {showMapControls && mode === 'studio' && viewportSize.width >= 640 && (
         <div
           className="atlas-micro-controls"
           role="toolbar"
@@ -3615,7 +3842,7 @@ export function AtlasCanvas({
           style={{
             position: 'absolute',
             left: 16,
-            bottom: viewportSize.width < 640 ? 84 : 18,
+            bottom: 18,
             zIndex: 12,
             display: 'inline-flex',
             alignItems: 'center',
@@ -3724,18 +3951,20 @@ export function AtlasCanvas({
               />
               <span
                 className="tabular"
+                title="Active planetary lines rendered on the map"
                 style={{
                   color: textMuted,
                   fontSize: 11,
-                  padding: '0 4px',
+                  padding: '0 6px 0 4px',
                   fontFamily: 'var(--font-mono, "Azeret Mono", monospace)',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 4,
+                  whiteSpace: 'nowrap',
                 }}
               >
                 <Compass size={11} />
-                {visiblePlanets.size * visibleAngles.size}
+                {visiblePlanets.size * visibleAngles.size} lines
               </span>
             </>
           )}

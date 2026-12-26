@@ -11,7 +11,6 @@ import type { Angle, Dimension, Planet } from '../engine';
 import rawCities from '../data/relocationCities.json';
 import rawBirthplaces from '../data/birthplaces.json';
 import {
-  BrandAstrolabeMark,
   EDITORIAL_THEME_CSS,
   handleEditorialRoute,
   type SeoPageProps,
@@ -65,47 +64,6 @@ export function MethodologyPage(props: SeoPageProps = {}) {
   return (
     <div className="mys-mono-page" data-theme={theme}>
       <style>{EDITORIAL_THEME_CSS + METH_EXTRA_CSS}</style>
-
-      <header className="mys-mono-header">
-        <button
-          type="button"
-          className="mys-mono-brand"
-          onClick={() => handleEditorialRoute('/', props)}
-        >
-          <BrandAstrolabeMark />
-          <span>
-            MapYour<span style={{ color: 'var(--ed-accent)' }}>Stars</span>
-          </span>
-        </button>
-        <nav className="mys-mono-nav" aria-label="Editorial navigation">
-          <a
-            href="/how-to-read-astrocartography-map"
-            onClick={(e) => handleEditorialRoute('/how-to-read-astrocartography-map', props, e)}
-          >
-            Reading Guide
-          </a>
-          <a
-            href="/sample-report"
-            onClick={(e) => handleEditorialRoute('/sample-report', props, e)}
-          >
-            Sample Report
-          </a>
-          <a
-            href="/methodology"
-            aria-current="page"
-            onClick={(e) => handleEditorialRoute('/methodology', props, e)}
-          >
-            Methodology
-          </a>
-          <button
-            type="button"
-            className="mys-mono-btn-ghost"
-            onClick={() => handleEditorialRoute('/', props)}
-          >
-            Open Atlas
-          </button>
-        </nav>
-      </header>
 
       <main className="mys-mono-main">
         <article>

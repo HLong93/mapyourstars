@@ -711,7 +711,14 @@ export function buildCityMarkersGeoJSON(params: {
     }
   }
 
+  const compareIds = new Set<string>();
+  if (params.showCompare) {
+    if (params.compareCityA) compareIds.add(params.compareCityA.id);
+    if (params.compareCityB) compareIds.add(params.compareCityB.id);
+  }
+
   for (const item of params.topCities) {
+    if (compareIds.has(item.city.id)) continue;
     features.push({
       type: 'Feature',
       properties: {
@@ -765,7 +772,7 @@ export function buildCityMarkersGeoJSON(params: {
     }
   }
 
-  if (params.selectedCity) {
+  if (params.selectedCity && !compareIds.has(params.selectedCity.id)) {
     features.push({
       type: 'Feature',
       properties: {

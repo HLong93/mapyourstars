@@ -143,6 +143,7 @@ interface PlaceDossierProps {
     note?: string,
   ) => void;
   onRemoveLifeMap: (entryId: string) => void;
+  onFrameLifeMapOnGlobe: () => void;
   birthplaceCity: CityLocation | null;
 
   // Compare
@@ -178,9 +179,9 @@ const CONTINENT_OPTIONS: { value: ContinentFilter; label: string }[] = [
   { value: 'Europe', label: 'Europe' },
   { value: 'North America', label: 'N. America' },
   { value: 'Asia', label: 'Asia' },
-  { value: 'Latin America', label: 'Latin Am.' },
+  { value: 'Latin America', label: 'LatAm' },
   { value: 'Oceania', label: 'Oceania' },
-  { value: 'Africa & Middle East', label: 'Africa & ME' },
+  { value: 'Africa & Middle East', label: 'Africa/ME' },
 ];
 
 const TIER_OPTIONS: { value: TierFilter; label: string }[] = [
@@ -220,13 +221,27 @@ function ConstellationRadar({
 }) {
   const cx = 150;
   const cy = 128;
-  const maxR = 82;
+  const maxR = 68;
   const axes = DIMENSIONS;
 
   const pointFor = (idx: number, value: number): [number, number] => {
     const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / axes.length;
     const r = (Math.max(0, Math.min(100, value)) / 100) * maxR;
     return [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
+  };
+
+  const labelPosFor = (idx: number): { x: number; y: number; anchor: 'start' | 'middle' | 'end' } => {
+    const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / axes.length;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const r = Math.abs(cos) > 0.7 ? maxR + 15 : maxR + 19;
+    const anchor: 'start' | 'middle' | 'end' =
+      cos > 0.6 ? 'start' : cos < -0.6 ? 'end' : 'middle';
+    return {
+      x: cx + r * cos,
+      y: cy + r * sin + (sin > 0.5 ? 5 : sin < -0.5 ? -1 : 3),
+      anchor,
+    };
   };
 
   const ringPolygons = [25, 50, 75, 100].map((level) =>
@@ -254,7 +269,7 @@ function ConstellationRadar({
 
   return (
     <figure className="radar-figure" aria-label={`5-axis constellation comparison of ${cityAName} and ${cityBName}`}>
-      <svg viewBox="0 0 300 256" className="radar-svg" role="img">
+      <svg viewBox="-18 0 336 256" className="radar-svg" role="img">
         {/* Engraved concentric pentagons */}
         {ringPolygons.map((pts, idx) => (
           <polygon
@@ -270,7 +285,7 @@ function ConstellationRadar({
         {/* Radial spokes & axis labels */}
         {axes.map((dim, i) => {
           const [ex, ey] = pointFor(i, 100);
-          const [lx, ly] = pointFor(i, 124);
+          const lbl = labelPosFor(i);
           return (
             <g key={dim}>
               <line
@@ -282,9 +297,9 @@ function ConstellationRadar({
                 strokeWidth="0.9"
               />
               <text
-                x={lx}
-                y={ly + 3}
-                textAnchor="middle"
+                x={lbl.x}
+                y={lbl.y}
+                textAnchor={lbl.anchor}
                 className="radar-svg__label"
               >
                 {dim}
@@ -434,6 +449,7 @@ export function PlaceDossier({
   lifeMapEntries,
   onUpsertLifeMap,
   onRemoveLifeMap,
+  onFrameLifeMapOnGlobe,
   birthplaceCity,
   compareCityA,
   compareCityB,
@@ -466,9 +482,7 @@ export function PlaceDossier({
   // Local state for Together privacy invite copy
   const [initialsOnly, setInitialsOnly] = useState(true);
   const [copiedSync, setCopiedSync] = useState(false);
-  const [expandedCompanionId, setExpandedCompanionId] = useState<string | null>(
-    companions[0]?.id ?? null,
-  );
+  const [expandedCompanionId, setExpandedCompanionId] = useState<string | null>(null);
 
   const visibleCount = isUnlocked ? 20 : 3;
   const displayedCities = rankedCities.slice(0, visibleCount);
@@ -1286,7 +1300,19 @@ export function PlaceDossier({
             {activeTab === 'lifemap' && (
               <div className="dossier-view">
                 <div className="lifemap-intro">
-                  <h2 className="dossier-subhead">My Life Map</h2>
+                  <div className="lifemap-intro__head">
+                    <h2 className="dossier-subhead">My Life Map</h2>
+                    {lifeMapEntries.length >= 2 && (
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        onClick={onFrameLifeMapOnGlobe}
+                      >
+                        <Globe size={12} aria-hidden="true" />
+                        <span>Frame Journey</span>
+                      </button>
+                    )}
+                  </div>
                   <p className="dossier-lead">
                     Verify astrocartography against chapters you have actually lived, then trace
                     where you want to go next. Saved only in your browser.
@@ -1807,7 +1833,9 @@ export function PlaceDossier({
                                     })
                                   }
                                 >
-                                  {preset.name.split(' ')[0]}
+                                  {preset.id === 'princess-diana'
+                                    ? 'Diana'
+                                    : preset.name.split(' ')[0]}
                                 </button>
                               ))}
                             </div>

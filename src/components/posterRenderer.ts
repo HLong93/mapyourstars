@@ -22,7 +22,6 @@ import {
   PARCHMENT_PLANET_COLORS,
   PLANET_COLORS,
   PLANET_GLYPHS,
-  ZODIAC_GLYPHS,
   getCityAnswerSummary,
 } from '../data/interpretations';
 import worldLandRaw from '../data/worldLand.json';
@@ -141,6 +140,155 @@ function seededRand(seed: number): () => number {
     s = (s * 16807) % 2147483647;
     return (s - 1) / 2147483646;
   };
+}
+
+function normalizePosterTitle(raw: string | undefined, fallback: string): string {
+  const cleaned = (raw || fallback).trim().replace(/\s*[—–]\s*/g, ' · ');
+  return cleaned || fallback;
+}
+
+/**
+ * Crisp monochrome Canvas2D vector paths for all 12 zodiac signs so exported
+ * posters never render OS color-emoji boxes (Windows/Mac/iOS safe).
+ */
+function drawZodiacVectorGlyph(
+  ctx: CanvasRenderingContext2D,
+  sign: string,
+  cx: number,
+  cy: number,
+  r: number,
+  color: string,
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = Math.max(1.5, r * 0.16);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const s = r * 0.78;
+  ctx.beginPath();
+
+  switch (sign) {
+    case 'Aries':
+      ctx.moveTo(0, s * 0.9);
+      ctx.lineTo(0, -s * 0.15);
+      ctx.moveTo(0, -s * 0.15);
+      ctx.bezierCurveTo(-s * 0.05, -s * 1.0, -s * 1.0, -s * 0.95, -s * 0.85, -s * 0.18);
+      ctx.moveTo(0, -s * 0.15);
+      ctx.bezierCurveTo(s * 0.05, -s * 1.0, s * 1.0, -s * 0.95, s * 0.85, -s * 0.18);
+      break;
+    case 'Taurus':
+      ctx.arc(0, s * 0.25, s * 0.56, 0, Math.PI * 2);
+      ctx.moveTo(-s * 0.78, -s * 0.78);
+      ctx.quadraticCurveTo(0, -s * 0.15, s * 0.78, -s * 0.78);
+      break;
+    case 'Gemini':
+      ctx.moveTo(-s * 0.72, -s * 0.82);
+      ctx.quadraticCurveTo(0, -s * 0.56, s * 0.72, -s * 0.82);
+      ctx.moveTo(-s * 0.72, s * 0.82);
+      ctx.quadraticCurveTo(0, s * 0.56, s * 0.72, s * 0.82);
+      ctx.moveTo(-s * 0.34, -s * 0.68);
+      ctx.lineTo(-s * 0.34, s * 0.68);
+      ctx.moveTo(s * 0.34, -s * 0.68);
+      ctx.lineTo(s * 0.34, s * 0.68);
+      break;
+    case 'Cancer':
+      ctx.arc(-s * 0.42, -s * 0.22, s * 0.28, 0, Math.PI * 2);
+      ctx.moveTo(-s * 0.42, -s * 0.5);
+      ctx.quadraticCurveTo(s * 0.28, -s * 0.86, s * 0.82, -s * 0.16);
+      ctx.moveTo(s * 0.7, s * 0.22);
+      ctx.arc(s * 0.42, s * 0.22, s * 0.28, 0, Math.PI * 2);
+      ctx.moveTo(s * 0.42, s * 0.5);
+      ctx.quadraticCurveTo(-s * 0.28, s * 0.86, -s * 0.82, s * 0.16);
+      break;
+    case 'Leo':
+      ctx.arc(-s * 0.46, s * 0.28, s * 0.3, 0, Math.PI * 2);
+      ctx.moveTo(-s * 0.22, s * 0.08);
+      ctx.bezierCurveTo(-s * 0.15, -s * 0.9, s * 0.68, -s * 0.88, s * 0.56, -s * 0.02);
+      ctx.bezierCurveTo(s * 0.48, s * 0.46, s * 0.3, s * 0.82, s * 0.8, s * 0.68);
+      break;
+    case 'Virgo':
+      ctx.moveTo(-s * 0.72, -s * 0.62);
+      ctx.lineTo(-s * 0.72, s * 0.48);
+      ctx.moveTo(-s * 0.72, -s * 0.25);
+      ctx.quadraticCurveTo(-s * 0.36, -s * 0.82, -s * 0.2, -s * 0.2);
+      ctx.lineTo(-s * 0.2, s * 0.48);
+      ctx.moveTo(-s * 0.2, -s * 0.25);
+      ctx.quadraticCurveTo(s * 0.16, -s * 0.82, s * 0.32, -s * 0.2);
+      ctx.lineTo(s * 0.32, s * 0.55);
+      ctx.quadraticCurveTo(s * 0.32, s * 0.88, s * 0.78, s * 0.72);
+      ctx.moveTo(s * 0.32, -s * 0.18);
+      ctx.quadraticCurveTo(s * 0.9, -s * 0.62, s * 0.74, s * 0.1);
+      ctx.quadraticCurveTo(s * 0.58, s * 0.56, s * 0.02, s * 0.72);
+      break;
+    case 'Libra':
+      ctx.moveTo(-s * 0.84, s * 0.56);
+      ctx.lineTo(s * 0.84, s * 0.56);
+      ctx.moveTo(-s * 0.84, s * 0.16);
+      ctx.lineTo(-s * 0.38, s * 0.16);
+      ctx.arc(0, s * 0.12, s * 0.38, Math.PI, 0, false);
+      ctx.lineTo(s * 0.84, s * 0.16);
+      break;
+    case 'Scorpio':
+      ctx.moveTo(-s * 0.76, -s * 0.62);
+      ctx.lineTo(-s * 0.76, s * 0.48);
+      ctx.moveTo(-s * 0.76, -s * 0.24);
+      ctx.quadraticCurveTo(-s * 0.4, -s * 0.82, -s * 0.22, -s * 0.18);
+      ctx.lineTo(-s * 0.22, s * 0.48);
+      ctx.moveTo(-s * 0.22, -s * 0.24);
+      ctx.quadraticCurveTo(s * 0.16, -s * 0.82, s * 0.32, -s * 0.18);
+      ctx.lineTo(s * 0.32, s * 0.36);
+      ctx.quadraticCurveTo(s * 0.34, s * 0.78, s * 0.82, s * 0.62);
+      ctx.moveTo(s * 0.56, s * 0.36);
+      ctx.lineTo(s * 0.86, s * 0.62);
+      ctx.lineTo(s * 0.58, s * 0.86);
+      break;
+    case 'Sagittarius':
+      ctx.moveTo(-s * 0.72, s * 0.72);
+      ctx.lineTo(s * 0.72, -s * 0.72);
+      ctx.moveTo(s * 0.18, -s * 0.72);
+      ctx.lineTo(s * 0.72, -s * 0.72);
+      ctx.lineTo(s * 0.72, -s * 0.18);
+      ctx.moveTo(-s * 0.58, -s * 0.04);
+      ctx.lineTo(s * 0.04, s * 0.58);
+      break;
+    case 'Capricorn':
+      ctx.moveTo(-s * 0.72, -s * 0.56);
+      ctx.lineTo(-s * 0.44, -s * 0.56);
+      ctx.lineTo(-s * 0.44, s * 0.46);
+      ctx.moveTo(-s * 0.44, -s * 0.2);
+      ctx.quadraticCurveTo(-s * 0.06, -s * 0.78, s * 0.12, -s * 0.12);
+      ctx.lineTo(s * 0.12, s * 0.58);
+      ctx.quadraticCurveTo(s * 0.12, s * 0.88, s * 0.58, s * 0.76);
+      ctx.moveTo(s * 0.54, s * 0.16);
+      ctx.arc(s * 0.48, s * 0.42, s * 0.28, -Math.PI * 0.5, Math.PI * 1.5, false);
+      break;
+    case 'Aquarius':
+      ctx.moveTo(-s * 0.82, -s * 0.18);
+      ctx.lineTo(-s * 0.42, -s * 0.52);
+      ctx.lineTo(0, -s * 0.18);
+      ctx.lineTo(s * 0.42, -s * 0.52);
+      ctx.lineTo(s * 0.82, -s * 0.18);
+      ctx.moveTo(-s * 0.82, s * 0.42);
+      ctx.lineTo(-s * 0.42, s * 0.08);
+      ctx.lineTo(0, s * 0.42);
+      ctx.lineTo(s * 0.42, s * 0.08);
+      ctx.lineTo(s * 0.82, s * 0.42);
+      break;
+    case 'Pisces':
+      ctx.moveTo(-s * 0.56, -s * 0.78);
+      ctx.quadraticCurveTo(-s * 0.1, 0, -s * 0.56, s * 0.78);
+      ctx.moveTo(s * 0.56, -s * 0.78);
+      ctx.quadraticCurveTo(s * 0.1, 0, s * 0.56, s * 0.78);
+      ctx.moveTo(-s * 0.8, 0);
+      ctx.lineTo(s * 0.8, 0);
+      break;
+    default:
+      ctx.arc(0, 0, s * 0.5, 0, Math.PI * 2);
+  }
+  ctx.stroke();
+  ctx.restore();
 }
 
 function wrapTextLines(
@@ -948,18 +1096,30 @@ function renderNocturneEdition(
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle deterministic starfield
+  // Subtle deterministic starfield — faded cleanly above the Top 3 ledger so stray dots never collide with numbers
   const rand = seededRand(19891213 + Math.round((options.lines[0]?.gmstHours ?? 0) * 100));
-  for (let i = 0; i < 290; i++) {
+  for (let i = 0; i < 240; i++) {
     const sx = rand() * W;
-    const sy = rand() * H;
-    const sr = 0.45 + Math.pow(rand(), 2.8) * 1.9;
-    const alpha = 0.16 + rand() * 0.62;
-    ctx.fillStyle = i % 9 === 0 ? `rgba(244, 214, 150, ${alpha.toFixed(2)})` : `rgba(235, 240, 250, ${alpha.toFixed(2)})`;
+    const sy = rand() * 1060;
+    const sr = 0.45 + Math.pow(rand(), 2.8) * 1.85;
+    const fadeBottom = sy > 880 ? Math.max(0, (1060 - sy) / 180) : 1;
+    const alpha = (0.14 + rand() * 0.6) * fadeBottom;
+    if (alpha < 0.03) continue;
+    ctx.fillStyle =
+      i % 9 === 0
+        ? `rgba(244, 214, 150, ${alpha.toFixed(2)})`
+        : `rgba(235, 240, 250, ${alpha.toFixed(2)})`;
     ctx.beginPath();
     ctx.arc(sx, sy, sr, 0, Math.PI * 2);
     ctx.fill();
   }
+
+  // Calm solid-gradient reading veil behind bottom Top 3 ledger
+  const ledgerVeil = ctx.createLinearGradient(0, 990, 0, 1140);
+  ledgerVeil.addColorStop(0, 'rgba(6, 11, 22, 0)');
+  ledgerVeil.addColorStop(1, 'rgba(5, 9, 19, 0.92)');
+  ctx.fillStyle = ledgerVeil;
+  ctx.fillRect(42, 990, W - 84, H - 1032);
 
   // Engraved brass double frame
   ctx.strokeStyle = 'rgba(212, 174, 106, 0.36)';
@@ -980,7 +1140,7 @@ function renderNocturneEdition(
 
   ctx.fillStyle = '#F3EDE1';
   ctx.font = '600 58px "Bodoni Moda", Georgia, serif';
-  ctx.fillText(options.title || 'Natal Celestial Globe', W / 2, 200);
+  ctx.fillText(normalizePosterTitle(options.title, 'Natal Celestial Globe'), W / 2, 200);
 
   ctx.fillStyle = '#9BA9C2';
   ctx.font = '400 19px "Hanken Grotesk", system-ui, sans-serif';
@@ -1190,7 +1350,7 @@ function renderParchmentEdition(
 
   ctx.fillStyle = '#1F1913';
   ctx.font = '600 58px "Bodoni Moda", Georgia, serif';
-  ctx.fillText(options.title || 'Natal Relocation Atlas', W / 2, 200);
+  ctx.fillText(normalizePosterTitle(options.title, 'Natal Relocation Atlas'), W / 2, 200);
 
   ctx.fillStyle = '#5A4B3C';
   ctx.font = '400 19px "Hanken Grotesk", system-ui, sans-serif';
@@ -1701,8 +1861,8 @@ function renderBoardingPassEdition(
   }
 
   // Centerpiece Mini Orthographic Globe focused DIRECTLY on destination city!
-  const miniR = 178;
-  const miniCy = ty + 706;
+  const miniR = 222;
+  const miniCy = ty + 738;
   ctx.save();
   ctx.beginPath();
   ctx.arc(W / 2, miniCy, miniR + 12, 0, Math.PI * 2);
@@ -1832,7 +1992,7 @@ function renderBoardingPassEdition(
   ctx.stroke();
 
   // Telemetry Row: Closest Active Line & Relocated Chart Seal
-  const rowY = ty + 936;
+  const rowY = ty + 1004;
   ctx.strokeStyle = rule;
   ctx.beginPath();
   ctx.moveTo(tx + 54, rowY);
@@ -1847,9 +2007,18 @@ function renderBoardingPassEdition(
 
   if (closest) {
     const color = planetPalette(closest.planet);
+    // Bright mineral accent dot + crisp ivory/ink title so muted planets like Saturn stay vivid
+    ctx.beginPath();
+    ctx.arc(tx + 63, rowY + 66, 7.5, 0, Math.PI * 2);
     ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    ctx.fillStyle = ink;
     ctx.font = '600 32px "Bodoni Moda", Georgia, serif';
-    ctx.fillText(`${PLANET_GLYPHS[closest.planet]} ${closest.planet} ${closest.angle}`, tx + 54, rowY + 76);
+    ctx.fillText(`${closest.planet} ${closest.angle}`, tx + 82, rowY + 76);
 
     ctx.fillStyle = muted;
     ctx.font = '400 16px "Azeret Mono", ui-monospace, monospace';
@@ -1860,7 +2029,7 @@ function renderBoardingPassEdition(
     ctx.fillText('Neutral horizon zone', tx + 54, rowY + 76);
   }
 
-  // Relocated Chart Seal (computed cleanly if not precomputed)
+  // Relocated Chart Seal (computed cleanly if not precomputed, rendered with crisp vector zodiac glyphs!)
   let reloc: RelocatedChartResult | null = options.relocatedChart ?? null;
   if (!reloc) {
     try {
@@ -1870,31 +2039,32 @@ function renderBoardingPassEdition(
     }
   }
 
-  const sealX = tx + tw - 200;
+  const sealX = tx + tw - 210;
   ctx.textAlign = 'left';
   ctx.fillStyle = muted;
   ctx.font = '500 14px "Hanken Grotesk", system-ui, sans-serif';
   ctx.fillText('Relocated chart seal', sealX - 110, rowY + 34);
 
   if (reloc) {
+    const ascPrefix = 'ASC';
     ctx.fillStyle = ink;
     ctx.font = '600 28px "Bodoni Moda", Georgia, serif';
-    ctx.fillText(
-      `ASC ${ZODIAC_GLYPHS[reloc.ascSign]} ${reloc.ascSign}`,
-      sealX - 110,
-      rowY + 74,
-    );
+    ctx.fillText(ascPrefix, sealX - 110, rowY + 74);
+    const ascPrefixW = ctx.measureText(ascPrefix).width;
+    drawZodiacVectorGlyph(ctx, reloc.ascSign, sealX - 110 + ascPrefixW + 22, rowY + 65, 13, accent);
+    ctx.fillText(reloc.ascSign, sealX - 110 + ascPrefixW + 42, rowY + 74);
+
+    const mcPrefix = 'Midheaven';
     ctx.fillStyle = accent;
-    ctx.font = '500 22px "EB Garamond", Georgia, serif';
-    ctx.fillText(
-      `Midheaven ${ZODIAC_GLYPHS[reloc.mcSign]} ${reloc.mcSign}`,
-      sealX - 110,
-      rowY + 108,
-    );
+    ctx.font = '500 23px "EB Garamond", Georgia, serif';
+    ctx.fillText(mcPrefix, sealX - 110, rowY + 108);
+    const mcPrefixW = ctx.measureText(mcPrefix).width;
+    drawZodiacVectorGlyph(ctx, reloc.mcSign, sealX - 110 + mcPrefixW + 19, rowY + 100, 11.5, accent);
+    ctx.fillText(reloc.mcSign, sealX - 110 + mcPrefixW + 36, rowY + 108);
   }
 
   // 5-Dimension Bar Strip + Composite Index
-  const dimY = rowY + 162;
+  const dimY = rowY + 158;
   ctx.strokeStyle = rule;
   ctx.beginPath();
   ctx.moveTo(tx + 54, dimY);
@@ -1950,7 +2120,7 @@ function renderBoardingPassEdition(
 
   ctx.fillStyle = ink;
   ctx.font = '600 28px "Bodoni Moda", Georgia, serif';
-  ctx.fillText(options.title || 'Personal Transit Pass', tx + 54, stubY + 38);
+  ctx.fillText(normalizePosterTitle(options.title, 'Personal Transit Pass'), tx + 54, stubY + 38);
 
   if (!hideBirth) {
     ctx.fillStyle = accent;

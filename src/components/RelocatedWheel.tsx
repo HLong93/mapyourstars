@@ -5,7 +5,6 @@ import {
   PARCHMENT_PLANET_COLORS,
   PLANET_COLORS,
   PLANET_GLYPHS,
-  ZODIAC_GLYPHS,
 } from '../data/interpretations';
 
 export interface RelocatedWheelProps {
@@ -32,6 +31,69 @@ const ROMAN_HOUSES = [
 
 const ANGULAR_HOUSE_SET = new Set([1, 4, 7, 10]);
 
+/**
+ * Hand-crafted monochrome geometric astrolabe SVG paths for all 12 zodiac signs
+ * (normalized to [-6, 6] coordinate box). Guarantees razor-sharp horological linework
+ * across Windows, macOS, Linux, and iOS with zero OS color-emoji substitution.
+ */
+const ZODIAC_SVG_PATHS: Record<ZodiacSign, string> = {
+  Aries:
+    'M 0 5.6 V -1.0 C 0 -4.8 -5.4 -5.6 -5.4 -1.6 M 0 -1.0 C 0 -4.8 5.4 -5.6 5.4 -1.6',
+  Taurus:
+    'M 0 5.4 A 3.4 3.4 0 1 0 0 -1.4 A 3.4 3.4 0 1 0 0 5.4 M -4.8 -5.2 C -3.6 -2.1 -1.8 -1.4 0 -1.4 C 1.8 -1.4 3.6 -2.1 4.8 -5.2',
+  Gemini:
+    'M -4.8 -4.7 Q 0 -3.2 4.8 -4.7 M -4.8 4.7 Q 0 3.2 4.8 4.7 M -2.2 -4.0 V 4.0 M 2.2 -4.0 V 4.0',
+  Cancer:
+    'M -3.1 -1.3 A 1.9 1.9 0 1 0 -3.1 -5.1 A 1.9 1.9 0 1 0 -3.1 -1.3 M -3.8 -5.0 C 0.3 -5.7 4.2 -3.3 4.8 -0.6 M 3.1 1.3 A 1.9 1.9 0 1 0 3.1 5.1 A 1.9 1.9 0 1 0 3.1 1.3 M 3.8 5.0 C -0.3 5.7 -4.2 3.3 -4.8 0.6',
+  Leo:
+    'M -3.3 3.7 A 2.1 2.1 0 1 0 -3.3 -0.5 A 2.1 2.1 0 1 0 -3.3 3.7 M -1.8 -0.2 C -1.2 -4.4 2.4 -5.3 3.7 -2.2 C 4.6 0.1 2.3 3.6 4.2 5.0 C 5.1 5.6 5.9 4.9 5.8 3.9',
+  Virgo:
+    'M -5.2 -3.4 V 4.0 M -5.2 -1.6 C -5.2 -4.2 -2.1 -4.2 -2.1 -1.5 V 4.0 M -2.1 -1.6 C -2.1 -4.2 0.9 -4.2 0.9 -1.5 V 4.0 C 0.9 5.3 2.7 5.0 4.2 3.1 M 0.9 -1.1 C 2.5 -3.6 5.2 -2.4 4.4 0.4 C 3.6 2.7 1.4 4.2 -0.4 5.2',
+  Libra:
+    'M -5.4 4.0 H 5.4 M -5.4 1.1 H -2.6 A 2.7 2.7 0 1 1 2.6 1.1 H 5.4',
+  Scorpio:
+    'M -5.3 -3.4 V 3.8 M -5.3 -1.6 C -5.3 -4.2 -2.2 -4.2 -2.2 -1.5 V 3.8 M -2.2 -1.6 C -2.2 -4.2 0.8 -4.2 0.8 -1.5 V 2.8 C 0.8 4.8 3.1 4.8 5.0 2.5 M 2.9 2.3 L 5.2 2.3 L 4.6 4.6',
+  Sagittarius:
+    'M -4.6 4.6 L 4.6 -4.6 M 0.8 -4.6 H 4.6 V -0.8 M -3.5 0.6 L -0.6 3.5',
+  Capricorn:
+    'M -5.4 -3.6 L -2.5 3.8 L 0.2 -2.8 C 1.0 -4.6 3.4 -4.4 3.4 -2.1 C 3.4 -0.2 1.3 0.8 1.3 2.9 C 1.3 5.0 4.4 5.2 5.2 3.0 C 5.8 1.5 4.2 0.6 3.1 1.7',
+  Aquarius:
+    'M -5.4 -1.3 L -3.1 -3.4 L -0.8 -1.3 L 1.5 -3.4 L 3.8 -1.3 L 5.4 -2.6 M -5.4 2.7 L -3.1 0.6 L -0.8 2.7 L 1.5 0.6 L 3.8 2.7 L 5.4 1.4',
+  Pisces:
+    'M -4.0 -4.8 C -1.4 -2.1 -1.4 2.1 -4.0 4.8 M 4.0 -4.8 C 1.4 -2.1 1.4 2.1 4.0 4.8 M -4.6 0 H 4.6',
+};
+
+function ZodiacGlyphInline({
+  sign,
+  size = 12,
+  color,
+  strokeWidth = 1.4,
+}: {
+  sign: ZodiacSign;
+  size?: number;
+  color: string;
+  strokeWidth?: number;
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="-7 -7 14 14"
+      fill="none"
+      aria-hidden="true"
+      style={{ display: 'inline-block', verticalAlign: '-2px', flexShrink: 0 }}
+    >
+      <path
+        d={ZODIAC_SVG_PATHS[sign]}
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 interface PlacedPlanet {
   data: RelocatedPlanetPosition;
   trueAngleDeg: number;
@@ -44,9 +106,6 @@ function norm360(deg: number): number {
   return m < 0 ? m + 360 : m;
 }
 
-/**
- * Signed minimal angular difference a - b in (-180, 180].
- */
 function signedAngleDiff(a: number, b: number): number {
   let d = (a - b) % 360;
   if (d > 180) d -= 360;
@@ -105,7 +164,6 @@ function resolvePlanetPositions(planets: RelocatedPlanetPosition[]): PlacedPlane
     if (!moved) break;
   }
 
-  // Softly alternate radial tier only if two adjacent bodies had to nudge far from true longitude
   const sorted = [...items].sort((a, b) => a.displayAngleDeg - b.displayAngleDeg);
   for (let i = 0; i < sorted.length; i++) {
     const prev = sorted[(i - 1 + sorted.length) % sorted.length];
@@ -126,7 +184,6 @@ function describeAnnularSector(
   startRad: number,
   endRad: number,
 ): string {
-  // Note: startRad > endRad because ecliptic advances counter-clockwise (decreasing SVG angle)
   const x1 = cx + Math.cos(startRad) * rOuter;
   const y1 = cy + Math.sin(startRad) * rOuter;
   const x2 = cx + Math.cos(endRad) * rOuter;
@@ -221,7 +278,6 @@ export function RelocatedWheel({
   const getPlanetColor = (planet: RelocatedPlanetPosition['planet']): string =>
     isParchment ? PARCHMENT_PLANET_COLORS[planet] : PLANET_COLORS[planet].color;
 
-  // Axis endpoints
   const ascPt = eclipticToXY(chart.ascLon, chart.ascLon, rBezel + 2, cx, cy);
   const dscPt = eclipticToXY(chart.dscLon, chart.ascLon, rBezel + 2, cx, cy);
   const mcPt = eclipticToXY(chart.mcLon, chart.ascLon, rBezel + 2, cx, cy);
@@ -230,7 +286,6 @@ export function RelocatedWheel({
   const mcLabelPt = eclipticToXY(chart.mcLon, chart.ascLon, rZodiacOuter + 10, cx, cy);
   const icLabelPt = eclipticToXY(chart.icLon, chart.ascLon, rZodiacOuter + 10, cx, cy);
 
-  // Degree ticks every 5° around outer bezel
   const ticks = useMemo(() => {
     const out: { x1: number; y1: number; x2: number; y2: number; major: boolean }[] = [];
     for (let deg = 0; deg < 360; deg += 5) {
@@ -247,6 +302,7 @@ export function RelocatedWheel({
 
   const wheelSize = compact ? 276 : 324;
   const shortCity = cityName.length > 16 ? `${cityName.slice(0, 15)}…` : cityName;
+  const glyphScale = compact ? 0.92 : 1.0;
 
   return (
     <div
@@ -306,13 +362,19 @@ export function RelocatedWheel({
           strokeWidth={0.8}
         />
 
-        {/* 12 Zodiac Sign Wedges */}
+        {/* 12 Zodiac Sign Wedges with Crisp Geometric Vector Glyphs (Zero OS Emoji) */}
         {ZODIAC_SIGNS.map((sign: ZodiacSign, idx: number) => {
           const startLon = idx * 30;
           const endLon = startLon + 30;
           const pStart = eclipticToXY(startLon, chart.ascLon, rZodiacOuter, cx, cy);
           const pEnd = eclipticToXY(endLon, chart.ascLon, rZodiacOuter, cx, cy);
-          const midPt = eclipticToXY(startLon + 15, chart.ascLon, (rZodiacOuter + rZodiacInner) / 2, cx, cy);
+          const midPt = eclipticToXY(
+            startLon + 15,
+            chart.ascLon,
+            (rZodiacOuter + rZodiacInner) / 2,
+            cx,
+            cy,
+          );
           const path = describeAnnularSector(
             cx,
             cy,
@@ -323,6 +385,8 @@ export function RelocatedWheel({
           );
           const isAscSign = sign === chart.ascSign;
           const isMcSign = sign === chart.mcSign;
+          const strokeColor = isAscSign || isMcSign ? palette.brassStrong : palette.inkMuted;
+
           return (
             <g key={sign}>
               <path
@@ -331,18 +395,16 @@ export function RelocatedWheel({
                 stroke={palette.hairline}
                 strokeWidth={0.75}
               />
-              <text
-                x={midPt.x}
-                y={midPt.y}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fontSize={compact ? 12.5 : 13.5}
-                fill={isAscSign || isMcSign ? palette.brassStrong : palette.inkMuted}
-                fontWeight={isAscSign || isMcSign ? 600 : 400}
-                style={{ fontFamily: 'var(--font-serif, "EB Garamond", Georgia, serif)' }}
-              >
-                {ZODIAC_GLYPHS[sign]}
-              </text>
+              <g transform={`translate(${midPt.x.toFixed(2)}, ${midPt.y.toFixed(2)}) scale(${glyphScale})`}>
+                <path
+                  d={ZODIAC_SVG_PATHS[sign]}
+                  fill="none"
+                  stroke={strokeColor}
+                  strokeWidth={isAscSign || isMcSign ? 1.45 : 1.15}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </g>
             </g>
           );
         })}
@@ -423,7 +485,6 @@ export function RelocatedWheel({
 
         {/* Burnished Brass ASC–DSC Horizon & MC–IC Meridian Crosshairs */}
         <g aria-hidden="true">
-          {/* MC–IC Meridian */}
           <line
             x1={mcPt.x}
             y1={mcPt.y}
@@ -433,7 +494,6 @@ export function RelocatedWheel({
             strokeWidth={1.15}
             strokeOpacity={0.78}
           />
-          {/* ASC–DSC Horizon */}
           <line
             x1={ascPt.x}
             y1={ascPt.y}
@@ -443,22 +503,13 @@ export function RelocatedWheel({
             strokeWidth={1.45}
             strokeOpacity={0.92}
           />
-          {/* Miniature ASC pointer arrowhead at 9 o'clock */}
           <polygon
             points={`${cx - rZodiacInner + 2},${cy} ${cx - rZodiacInner + 9},${cy - 3.5} ${cx - rZodiacInner + 9},${cy + 3.5}`}
             fill={palette.brassStrong}
           />
-          {/* Miniature MC diamond */}
           {(() => {
             const p = eclipticToXY(chart.mcLon, chart.ascLon, rZodiacInner - 3, cx, cy);
-            return (
-              <circle
-                cx={p.x}
-                cy={p.y}
-                r={2.8}
-                fill={palette.brassStrong}
-              />
-            );
+            return <circle cx={p.x} cy={p.y} r={2.8} fill={palette.brassStrong} />;
           })()}
         </g>
 
@@ -481,41 +532,91 @@ export function RelocatedWheel({
           strokeDasharray="1.8 2.4"
         />
 
-        {/* Center Readout: City & Angles */}
+        {/* Center Readout: City & Vector Zodiac Angles */}
         <text
           x={cx}
-          y={cy - 10}
+          y={cy - 12}
           textAnchor="middle"
           dominantBaseline="central"
-          fontSize={compact ? 10 : 11}
+          fontSize={compact ? 10.5 : 11.5}
           fontWeight={600}
           fill={palette.ink}
           style={{ fontFamily: 'var(--font-serif, "EB Garamond", Georgia, serif)' }}
         >
           {shortCity}
         </text>
-        <text
-          x={cx}
-          y={cy + 6}
-          textAnchor="middle"
-          dominantBaseline="central"
-          fontSize={8.5}
-          fill={palette.brassStrong}
-          style={{ fontFamily: 'var(--font-mono, "Azeret Mono", monospace)' }}
-        >
-          ASC {ZODIAC_GLYPHS[chart.ascSign]} {Math.floor(chart.ascDegree)}°
-        </text>
-        <text
-          x={cx}
-          y={cy + 19}
-          textAnchor="middle"
-          dominantBaseline="central"
-          fontSize={8.5}
-          fill={palette.inkMuted}
-          style={{ fontFamily: 'var(--font-mono, "Azeret Mono", monospace)' }}
-        >
-          MC {ZODIAC_GLYPHS[chart.mcSign]} {Math.floor(chart.mcDegree)}°
-        </text>
+
+        {/* Center ASC Row with Vector Zodiac Symbol */}
+        <g transform={`translate(${cx}, ${cy + 5})`}>
+          <text
+            x={-26}
+            y={0}
+            textAnchor="start"
+            dominantBaseline="central"
+            fontSize={8.2}
+            fill={palette.brassStrong}
+            style={{ fontFamily: 'var(--font-mono, "Azeret Mono", monospace)' }}
+          >
+            ASC
+          </text>
+          <g transform="translate(1, 0) scale(0.76)">
+            <path
+              d={ZODIAC_SVG_PATHS[chart.ascSign]}
+              fill="none"
+              stroke={palette.brassStrong}
+              strokeWidth={1.5}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </g>
+          <text
+            x={27}
+            y={0}
+            textAnchor="end"
+            dominantBaseline="central"
+            fontSize={8.2}
+            fill={palette.brassStrong}
+            style={{ fontFamily: 'var(--font-mono, "Azeret Mono", monospace)' }}
+          >
+            {Math.floor(chart.ascDegree)}°
+          </text>
+        </g>
+
+        {/* Center MC Row with Vector Zodiac Symbol */}
+        <g transform={`translate(${cx}, ${cy + 19})`}>
+          <text
+            x={-26}
+            y={0}
+            textAnchor="start"
+            dominantBaseline="central"
+            fontSize={8.2}
+            fill={palette.inkMuted}
+            style={{ fontFamily: 'var(--font-mono, "Azeret Mono", monospace)' }}
+          >
+            MC
+          </text>
+          <g transform="translate(1, 0) scale(0.76)">
+            <path
+              d={ZODIAC_SVG_PATHS[chart.mcSign]}
+              fill="none"
+              stroke={palette.inkMuted}
+              strokeWidth={1.45}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </g>
+          <text
+            x={27}
+            y={0}
+            textAnchor="end"
+            dominantBaseline="central"
+            fontSize={8.2}
+            fill={palette.inkMuted}
+            style={{ fontFamily: 'var(--font-mono, "Azeret Mono", monospace)' }}
+          >
+            {Math.floor(chart.mcDegree)}°
+          </text>
+        </g>
 
         {/* Rim Axis Labels (ASC / DSC / MC / IC) */}
         <g
@@ -525,7 +626,6 @@ export function RelocatedWheel({
             fontWeight: 600,
           }}
         >
-          {/* ASC badge at left */}
           <rect
             x={1}
             y={cy - 8}
@@ -540,7 +640,6 @@ export function RelocatedWheel({
             ASC
           </text>
 
-          {/* DSC badge at right */}
           <rect
             x={313}
             y={cy - 8}
@@ -555,7 +654,6 @@ export function RelocatedWheel({
             DSC
           </text>
 
-          {/* MC badge */}
           <rect
             x={Math.max(24, Math.min(290, mcLabelPt.x - 13))}
             y={Math.max(1, Math.min(322, mcLabelPt.y - 8))}
@@ -576,7 +674,6 @@ export function RelocatedWheel({
             MC
           </text>
 
-          {/* IC badge */}
           <rect
             x={Math.max(24, Math.min(290, icLabelPt.x - 12))}
             y={Math.max(1, Math.min(322, icLabelPt.y - 8))}
@@ -619,7 +716,6 @@ export function RelocatedWheel({
               onFocus={() => setActivePlanet(data)}
               onBlur={() => setActivePlanet((curr) => (curr?.planet === data.planet ? null : curr))}
             >
-              {/* Exact ecliptic degree tick & leader line */}
               <line
                 x1={rimPt.x}
                 y1={rimPt.y}
@@ -639,7 +735,6 @@ export function RelocatedWheel({
                 strokeOpacity={isSelected ? 0.9 : 0.4}
               />
 
-              {/* Golden highlight aura for angular-house planets (Houses 1, 4, 7, 10) */}
               {data.isAngular && (
                 <circle
                   cx={nodePt.x}
@@ -653,7 +748,6 @@ export function RelocatedWheel({
                 />
               )}
 
-              {/* Planet medallion */}
               <circle
                 cx={nodePt.x}
                 cy={nodePt.y}
@@ -671,28 +765,28 @@ export function RelocatedWheel({
                 fill={color}
                 fontWeight={600}
               >
-                {PLANET_GLYPHS[data.planet]}
+                {`${PLANET_GLYPHS[data.planet]}\uFE0E`}
               </text>
             </g>
           );
         })}
       </svg>
 
-      {/* Interactive Status / Hover Readout Strip (Zero Layout Shift) */}
+      {/* Interactive Status / Hover Readout Strip (Monochrome Vector Zodiac Glyphs, Zero Awkward Wrap) */}
       <div
         role="status"
         aria-live="polite"
         style={{
           width: '100%',
-          minHeight: 34,
-          padding: '6px 10px',
+          minHeight: 44,
+          padding: '7px 10px',
           borderRadius: 3,
           border: `1px solid ${palette.badgeBorder}`,
           background: palette.badgeBg,
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 8,
+          flexDirection: 'column',
+          justifyContent: 'center',
+          gap: 3,
           fontSize: 12,
           color: palette.ink,
           fontVariantNumeric: 'tabular-nums',
@@ -700,46 +794,126 @@ export function RelocatedWheel({
       >
         {activePlanet ? (
           <>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 500 }}>
-              <span style={{ color: getPlanetColor(activePlanet.planet), fontSize: 14 }}>
-                {PLANET_GLYPHS[activePlanet.planet]}
-              </span>
-              <span>{activePlanet.planet}</span>
-              <span style={{ color: palette.inkMuted }}>
-                {ZODIAC_GLYPHS[activePlanet.sign]} {activePlanet.sign} {formatDegMin(activePlanet.degreeInSign)}
-              </span>
-            </span>
-            <span
+            <div
               style={{
-                fontFamily: 'var(--font-mono, "Azeret Mono", monospace)',
-                fontSize: 11,
-                color: activePlanet.isAngular ? palette.brassStrong : palette.inkMuted,
-                whiteSpace: 'nowrap',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
               }}
             >
-              House {ROMAN_HOUSES[activePlanet.house - 1]}
-              {activePlanet.isAngular ? ' · Angular' : ''}
-            </span>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: '2px 6px',
+                  fontWeight: 500,
+                  minWidth: 0,
+                }}
+              >
+                <span style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <span style={{ color: getPlanetColor(activePlanet.planet), fontSize: 14 }}>
+                    {`${PLANET_GLYPHS[activePlanet.planet]}\uFE0E`}
+                  </span>
+                  <span>{activePlanet.planet}</span>
+                </span>
+                <span
+                  style={{
+                    color: palette.inkMuted,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <ZodiacGlyphInline sign={activePlanet.sign} size={11.5} color={palette.brassStrong} />
+                  <span>
+                    {activePlanet.sign} {formatDegMin(activePlanet.degreeInSign)}
+                  </span>
+                </span>
+              </span>
+              <span
+                style={{
+                  fontFamily: 'var(--font-mono, "Azeret Mono", monospace)',
+                  fontSize: 11,
+                  color: activePlanet.isAngular ? palette.brassStrong : palette.inkMuted,
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+              >
+                House {ROMAN_HOUSES[activePlanet.house - 1]}
+                {activePlanet.isAngular ? ' · Angular' : ''}
+              </span>
+            </div>
+            <div style={{ fontSize: 10.5, color: palette.inkMuted, lineHeight: 1.25 }}>
+              Whole-Sign houses · Relocated ecliptic position
+            </div>
           </>
         ) : (
           <>
-            <span style={{ color: palette.inkMuted }}>
-              Whole-Sign ·{' '}
-              <strong style={{ color: palette.ink, fontWeight: 500 }}>
-                {chart.ascSign} Rising
-              </strong>
-              , {chart.mcSign} MC
-            </span>
-            <span
+            <div
               style={{
-                fontFamily: 'var(--font-mono, "Azeret Mono", monospace)',
-                fontSize: 11,
-                color: palette.brassStrong,
-                whiteSpace: 'nowrap',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
               }}
             >
-              {chart.angularPlanets.length} angular
-            </span>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  columnGap: 6,
+                  rowGap: 2,
+                  minWidth: 0,
+                  lineHeight: 1.3,
+                  fontSize: 11.5,
+                  color: palette.inkMuted,
+                }}
+              >
+                <span
+                  style={{
+                    whiteSpace: 'nowrap',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    color: palette.ink,
+                    fontWeight: 500,
+                  }}
+                >
+                  <ZodiacGlyphInline sign={chart.ascSign} size={11.5} color={palette.brassStrong} />
+                  <span>{chart.ascSign} Rising</span>
+                </span>
+                <span aria-hidden="true" style={{ opacity: 0.55 }}>·</span>
+                <span
+                  style={{
+                    whiteSpace: 'nowrap',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                  }}
+                >
+                  <ZodiacGlyphInline sign={chart.mcSign} size={11} color={palette.inkMuted} />
+                  <span>{chart.mcSign} MC</span>
+                </span>
+              </span>
+              <span
+                style={{
+                  fontFamily: 'var(--font-mono, "Azeret Mono", monospace)',
+                  fontSize: 11,
+                  color: palette.brassStrong,
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                }}
+              >
+                {chart.angularPlanets.length} angular
+              </span>
+            </div>
+            <div style={{ fontSize: 10.5, color: palette.inkMuted, lineHeight: 1.25 }}>
+              Whole-Sign houses · Hover a planet for exact degree
+            </div>
           </>
         )}
       </div>

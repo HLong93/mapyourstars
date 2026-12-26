@@ -139,9 +139,11 @@ export function ArrivalHero({
           <form className="arrival-form" onSubmit={handleSubmit} aria-label="Birth chart entry">
             <div className="arrival-form__row">
               <div className="field">
-                <label className="field__label" htmlFor="arrival-birth-date">
-                  Birth date
-                </label>
+                <div className="field__head">
+                  <label className="field__label" htmlFor="arrival-birth-date">
+                    Birth date
+                  </label>
+                </div>
                 <input
                   id="arrival-birth-date"
                   type="date"
@@ -170,7 +172,8 @@ export function ArrivalHero({
                     title="Enable ±15 minute sensitivity verification bands"
                   >
                     <Clock size={11} aria-hidden="true" />
-                    <span>Unsure (±15m)</span>
+                    <span className="unsure-chip__full">Unsure (±15m)</span>
+                    <span className="unsure-chip__short">±15m</span>
                   </button>
                 </div>
                 <input
