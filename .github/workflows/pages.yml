@@ -55,7 +55,7 @@ jobs:
 
   production:
     needs: build
-    if: github.repository == 'HLong93/mapyourstars' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: vars.PAGES_DEPLOY_ENABLED == 'true' && github.repository == 'HLong93/mapyourstars' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -106,7 +106,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          asset=$(grep -oE '/assets/[^"]+\.js' site/index.html | sed -n '1p')
+          asset=$(grep -oE '/assets/index-[^"]+\.js' site/index.html | sed -n '1p')
           test -n "$asset"
           for n in {1..18}; do
             if curl -fsS --max-time 12 "https://$PRODUCTION_DOMAIN/?release=$GITHUB_SHA" -o "$RUNNER_TEMP/live.html" &&
