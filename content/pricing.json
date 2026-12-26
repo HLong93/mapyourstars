@@ -3,22 +3,7 @@
   "description": "Compare MapYourStars report pricing for a personal city shortlist or a shared ranking for couples. See what stays free before you buy.",
   "h1": "MapYourStars report pricing",
   "heroText": "Planning a move alone or together? Choose a shortlist when you want ideas beyond the cities you already have in mind.",
-  "ctas": [
-    {
-      "label": "Get my city report",
-      "href": "/pricing/",
-      "primary": true,
-      "action": "checkout",
-      "product": "personal"
-    },
-    {
-      "label": "Get our joint report",
-      "href": "/pricing/",
-      "primary": false,
-      "action": "checkout",
-      "product": "couples"
-    }
-  ],
+  "ctas": [],
   "sections": [
     {
       "id": "plans",
