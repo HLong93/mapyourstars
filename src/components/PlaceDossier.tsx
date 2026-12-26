@@ -24,6 +24,7 @@ import {
   Users,
 } from 'lucide-react';
 import type {
+  Angle,
   BirthInput,
   CityComparisonResult,
   CityLocation,
@@ -39,12 +40,15 @@ import type {
 import {
   DIMENSIONS,
   computeRelocatedChart,
+  distanceToLineKm,
   findParansForLatitude,
   haversineKm,
+  normalizeLon,
   scoreCity,
   scoreCityTransits,
 } from '../engine';
 import {
+  ANGLE_STYLES,
   PARCHMENT_PLANET_COLORS,
   PLANET_COLORS,
   getCityAnswerSummary,
@@ -55,12 +59,15 @@ import {
 } from '../data/interpretations';
 import { CELEBRITY_PRESETS } from '../data/celebrityPresets';
 import { getCheckoutConfig, getPricingTiers } from '../lib/checkout';
-import { formatCoordinate } from './mapUtils';
+import {
+  BirthplaceSearch,
+  formatCoordinate,
+  type SelectedBirthplace,
+} from './BirthplaceSearch';
 import { RelocatedWheel } from './RelocatedWheel';
-import { BirthplaceSearch, type SelectedBirthplace } from './BirthplaceSearch';
 import type { StudioTheme } from './TopBar';
 
-export type DossierTab = 'cities' | 'place' | 'lifemap' | 'compare' | 'together';
+export type DossierTab = 'destinies' | 'lifemap' | 'compare' | 'together';
 export type FocusDimension = 'Overall' | Dimension;
 export type ContinentFilter =
   | 'All'
@@ -70,7 +77,10 @@ export type ContinentFilter =
   | 'Latin America'
   | 'Oceania'
   | 'Africa & Middle East';
-export type TierFilter = 'curated' | 'iconic' | 'creative' | 'sanctuary' | 'hidden-gem' | 'all';
+
+export type FolioDetail =
+  | { kind: 'place' }
+  | { kind: 'line'; lineId: string; returnToPlace?: boolean };
 
 export interface LifeMapEntry {
   id: string;
@@ -105,19 +115,19 @@ interface PlaceDossierProps {
   theme: StudioTheme;
   activeTab: DossierTab;
   onChangeTab: (tab: DossierTab) => void;
+  detailView: FolioDetail | null;
+  onCloseDetail: () => void;
 
-  // Filters & Cities
+  // Destinies filters & list
   continentFilter: ContinentFilter;
   onChangeContinentFilter: (c: ContinentFilter) => void;
-  tierFilter: TierFilter;
-  onChangeTierFilter: (t: TierFilter) => void;
   focusDim: FocusDimension;
   onChangeFocusDim: (d: FocusDimension) => void;
   birthplaceScore: CityScoreResult | null;
   rankedCities: CityScoreResult[];
   allCities: CityLocation[];
 
-  // Active Place deep-read
+  // Active Place & Line readings
   activePlaceScore: CityScoreResult | null;
   effectiveUtcDate: Date;
   primaryLines: PlanetaryLine[];
@@ -131,7 +141,7 @@ interface PlaceDossierProps {
   // Actions
   onFlyToCity: (city: CityLocation) => void;
   onSelectPlaceForDeepRead: (city: CityLocation) => void;
-  onInspectLine: (lineId: string) => void;
+  onInspectLineFromPlace: (lineId: string) => void;
   onCompareWithCity: (city: CityLocation) => void;
   onOpenBoardingPass: (city: CityLocation) => void;
 
@@ -175,28 +185,19 @@ interface PlaceDossierProps {
 }
 
 const CONTINENT_OPTIONS: { value: ContinentFilter; label: string }[] = [
-  { value: 'All', label: 'All' },
+  { value: 'All', label: 'All Regions' },
   { value: 'Europe', label: 'Europe' },
-  { value: 'North America', label: 'N. America' },
+  { value: 'North America', label: 'North America' },
   { value: 'Asia', label: 'Asia' },
-  { value: 'Latin America', label: 'LatAm' },
+  { value: 'Latin America', label: 'Latin America' },
   { value: 'Oceania', label: 'Oceania' },
-  { value: 'Africa & Middle East', label: 'Africa/ME' },
-];
-
-const TIER_OPTIONS: { value: TierFilter; label: string }[] = [
-  { value: 'curated', label: 'Curated' },
-  { value: 'iconic', label: 'Iconic' },
-  { value: 'creative', label: 'Creative' },
-  { value: 'sanctuary', label: 'Sanctuary' },
-  { value: 'hidden-gem', label: 'Hidden Gems' },
+  { value: 'Africa & Middle East', label: 'Africa & Middle East' },
 ];
 
 const FOCUS_OPTIONS: FocusDimension[] = ['Overall', ...DIMENSIONS];
 
 const TABS: { id: DossierTab; label: string }[] = [
-  { id: 'cities', label: 'Cities' },
-  { id: 'place', label: 'Place' },
+  { id: 'destinies', label: 'Destinies' },
   { id: 'lifemap', label: 'Life Map' },
   { id: 'compare', label: 'Compare' },
   { id: 'together', label: 'Together' },
@@ -206,6 +207,20 @@ function getPlanetColor(planet: Planet, theme: StudioTheme): string {
   return theme === 'parchment'
     ? PARCHMENT_PLANET_COLORS[planet]
     : PLANET_COLORS[planet].color;
+}
+
+function formatCompareSummary(summary: string): string {
+  return summary.replace(/\bby 1 pts\b/g, 'by 1 pt');
+}
+
+function formatSignedLon(lon: number): string {
+  const dir = lon >= 0 ? 'E' : 'W';
+  return `${Math.abs(lon).toFixed(1)}° ${dir}`;
+}
+
+function formatSignedLat(lat: number): string {
+  const dir = lat >= 0 ? 'N' : 'S';
+  return `${Math.abs(lat).toFixed(1)}° ${dir}`;
 }
 
 function ConstellationRadar({
@@ -230,7 +245,9 @@ function ConstellationRadar({
     return [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
   };
 
-  const labelPosFor = (idx: number): { x: number; y: number; anchor: 'start' | 'middle' | 'end' } => {
+  const labelPosFor = (
+    idx: number,
+  ): { x: number; y: number; anchor: 'start' | 'middle' | 'end' } => {
     const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / axes.length;
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
@@ -268,9 +285,11 @@ function ConstellationRadar({
     .join(' ');
 
   return (
-    <figure className="radar-figure" aria-label={`5-axis constellation comparison of ${cityAName} and ${cityBName}`}>
+    <figure
+      className="radar-figure"
+      aria-label={`5-axis constellation comparison of ${cityAName} and ${cityBName}`}
+    >
       <svg viewBox="-18 0 336 256" className="radar-svg" role="img">
-        {/* Engraved concentric pentagons */}
         {ringPolygons.map((pts, idx) => (
           <polygon
             key={idx}
@@ -282,7 +301,6 @@ function ConstellationRadar({
           />
         ))}
 
-        {/* Radial spokes & axis labels */}
         {axes.map((dim, i) => {
           const [ex, ey] = pointFor(i, 100);
           const lbl = labelPosFor(i);
@@ -296,19 +314,13 @@ function ConstellationRadar({
                 stroke="var(--border-subtle)"
                 strokeWidth="0.9"
               />
-              <text
-                x={lbl.x}
-                y={lbl.y}
-                textAnchor={lbl.anchor}
-                className="radar-svg__label"
-              >
+              <text x={lbl.x} y={lbl.y} textAnchor={lbl.anchor} className="radar-svg__label">
                 {dim}
               </text>
             </g>
           );
         })}
 
-        {/* City B polygon (Celadon Slate) */}
         <polygon
           points={polyB}
           fill="var(--tone-accent-b)"
@@ -318,7 +330,6 @@ function ConstellationRadar({
           strokeLinejoin="round"
         />
 
-        {/* City A polygon (Burnished Brass) */}
         <polygon
           points={polyA}
           fill="var(--brass)"
@@ -328,7 +339,6 @@ function ConstellationRadar({
           strokeLinejoin="round"
         />
 
-        {/* Constellation vertex stars */}
         {axes.map((dim, i) => {
           const [ax, ay] = pointFor(i, scoresA[dim]);
           const [bx, by] = pointFor(i, scoresB[dim]);
@@ -355,78 +365,16 @@ function ConstellationRadar({
   );
 }
 
-function CityPicker({
-  id,
-  label,
-  selected,
-  cities,
-  onSelect,
-}: {
-  id: string;
-  label: string;
-  selected: CityLocation;
-  cities: CityLocation[];
-  onSelect: (city: CityLocation) => void;
-}) {
-  const [filterText, setFilterText] = useState('');
-
-  const filtered = useMemo(() => {
-    const q = filterText.trim().toLowerCase();
-    const list = q
-      ? cities.filter(
-          (c) =>
-            c.name.toLowerCase().includes(q) || c.country.toLowerCase().includes(q),
-        )
-      : cities.filter((c) => c.tier !== 'unfiltered');
-    const sliced = list.slice(0, 80);
-    if (!sliced.some((c) => c.id === selected.id)) {
-      return [selected, ...sliced];
-    }
-    return sliced;
-  }, [cities, filterText, selected]);
-
-  return (
-    <div className="field">
-      <label className="field__label" htmlFor={id}>
-        {label}
-      </label>
-      <input
-        type="text"
-        className="obs-input obs-input--sm"
-        placeholder="Filter city..."
-        value={filterText}
-        onChange={(e) => setFilterText(e.target.value)}
-        aria-label={`Filter options for ${label}`}
-      />
-      <select
-        id={id}
-        className="obs-select"
-        value={selected.id}
-        onChange={(e) => {
-          const hit = cities.find((c) => c.id === e.target.value);
-          if (hit) onSelect(hit);
-        }}
-      >
-        {filtered.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}, {c.country}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
 export function PlaceDossier({
   open,
   onToggleOpen,
   theme,
   activeTab,
   onChangeTab,
+  detailView,
+  onCloseDetail,
   continentFilter,
   onChangeContinentFilter,
-  tierFilter,
-  onChangeTierFilter,
   focusDim,
   onChangeFocusDim,
   birthplaceScore,
@@ -443,7 +391,7 @@ export function PlaceDossier({
   onToggleTransits,
   onFlyToCity,
   onSelectPlaceForDeepRead,
-  onInspectLine,
+  onInspectLineFromPlace,
   onCompareWithCity,
   onOpenBoardingPass,
   lifeMapEntries,
@@ -494,8 +442,24 @@ export function PlaceDossier({
   }, []);
   const personalTier = pricing[0];
 
-  // Place Deep-Read computations (only when Place tab or activePlaceScore present)
+  // Curated dropdown list for Compare tab (identical sorted options for both City A & City B)
+  const compareDropdownCities = useMemo(() => {
+    const curated = allCities
+      .filter((c) => c.tier !== 'unfiltered')
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const extras = [compareCityA, compareCityB].filter(
+      (c) => !curated.some((item) => item.id === c.id),
+    );
+    return [...extras, ...curated];
+  }, [allCities, compareCityA, compareCityB]);
+
+  // Active Place Story data
   const placeTarget = activePlaceScore ?? rankedCities[0] ?? null;
+
+  const placeActiveInfluences = useMemo(() => {
+    if (!placeTarget) return [];
+    return placeTarget.influences.filter((inf) => Math.round(inf.orbWeight * 100) > 0);
+  }, [placeTarget]);
 
   const placeAnswer = useMemo(
     () => (placeTarget ? getCityAnswerSummary(placeTarget) : null),
@@ -503,7 +467,7 @@ export function PlaceDossier({
   );
 
   const placeRelocated: RelocatedChartResult | null = useMemo(() => {
-    if (!placeTarget) return null;
+    if (!placeTarget || detailView?.kind !== 'place') return null;
     try {
       return computeRelocatedChart(
         effectiveUtcDate,
@@ -513,30 +477,87 @@ export function PlaceDossier({
     } catch {
       return null;
     }
-  }, [effectiveUtcDate, placeTarget]);
+  }, [effectiveUtcDate, placeTarget, detailView]);
 
   const placeParans: ParanCrossing[] = useMemo(() => {
-    if (!placeTarget) return [];
+    if (!placeTarget || detailView?.kind !== 'place') return [];
     return findParansForLatitude(placeTarget.city.lat, parans, 1.5).slice(0, 4);
-  }, [placeTarget, parans]);
+  }, [placeTarget, parans, detailView]);
 
   const placeTransits: TransitActivation[] = useMemo(() => {
-    if (!placeTarget) return [];
+    if (!placeTarget || detailView?.kind !== 'place') return [];
     return scoreCityTransits(
       transitLines,
       placeTarget.city.lat,
       placeTarget.city.lon,
     ).slice(0, 4);
-  }, [placeTarget, transitLines]);
+  }, [placeTarget, transitLines, detailView]);
 
   const existingPlaceLifeMap = useMemo(() => {
     if (!placeTarget) return null;
     return lifeMapEntries.find((e) => e.cityId === placeTarget.city.id) ?? null;
   }, [lifeMapEntries, placeTarget]);
 
-  // Compare Relocated charts (computed only when Compare tab is active)
+  // Active Planetary Line Reading data (Unified inside THIS Right Folio — ZERO left popup!)
+  const inspectedLineData = useMemo(() => {
+    if (detailView?.kind !== 'line') return null;
+    const rawId = detailView.lineId;
+    const cleanId = rawId.includes(':')
+      ? rawId.split(':').pop() ?? rawId
+      : rawId.replace(/^transit-/, '');
+
+    const matchedLine =
+      primaryLines.find((l) => l.id === rawId || l.id === cleanId) ??
+      transitLines.find((l) => l.id === cleanId) ??
+      null;
+
+    let planet: Planet | null = matchedLine?.planet ?? null;
+    let angle: Angle | null = matchedLine?.angle ?? null;
+
+    if (!planet || !angle) {
+      const parts = cleanId.split('-');
+      if (parts.length === 2) {
+        planet = parts[0] as Planet;
+        angle = parts[1] as Angle;
+      }
+    }
+
+    if (!planet || !angle || !PLANET_COLORS[planet] || !ANGLE_STYLES[angle]) {
+      return null;
+    }
+
+    const interp = getLineInterpretation(planet, angle);
+    const meta = PLANET_COLORS[planet];
+    const angleMeta = ANGLE_STYLES[angle];
+
+    // Find up to 3 curated cities closest to this line
+    let resonantCities: { city: CityLocation; distanceKm: number }[] = [];
+    if (matchedLine) {
+      const curated = allCities.filter((c) => c.tier !== 'unfiltered');
+      resonantCities = curated
+        .map((city) => ({
+          city,
+          distanceKm: distanceToLineKm(city.lat, city.lon, matchedLine),
+        }))
+        .sort((a, b) => a.distanceKm - b.distanceKm)
+        .slice(0, 3);
+    }
+
+    return {
+      line: matchedLine,
+      planet,
+      angle,
+      interp,
+      meta,
+      angleMeta,
+      resonantCities,
+      isTransit: rawId.startsWith('transit-'),
+    };
+  }, [detailView, primaryLines, transitLines, allCities]);
+
+  // Compare Relocated charts (computed only when Compare tab is visible)
   const compareRelocated = useMemo(() => {
-    if (activeTab !== 'compare') return null;
+    if (detailView !== null || activeTab !== 'compare') return null;
     try {
       return {
         a: computeRelocatedChart(effectiveUtcDate, compareCityA.lat, compareCityA.lon),
@@ -545,7 +566,7 @@ export function PlaceDossier({
     } catch {
       return null;
     }
-  }, [activeTab, effectiveUtcDate, compareCityA, compareCityB]);
+  }, [detailView, activeTab, effectiveUtcDate, compareCityA, compareCityB]);
 
   // Life Map stats & city filter
   const lmCityOptions = useMemo(() => {
@@ -583,7 +604,9 @@ export function PlaceDossier({
   }, [lifeMapEntries]);
 
   const lifeMapScoresById = useMemo(() => {
-    if (activeTab !== 'lifemap') return new Map<string, CityScoreResult>();
+    if (detailView !== null || activeTab !== 'lifemap') {
+      return new Map<string, CityScoreResult>();
+    }
     const map = new Map<string, CityScoreResult>();
     for (const entry of lifeMapEntries) {
       map.set(
@@ -598,7 +621,7 @@ export function PlaceDossier({
       );
     }
     return map;
-  }, [activeTab, lifeMapEntries, primaryLines]);
+  }, [detailView, activeTab, lifeMapEntries, primaryLines]);
 
   const handleAddLifeMapStop = (e: React.FormEvent) => {
     e.preventDefault();
@@ -618,7 +641,6 @@ export function PlaceDossier({
       setCopiedSync(true);
       setTimeout(() => setCopiedSync(false), 2600);
     } catch {
-      // Fallback: update hash directly so user can copy from address bar
       if (typeof window !== 'undefined') {
         const hashIdx = url.indexOf('#');
         if (hashIdx >= 0) window.location.hash = url.slice(hashIdx + 1);
@@ -628,33 +650,42 @@ export function PlaceDossier({
     }
   };
 
-  const mobilePeekLabel = placeTarget
-    ? `${placeTarget.city.name} · ${placeTarget.overallScore}`
-    : 'Explore Atlas Dossier';
+  const activeTabLabel = TABS.find((t) => t.id === activeTab)?.label ?? 'Destinies';
+  const backButtonLabel =
+    detailView?.kind === 'line' && detailView.returnToPlace && placeTarget
+      ? `Back to ${placeTarget.city.name}`
+      : `Back to ${activeTabLabel}`;
+
+  const mobilePeekLabel =
+    detailView?.kind === 'line' && inspectedLineData
+      ? `${inspectedLineData.planet} ${inspectedLineData.angle}`
+      : placeTarget
+        ? `${placeTarget.city.name} · ${placeTarget.overallScore}`
+        : 'Open Atlas Folio';
 
   return (
     <div className={`dossier-wrap ${open ? 'dossier-wrap--open' : 'dossier-wrap--collapsed'}`}>
-      {/* Desktop collapsed vertical brass handle */}
+      {/* Desktop collapsed handle */}
       {!open && (
         <button
           type="button"
           className="dossier-reopen-desktop"
           onClick={onToggleOpen}
-          aria-label="Open Place Dossier panel"
+          aria-label="Open Atlas Folio panel"
         >
           <ChevronLeft size={15} aria-hidden="true" />
-          <span>Place Dossier</span>
+          <span>Atlas Folio</span>
         </button>
       )}
 
-      {/* Mobile collapsed peek bar (bottom sheet collapsed state) */}
+      {/* Mobile collapsed peek bar */}
       {!open && (
         <div className="dossier-mobile-peek">
           <button
             type="button"
             className="dossier-mobile-peek__trigger"
             onClick={onToggleOpen}
-            aria-label="Expand Place Dossier sheet"
+            aria-label="Expand Atlas Folio sheet"
           >
             <span className="dossier-mobile-peek__handle" aria-hidden="true" />
             <div className="dossier-mobile-peek__row">
@@ -671,353 +702,73 @@ export function PlaceDossier({
         </div>
       )}
 
-      {/* Main Collapsible Dossier Panel (Desktop Right Folio / Mobile Expandable Sheet) */}
+      {/* Unified Right Folio Panel */}
       {open && (
-        <aside className="dossier-panel" aria-label="Place Dossier and Observatory Analysis">
-          {/* Mobile tactile drag-handle bar */}
+        <aside className="dossier-panel" aria-label="Atlas Folio and Celestial Readings">
           <button
             type="button"
             className="dossier-mobile-bar"
             onClick={onToggleOpen}
-            aria-label="Collapse Place Dossier sheet"
+            aria-label="Collapse Atlas Folio sheet"
           >
             <span className="dossier-mobile-peek__handle" aria-hidden="true" />
           </button>
 
-          {/* Top Navigation Tab Strip + Collapse Chevron */}
+          {/* Top Bar: Either 4 Clean Tabs OR Unified ← Back Header */}
           <div className="dossier-head">
-            <div className="dossier-tabs" role="tablist" aria-label="Dossier views">
-              {TABS.map((tab) => (
+            {detailView ? (
+              <div className="dossier-detail-head">
                 <button
-                  key={tab.id}
                   type="button"
-                  role="tab"
-                  aria-selected={activeTab === tab.id}
-                  className={`dossier-tab ${activeTab === tab.id ? 'dossier-tab--active' : ''}`}
-                  onClick={() => onChangeTab(tab.id)}
+                  className="dossier-back-btn"
+                  onClick={onCloseDetail}
                 >
-                  {tab.label}
+                  <ChevronLeft size={14} aria-hidden="true" />
+                  <span>{backButtonLabel}</span>
                 </button>
-              ))}
-            </div>
+              </div>
+            ) : (
+              <div className="dossier-tabs" role="tablist" aria-label="Atlas folio sections">
+                {TABS.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === tab.id}
+                    className={`dossier-tab ${activeTab === tab.id ? 'dossier-tab--active' : ''}`}
+                    onClick={() => onChangeTab(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <button
               type="button"
               className="dossier-collapse-btn"
               onClick={onToggleOpen}
-              aria-label="Collapse Place Dossier"
+              aria-label="Collapse Atlas Folio"
               title="Collapse panel"
             >
-              <ChevronRight size={16} className="dossier-collapse-btn__desktop" aria-hidden="true" />
-              <ChevronDown size={16} className="dossier-collapse-btn__mobile" aria-hidden="true" />
+              <ChevronRight
+                size={16}
+                className="dossier-collapse-btn__desktop"
+                aria-hidden="true"
+              />
+              <ChevronDown
+                size={16}
+                className="dossier-collapse-btn__mobile"
+                aria-hidden="true"
+              />
             </button>
           </div>
 
-          <div className="dossier-body obs-scroll">
+          <div className="dossier-body folio-scroll">
             {/* =================================================================
-                TAB 1: CITIES (Filtered Curated Rankings + Birthplace + Unlock)
+                UNIFIED DETAIL SURFACE A: PLACE STORY
                ================================================================= */}
-            {activeTab === 'cities' && (
-              <div className="dossier-view">
-                {/* Continent Filter Strip */}
-                <div className="filter-strip obs-scroll" role="group" aria-label="Filter by continent">
-                  {CONTINENT_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      className={`chip-btn ${continentFilter === opt.value ? 'chip-btn--active' : ''}`}
-                      aria-pressed={continentFilter === opt.value}
-                      onClick={() => onChangeContinentFilter(opt.value)}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Curated Tier Strip */}
-                <div className="filter-strip filter-strip--sub obs-scroll" role="group" aria-label="Filter by city archetype">
-                  {TIER_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      className={`tier-pill ${tierFilter === opt.value ? 'tier-pill--active' : ''}`}
-                      aria-pressed={tierFilter === opt.value}
-                      onClick={() => onChangeTierFilter(opt.value)}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Focus Dimension Sort Strip */}
-                <div className="focus-strip" role="group" aria-label="Sort cities by life focus">
-                  {FOCUS_OPTIONS.map((dim) => (
-                    <button
-                      key={dim}
-                      type="button"
-                      className={`focus-pill ${focusDim === dim ? 'focus-pill--active' : ''}`}
-                      aria-pressed={focusDim === dim}
-                      onClick={() => onChangeFocusDim(dim)}
-                    >
-                      {dim}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Free Birthplace Reading Band */}
-                {birthplaceScore && (
-                  <div className="birthplace-band">
-                    <div className="birthplace-band__top">
-                      <div>
-                        <div className="birthplace-band__label">Your Birthplace Reading</div>
-                        <div className="birthplace-band__city">{birthplaceScore.city.name}</div>
-                      </div>
-                      <div className="birthplace-band__score tabular">
-                        {focusDim === 'Overall'
-                          ? birthplaceScore.overallScore
-                          : birthplaceScore.scores[focusDim]}
-                      </div>
-                    </div>
-                    <div className="birthplace-band__foot">
-                      <span className="birthplace-band__line">
-                        {birthplaceScore.closestLine
-                          ? `${birthplaceScore.closestLine.planet} ${birthplaceScore.closestLine.angle} · ${Math.round(
-                              birthplaceScore.closestLine.distanceKm,
-                            )} km`
-                          : 'Quiet horizon'}
-                      </span>
-                      <button
-                        type="button"
-                        className="inline-action"
-                        onClick={() => onSelectPlaceForDeepRead(birthplaceScore.city)}
-                      >
-                        Read full chart
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Ranked Top Cities List */}
-                {displayedCities.length === 0 ? (
-                  <div className="empty-state">
-                    <p>No cities match this continent and style combination.</p>
-                    <button
-                      type="button"
-                      className="btn btn--sm"
-                      onClick={() => {
-                        onChangeContinentFilter('All');
-                        onChangeTierFilter('curated');
-                      }}
-                    >
-                      Reset city filters
-                    </button>
-                  </div>
-                ) : (
-                  <div className="city-ledger">
-                    {displayedCities.map((item, idx) => {
-                      const isSelected = placeTarget?.city.id === item.city.id;
-                      const displayScore =
-                        focusDim === 'Overall' ? item.overallScore : item.scores[focusDim];
-                      const activeLines = item.influences.slice(0, 3);
-
-                      return (
-                        <article
-                          key={item.city.id}
-                          className={`city-entry ${isSelected ? 'city-entry--selected' : ''}`}
-                        >
-                          <div className="city-entry__head">
-                            <button
-                              type="button"
-                              className="city-entry__title-btn"
-                              onClick={() => onSelectPlaceForDeepRead(item.city)}
-                            >
-                              <div className="city-entry__rank-row">
-                                <span className="city-entry__rank mono tabular">
-                                  #{String(idx + 1).padStart(2, '0')}
-                                </span>
-                                <span className="city-entry__name">{item.city.name}</span>
-                              </div>
-                              <div className="city-entry__sub">
-                                <span>{item.city.country}</span>
-                                {item.city.vibe && (
-                                  <>
-                                    <span aria-hidden="true">·</span>
-                                    <span className="city-entry__vibe">{item.city.vibe}</span>
-                                  </>
-                                )}
-                              </div>
-                            </button>
-
-                            <div className="city-entry__score-col">
-                              <div className="city-entry__score tabular">{displayScore}</div>
-                              <div className="city-entry__score-sub">{focusDim}</div>
-                            </div>
-                          </div>
-
-                          {item.city.tagline && (
-                            <p className="city-entry__tagline">{item.city.tagline}</p>
-                          )}
-
-                          {/* 5-Dimension Hairline Meter Strip */}
-                          <div className="dim-meters">
-                            {DIMENSIONS.map((dim) => (
-                              <div key={dim} className="dim-meter">
-                                <div className="dim-meter__label">
-                                  <span>{dim.slice(0, 3)}</span>
-                                  <span className="dim-meter__val tabular">
-                                    {item.scores[dim]}
-                                  </span>
-                                </div>
-                                <div className="dim-meter__track">
-                                  <div
-                                    className="dim-meter__fill"
-                                    style={{ width: `${item.scores[dim]}%` }}
-                                  />
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-
-                          {/* Active Planetary Line Pills */}
-                          <div className="line-pills">
-                            {activeLines.length > 0 ? (
-                              activeLines.map((inf) => (
-                                <button
-                                  key={inf.lineId}
-                                  type="button"
-                                  className="line-pill"
-                                  onClick={() => onInspectLine(inf.lineId)}
-                                >
-                                  <span
-                                    className="line-pill__dot"
-                                    style={{ backgroundColor: getPlanetColor(inf.planet, theme) }}
-                                    aria-hidden="true"
-                                  />
-                                  <span>
-                                    {inf.planet} {inf.angle}
-                                  </span>
-                                  <span className="line-pill__km mono tabular">
-                                    {Math.round(inf.distanceKm)}km
-                                  </span>
-                                </button>
-                              ))
-                            ) : item.closestLine ? (
-                              <button
-                                type="button"
-                                className="line-pill"
-                                onClick={() => onInspectLine(item.closestLine!.lineId)}
-                              >
-                                <span
-                                  className="line-pill__dot"
-                                  style={{
-                                    backgroundColor: getPlanetColor(
-                                      item.closestLine.planet,
-                                      theme,
-                                    ),
-                                  }}
-                                  aria-hidden="true"
-                                />
-                                <span>
-                                  Nearest {item.closestLine.planet} {item.closestLine.angle}
-                                </span>
-                                <span className="line-pill__km mono tabular">
-                                  {Math.round(item.closestLine.distanceKm)}km
-                                </span>
-                              </button>
-                            ) : null}
-                          </div>
-
-                          {/* Clean 4-Action Row */}
-                          <div className="city-entry__actions">
-                            <button
-                              type="button"
-                              className="inline-action-icon"
-                              onClick={() => onFlyToCity(item.city)}
-                            >
-                              <Crosshair size={12} aria-hidden="true" />
-                              <span>Fly</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="inline-action-icon"
-                              onClick={() => onSelectPlaceForDeepRead(item.city)}
-                            >
-                              <Compass size={12} aria-hidden="true" />
-                              <span>Deep Read</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="inline-action-icon"
-                              onClick={() => onCompareWithCity(item.city)}
-                            >
-                              <ArrowLeftRight size={12} aria-hidden="true" />
-                              <span>Compare</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="inline-action-icon"
-                              onClick={() => onOpenBoardingPass(item.city)}
-                            >
-                              <Ticket size={12} aria-hidden="true" />
-                              <span>Pass</span>
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* Honest Ranks #4-#20 Dossier Preview Gate */}
-                {!isUnlocked && lockedPreviewCities.length > 0 && (
-                  <section className="dossier-gate" aria-label="Full 20-city relocation dossier">
-                    <div className="dossier-gate__preview">
-                      {lockedPreviewCities.map((item, idx) => (
-                        <div key={item.city.id} className="dossier-gate__row">
-                          <span className="mono tabular">#{String(idx + 4).padStart(2, '0')}</span>
-                          <span className="dossier-gate__region">
-                            {item.city.continent || item.city.country} destination
-                          </span>
-                          <span className="dossier-gate__score mono tabular">
-                            Score {focusDim === 'Overall' ? item.overallScore : item.scores[focusDim]}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-
-                    <h3 className="dossier-gate__title">
-                      Ranks #4 to #20 · Full Relocation Dossier
-                    </h3>
-                    <p className="dossier-gate__copy">
-                      Unlock seventeen more ranked destinations, exact line orbs, and your 20-city
-                      birth-time stability ledger for {personalTier.priceDisplay} one-time.
-                    </p>
-                    <div className="dossier-gate__actions">
-                      <button
-                        type="button"
-                        className="btn btn--brass btn--full"
-                        onClick={onOpenUnlock}
-                      >
-                        <Lock size={13} aria-hidden="true" />
-                        <span>Unlock Full Dossier ({personalTier.priceDisplay})</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn--full btn--sm"
-                        onClick={onOpenSampleReport}
-                      >
-                        <FileText size={13} aria-hidden="true" />
-                        <span>Inspect Sample Report</span>
-                      </button>
-                    </div>
-                  </section>
-                )}
-              </div>
-            )}
-
-            {/* =================================================================
-                TAB 2: PLACE DEEP-READ (Start with the Answer + Relocated Wheel + Parans + 2027)
-               ================================================================= */}
-            {activeTab === 'place' && placeTarget && placeAnswer && (
+            {detailView?.kind === 'place' && placeTarget && placeAnswer && (
               <div className="dossier-view">
                 <header className="place-hero">
                   <div className="place-hero__top">
@@ -1025,34 +776,32 @@ export function PlaceDossier({
                       <h2 className="place-hero__name">{placeTarget.city.name}</h2>
                       <div className="place-hero__meta">
                         <span>{placeTarget.city.country}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="mono tabular">
-                          {formatCoordinate(placeTarget.city.lat, placeTarget.city.lon)}
-                        </span>
+                        {!placeTarget.city.name.startsWith('Open Horizon') && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="mono tabular">
+                              {formatCoordinate(placeTarget.city.lat, placeTarget.city.lon)}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
                     <div className="place-hero__score">
-                      <span className="place-hero__num tabular">{placeTarget.overallScore}</span>
+                      <span className="place-hero__num tabular">
+                        {placeTarget.overallScore}
+                      </span>
                       <span className="place-hero__label">Resonance</span>
                     </div>
                   </div>
 
-                  {/* Quick Actions: Fly, Boarding Pass, Compare */}
+                  {/* Secondary Actions Live Cleanly Here — Never Crammed on List Rows */}
                   <div className="place-hero__actions">
-                    <button
-                      type="button"
-                      className="btn btn--sm"
-                      onClick={() => onFlyToCity(placeTarget.city)}
-                    >
-                      <Crosshair size={12} aria-hidden="true" />
-                      <span>Fly</span>
-                    </button>
                     <button
                       type="button"
                       className="btn btn--brass btn--sm"
                       onClick={() => onOpenBoardingPass(placeTarget.city)}
                     >
-                      <Ticket size={12} aria-hidden="true" />
+                      <Ticket size={13} aria-hidden="true" />
                       <span>Boarding Pass</span>
                     </button>
                     <button
@@ -1060,16 +809,24 @@ export function PlaceDossier({
                       className="btn btn--sm"
                       onClick={() => onCompareWithCity(placeTarget.city)}
                     >
-                      <ArrowLeftRight size={12} aria-hidden="true" />
+                      <ArrowLeftRight size={13} aria-hidden="true" />
                       <span>Compare</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--sm"
+                      onClick={() => onFlyToCity(placeTarget.city)}
+                      aria-label={`Center Earth on ${placeTarget.city.name}`}
+                    >
+                      <Crosshair size={13} aria-hidden="true" />
+                      <span>Center</span>
                     </button>
                   </div>
 
-                  {/* One-click Log to Life Map */}
                   <div className="lifemap-quick-row">
                     <span className="lifemap-quick-row__label">
                       <Bookmark size={12} aria-hidden="true" />
-                      <span>Log to Life Map:</span>
+                      <span>Log to Life Map</span>
                     </span>
                     <div className="lifemap-quick-row__pills">
                       {(['lived', 'visited', 'dream'] as const).map((kind) => {
@@ -1090,7 +847,7 @@ export function PlaceDossier({
                   </div>
                 </header>
 
-                {/* Start with the Answer — Plain-English Verdict */}
+                {/* Plain-English Verdict */}
                 <section className="place-section place-verdict">
                   <div className="place-verdict__tag">{placeAnswer.vibeTag}</div>
                   <p className="place-verdict__text">{placeAnswer.verdict}</p>
@@ -1099,12 +856,12 @@ export function PlaceDossier({
                   </p>
                 </section>
 
-                {/* Active Planetary Lines & Orb Bars */}
+                {/* Active Planetary Lines (strictly filtered so 0% NEVER renders) */}
                 <section className="place-section">
                   <h3 className="place-section__title">Active planetary lines</h3>
-                  {placeTarget.influences.length > 0 ? (
+                  {placeActiveInfluences.length > 0 ? (
                     <div className="orb-list">
-                      {placeTarget.influences.slice(0, 5).map((inf) => {
+                      {placeActiveInfluences.slice(0, 5).map((inf) => {
                         const interp = getLineInterpretation(inf.planet, inf.angle);
                         const pct = Math.round(inf.orbWeight * 100);
                         return (
@@ -1113,14 +870,14 @@ export function PlaceDossier({
                               <button
                                 type="button"
                                 className="orb-item__link"
-                                onClick={() => onInspectLine(inf.lineId)}
+                                onClick={() => onInspectLineFromPlace(inf.lineId)}
                               >
                                 <span
-                                  className="line-pill__dot"
+                                  className="line-dot"
                                   style={{ backgroundColor: getPlanetColor(inf.planet, theme) }}
                                   aria-hidden="true"
                                 />
-                                <span className="orb-item__name">
+                                <span>
                                   {inf.planet} {inf.angle}
                                 </span>
                               </button>
@@ -1137,34 +894,32 @@ export function PlaceDossier({
                                 }}
                               />
                             </div>
-                            {interp && (
-                              <p className="orb-item__theme">{interp.theme}</p>
-                            )}
+                            {interp && <p className="orb-item__theme">{interp.theme}</p>}
                           </div>
                         );
                       })}
                     </div>
                   ) : placeTarget.closestLine ? (
                     <p className="place-quiet">
-                      Quiet sky: no planetary line runs within 350 km. Nearest meridian or horizon
-                      curve is{' '}
+                      Quiet sky: no planetary line runs within active orb here. Nearest meridian or
+                      horizon curve is{' '}
                       <button
                         type="button"
                         className="inline-action"
-                        onClick={() => onInspectLine(placeTarget.closestLine!.lineId)}
+                        onClick={() => onInspectLineFromPlace(placeTarget.closestLine!.lineId)}
                       >
                         {placeTarget.closestLine.planet} {placeTarget.closestLine.angle}
                       </button>{' '}
                       at{' '}
                       <span className="mono tabular">
                         {Math.round(placeTarget.closestLine.distanceKm)} km
-                      </span>
-                      —often felt as an open, self-directed canvas.
+                      </span>{' '}
+                      — often felt as an open, self-directed horizon.
                     </p>
                   ) : null}
                 </section>
 
-                {/* Live Relocated Birth Chart Wheel & ASC/MC Shifts */}
+                {/* Live Relocated Birth Chart Wheel */}
                 {placeRelocated && (
                   <section className="place-section">
                     <h3 className="place-section__title">Relocated birth chart</h3>
@@ -1213,13 +968,9 @@ export function PlaceDossier({
                 {/* Paran Latitude Crossings */}
                 <section className="place-section">
                   <div className="place-section__head">
-                    <h3 className="place-section__title">Paran latitude crossings</h3>
-                    <button
-                      type="button"
-                      className="inline-action"
-                      onClick={onToggleParans}
-                    >
-                      {showParans ? 'Hide on globe' : 'Show on globe'}
+                    <h3 className="place-section__title">Paran crossings</h3>
+                    <button type="button" className="inline-action" onClick={onToggleParans}>
+                      {showParans ? 'Hide on Earth' : 'Show on Earth'}
                     </button>
                   </div>
                   {placeParans.length > 0 ? (
@@ -1236,7 +987,7 @@ export function PlaceDossier({
                             <div className="narrative-item__head">
                               <span className="narrative-item__title">{story.headline}</span>
                               <span className="narrative-item__meta mono tabular">
-                                {p.lat.toFixed(1)}°
+                                {formatSignedLat(p.lat)}
                               </span>
                             </div>
                             <p className="narrative-item__body">{story.body}</p>
@@ -1247,8 +998,7 @@ export function PlaceDossier({
                   ) : (
                     <p className="place-quiet">
                       No exact planetary paran crossing sits within 1.5° of{' '}
-                      <span className="mono tabular">{placeTarget.city.lat.toFixed(1)}°</span>{' '}
-                      latitude.
+                      <span className="mono tabular">{formatSignedLat(placeTarget.city.lat)}</span>.
                     </p>
                   )}
                 </section>
@@ -1257,12 +1007,8 @@ export function PlaceDossier({
                 <section className="place-section">
                   <div className="place-section__head">
                     <h3 className="place-section__title">2027 outer-planet transits</h3>
-                    <button
-                      type="button"
-                      className="inline-action"
-                      onClick={onToggleTransits}
-                    >
-                      {showTransits ? 'Hide 2027 layer' : 'Show on globe'}
+                    <button type="button" className="inline-action" onClick={onToggleTransits}>
+                      {showTransits ? 'Hide 2027 layer' : 'Show on Earth'}
                     </button>
                   </div>
                   {placeTransits.length > 0 ? (
@@ -1295,11 +1041,351 @@ export function PlaceDossier({
             )}
 
             {/* =================================================================
-                TAB 3: MY LIFE MAP (Personal Proof & Journey Arcs)
+                UNIFIED DETAIL SURFACE B: PLANETARY LINE READING (NO Left Popup!)
                ================================================================= */}
-            {activeTab === 'lifemap' && (
+            {detailView?.kind === 'line' && inspectedLineData && (
               <div className="dossier-view">
-                <div className="lifemap-intro">
+                <header className="line-reading-hero">
+                  <div className="line-reading-hero__badge">
+                    <span
+                      className="line-dot"
+                      style={{
+                        backgroundColor: getPlanetColor(inspectedLineData.planet, theme),
+                      }}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className="line-reading-hero__glyph"
+                      style={{ color: getPlanetColor(inspectedLineData.planet, theme) }}
+                      aria-hidden="true"
+                    >
+                      {inspectedLineData.meta.glyph}
+                    </span>
+                    <span>
+                      {inspectedLineData.isTransit ? '2027 Transit · ' : ''}
+                      {inspectedLineData.planet} · {inspectedLineData.angleMeta.label}
+                    </span>
+                  </div>
+                  <h2 className="line-reading-hero__title">{inspectedLineData.interp.title}</h2>
+                  <p className="line-reading-hero__theme">{inspectedLineData.interp.theme}</p>
+                </header>
+
+                <section className="place-section">
+                  <p className="line-reading__energy">{inspectedLineData.interp.energy}</p>
+                </section>
+
+                <section className="place-section">
+                  <h3 className="place-section__title">How this line feels</h3>
+                  <ul className="line-reading__list">
+                    {inspectedLineData.interp.opportunities.map((opp) => (
+                      <li key={opp}>{opp}</li>
+                    ))}
+                  </ul>
+                  <p className="place-verdict__watch">
+                    <strong>Ground note:</strong> {inspectedLineData.interp.watchouts}
+                  </p>
+                </section>
+
+                {inspectedLineData.line && (
+                  <div className="line-reading__astro">
+                    <div>
+                      <span>Declination</span>
+                      <strong className="mono tabular">
+                        {formatSignedLat(inspectedLineData.line.decDeg)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>Sub-planetary lon</span>
+                      <strong className="mono tabular">
+                        {formatSignedLon(
+                          normalizeLon(
+                            (inspectedLineData.line.raHours -
+                              inspectedLineData.line.gmstHours) *
+                              15,
+                          ),
+                        )}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>Angle arena</span>
+                      <strong>{inspectedLineData.angleMeta.arena}</strong>
+                    </div>
+                    <div>
+                      <span>Pigment</span>
+                      <strong>{inspectedLineData.meta.pigment}</strong>
+                    </div>
+                  </div>
+                )}
+
+                {inspectedLineData.resonantCities.length > 0 && (
+                  <section className="place-section">
+                    <h3 className="place-section__title">Cities near this trajectory</h3>
+                    <div className="city-ledger">
+                      {inspectedLineData.resonantCities.map(({ city, distanceKm }) => (
+                        <button
+                          key={city.id}
+                          type="button"
+                          className="city-entry-btn"
+                          onClick={() => onSelectPlaceForDeepRead(city)}
+                        >
+                          <div className="city-entry__head">
+                            <div>
+                              <div className="city-entry__name">{city.name}</div>
+                              <div className="city-entry__sub">
+                                <span>{city.country}</span>
+                                {city.vibe && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="city-entry__vibe">{city.vibe}</span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                            <span className="orb-item__dist mono tabular">
+                              {Math.round(distanceKm)} km
+                            </span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </div>
+            )}
+
+            {/* =================================================================
+                TAB 1: DESTINIES (ONE Sleek Filter Bar + Gallery-Calm City Entries)
+               ================================================================= */}
+            {!detailView && activeTab === 'destinies' && (
+              <div className="dossier-view">
+                {/* ONE sleek horizontal bar: 2 minimal selects (Region & Focus) */}
+                <div className="destinies-filter-bar" role="group" aria-label="Filter destinies">
+                  <div className="destinies-select-group">
+                    <label className="destinies-select-label" htmlFor="destinies-region">
+                      Region
+                    </label>
+                    <select
+                      id="destinies-region"
+                      className="obs-select destinies-select"
+                      value={continentFilter}
+                      onChange={(e) =>
+                        onChangeContinentFilter(e.target.value as ContinentFilter)
+                      }
+                    >
+                      {CONTINENT_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="destinies-select-group">
+                    <label className="destinies-select-label" htmlFor="destinies-focus">
+                      Focus
+                    </label>
+                    <select
+                      id="destinies-focus"
+                      className="obs-select destinies-select"
+                      value={focusDim}
+                      onChange={(e) => onChangeFocusDim(e.target.value as FocusDimension)}
+                    >
+                      {FOCUS_OPTIONS.map((dim) => (
+                        <option key={dim} value={dim}>
+                          {dim}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Quiet Clickable Birthplace Strip */}
+                {birthplaceScore && (
+                  <button
+                    type="button"
+                    className="birthplace-strip"
+                    onClick={() => onSelectPlaceForDeepRead(birthplaceScore.city)}
+                  >
+                    <div>
+                      <div className="birthplace-strip__meta">Your Birthplace</div>
+                      <div className="birthplace-strip__city">{birthplaceScore.city.name}</div>
+                      <div className="birthplace-strip__line">
+                        {birthplaceScore.closestLine
+                          ? `${birthplaceScore.closestLine.planet} ${birthplaceScore.closestLine.angle} · ${Math.round(
+                              birthplaceScore.closestLine.distanceKm,
+                            )} km`
+                          : 'Quiet horizon'}
+                      </div>
+                    </div>
+                    <div className="birthplace-strip__right">
+                      <span className="birthplace-strip__score tabular">
+                        {focusDim === 'Overall'
+                          ? birthplaceScore.overallScore
+                          : birthplaceScore.scores[focusDim]}
+                      </span>
+                      <ChevronRight size={15} className="accent-icon" aria-hidden="true" />
+                    </div>
+                  </button>
+                )}
+
+                {/* Gallery-Calm Ranked Destinies List */}
+                {displayedCities.length === 0 ? (
+                  <div className="empty-state">
+                    <p>No curated destinations match this region.</p>
+                    <button
+                      type="button"
+                      className="btn btn--sm"
+                      onClick={() => {
+                        onChangeContinentFilter('All');
+                        onChangeFocusDim('Overall');
+                      }}
+                    >
+                      Show all regions
+                    </button>
+                  </div>
+                ) : (
+                  <div className="city-ledger">
+                    {displayedCities.map((item, idx) => {
+                      const isSelected = placeTarget?.city.id === item.city.id;
+                      const displayScore =
+                        focusDim === 'Overall' ? item.overallScore : item.scores[focusDim];
+                      const leadInf = item.influences.find(
+                        (inf) => Math.round(inf.orbWeight * 100) > 0,
+                      );
+
+                      return (
+                        <button
+                          key={item.city.id}
+                          type="button"
+                          className={`city-entry-btn ${isSelected ? 'city-entry-btn--selected' : ''}`}
+                          onClick={() => onSelectPlaceForDeepRead(item.city)}
+                        >
+                          <div className="city-entry__head">
+                            <div>
+                              <div className="city-entry__rank-row">
+                                <span className="city-entry__rank mono tabular">
+                                  #{String(idx + 1).padStart(2, '0')}
+                                </span>
+                                <span className="city-entry__name">{item.city.name}</span>
+                              </div>
+                              <div className="city-entry__sub">
+                                <span>{item.city.country}</span>
+                                {item.city.vibe && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="city-entry__vibe">{item.city.vibe}</span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="city-entry__score-col">
+                              <div className="city-entry__score tabular">{displayScore}</div>
+                              <div className="city-entry__score-sub">{focusDim}</div>
+                            </div>
+                          </div>
+
+                          {item.city.tagline && (
+                            <p className="city-entry__poetic">{item.city.tagline}</p>
+                          )}
+
+                          {leadInf ? (
+                            <div className="city-entry__cue">
+                              <span
+                                className="line-dot"
+                                style={{
+                                  backgroundColor: getPlanetColor(leadInf.planet, theme),
+                                }}
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {leadInf.planet} {leadInf.angle} ·{' '}
+                                <span className="mono tabular">
+                                  {Math.round(leadInf.distanceKm)} km
+                                </span>
+                              </span>
+                            </div>
+                          ) : item.closestLine ? (
+                            <div className="city-entry__cue">
+                              <span
+                                className="line-dot"
+                                style={{
+                                  backgroundColor: getPlanetColor(
+                                    item.closestLine.planet,
+                                    theme,
+                                  ),
+                                }}
+                                aria-hidden="true"
+                              />
+                              <span>
+                                Nearest {item.closestLine.planet} {item.closestLine.angle} ·{' '}
+                                <span className="mono tabular">
+                                  {Math.round(item.closestLine.distanceKm)} km
+                                </span>
+                              </span>
+                            </div>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Honest Ranks #4-#20 Dossier Preview Gate */}
+                {!isUnlocked && lockedPreviewCities.length > 0 && (
+                  <section className="dossier-gate" aria-label="Full 20-city relocation dossier">
+                    <div className="dossier-gate__preview">
+                      {lockedPreviewCities.map((item, idx) => (
+                        <div key={item.city.id} className="dossier-gate__row">
+                          <span className="mono tabular">
+                            #{String(idx + 4).padStart(2, '0')}
+                          </span>
+                          <span className="dossier-gate__region">
+                            {item.city.continent || item.city.country} destination
+                          </span>
+                          <span className="mono tabular">
+                            {focusDim === 'Overall' ? item.overallScore : item.scores[focusDim]}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <h3 className="dossier-gate__title">
+                      Ranks #4 to #20 · Full Relocation Dossier
+                    </h3>
+                    <p className="dossier-gate__copy">
+                      Unlock seventeen more ranked destinations, exact line orbs, and your 20-city
+                      birth-time stability ledger for {personalTier.priceDisplay} one-time.
+                    </p>
+                    <div className="dossier-gate__actions">
+                      <button
+                        type="button"
+                        className="btn btn--brass btn--full"
+                        onClick={onOpenUnlock}
+                      >
+                        <Lock size={13} aria-hidden="true" />
+                        <span>Unlock Full Dossier ({personalTier.priceDisplay})</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--full btn--sm"
+                        onClick={onOpenSampleReport}
+                      >
+                        <FileText size={13} aria-hidden="true" />
+                        <span>Inspect Sample Report</span>
+                      </button>
+                    </div>
+                  </section>
+                )}
+              </div>
+            )}
+
+            {/* =================================================================
+                TAB 2: MY LIFE MAP
+               ================================================================= */}
+            {!detailView && activeTab === 'lifemap' && (
+              <div className="dossier-view">
+                <div>
                   <div className="lifemap-intro__head">
                     <h2 className="dossier-subhead">My Life Map</h2>
                     {lifeMapEntries.length >= 2 && (
@@ -1309,17 +1395,16 @@ export function PlaceDossier({
                         onClick={onFrameLifeMapOnGlobe}
                       >
                         <Globe size={12} aria-hidden="true" />
-                        <span>Frame Journey</span>
+                        <span>Frame Arcs</span>
                       </button>
                     )}
                   </div>
                   <p className="dossier-lead">
-                    Verify astrocartography against chapters you have actually lived, then trace
-                    where you want to go next. Saved only in your browser.
+                    Test the atlas against chapters you have actually lived, then trace where you
+                    want to go next. Saved only in your browser.
                   </p>
                 </div>
 
-                {/* Stats Summary Bar */}
                 <div className="lifemap-stats">
                   <div className="lifemap-stat">
                     <span className="lifemap-stat__num tabular">{lifeMapStats.lived}</span>
@@ -1341,7 +1426,6 @@ export function PlaceDossier({
                   </div>
                 </div>
 
-                {/* Add Chapter Stop Form */}
                 <form className="lifemap-form" onSubmit={handleAddLifeMapStop}>
                   <div className="field">
                     <label className="field__label" htmlFor="lifemap-city-filter">
@@ -1351,7 +1435,7 @@ export function PlaceDossier({
                       id="lifemap-city-filter"
                       type="text"
                       className="obs-input obs-input--sm"
-                      placeholder="Filter destination (e.g. Lisbon, Kyoto)..."
+                      placeholder="Filter destination (e.g. Lisbon, Kyoto)…"
                       value={lmQuery}
                       onChange={(e) => setLmQuery(e.target.value)}
                     />
@@ -1418,19 +1502,19 @@ export function PlaceDossier({
                   </div>
                 </form>
 
-                {/* Logged Stops Timeline */}
                 {lifeMapEntries.length === 0 ? (
                   <div className="empty-state">
                     <p>
-                      Log two or more cities to trace golden Great-Circle arcs across your 3D
-                      globe and check which planetary lines overlapped your real memories.
+                      Log two or more cities to trace luminous Great-Circle arcs across the 3D
+                      Earth and see which planetary lines overlapped your real memories.
                     </p>
                   </div>
                 ) : (
                   <div className="lifemap-list">
                     {lifeMapEntries.map((entry) => {
                       const score = lifeMapScoresById.get(entry.id);
-                      const topInf = score?.influences[0] ?? null;
+                      const topInf =
+                        score?.influences.find((i) => Math.round(i.orbWeight * 100) > 0) ?? null;
                       return (
                         <div key={entry.id} className="lifemap-item">
                           <div className="lifemap-item__head">
@@ -1488,7 +1572,7 @@ export function PlaceDossier({
                                 })
                               }
                             >
-                              Fly
+                              Center
                             </button>
                           </div>
                         </div>
@@ -1500,34 +1584,62 @@ export function PlaceDossier({
             )}
 
             {/* =================================================================
-                TAB 4: COMPARE (2-City Duel + SVG Constellation Radar + Relocated Shift)
+                TAB 3: COMPARE (Identical 42px Dropdowns + Constellation Radar)
                ================================================================= */}
-            {activeTab === 'compare' && (
+            {!detailView && activeTab === 'compare' && (
               <div className="dossier-view">
                 <div className="compare-pickers">
-                  <CityPicker
-                    id="compare-a"
-                    label="City A"
-                    selected={compareCityA}
-                    cities={allCities}
-                    onSelect={onChangeCompareA}
-                  />
+                  <div className="field">
+                    <label className="field__label" htmlFor="compare-a">
+                      City A
+                    </label>
+                    <select
+                      id="compare-a"
+                      className="obs-select compare-select"
+                      value={compareCityA.id}
+                      onChange={(e) => {
+                        const hit = allCities.find((c) => c.id === e.target.value);
+                        if (hit) onChangeCompareA(hit);
+                      }}
+                    >
+                      {compareDropdownCities.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}, {c.country}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
                   <button
                     type="button"
-                    className="btn btn--sm compare-swap-btn"
+                    className="btn compare-swap-btn"
                     onClick={onSwapCompare}
                     aria-label="Swap City A and City B"
                     title="Swap cities"
                   >
                     <ArrowLeftRight size={13} aria-hidden="true" />
                   </button>
-                  <CityPicker
-                    id="compare-b"
-                    label="City B"
-                    selected={compareCityB}
-                    cities={allCities}
-                    onSelect={onChangeCompareB}
-                  />
+
+                  <div className="field">
+                    <label className="field__label" htmlFor="compare-b">
+                      City B
+                    </label>
+                    <select
+                      id="compare-b"
+                      className="obs-select compare-select"
+                      value={compareCityB.id}
+                      onChange={(e) => {
+                        const hit = allCities.find((c) => c.id === e.target.value);
+                        if (hit) onChangeCompareB(hit);
+                      }}
+                    >
+                      {compareDropdownCities.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}, {c.country}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
                 <div className="compare-frame-row">
@@ -1545,11 +1657,10 @@ export function PlaceDossier({
                   </span>
                   <button type="button" className="btn btn--sm" onClick={onFrameCompareOnMap}>
                     <Globe size={12} aria-hidden="true" />
-                    <span>Frame Arc on Globe</span>
+                    <span>Frame Arc</span>
                   </button>
                 </div>
 
-                {/* Authored SVG 5-Axis Constellation Radar */}
                 <ConstellationRadar
                   cityAName={compareCityA.name}
                   cityBName={compareCityB.name}
@@ -1557,9 +1668,8 @@ export function PlaceDossier({
                   scoresB={comparison.cityB.scores}
                 />
 
-                <p className="compare-summary">{comparison.summary}</p>
+                <p className="compare-summary">{formatCompareSummary(comparison.summary)}</p>
 
-                {/* Overall Score & Relocated Rising/Midheaven Side-by-Side */}
                 <div className="compare-totals">
                   <div className="compare-total">
                     <div className="compare-total__name">{compareCityA.name}</div>
@@ -1587,7 +1697,6 @@ export function PlaceDossier({
                   </div>
                 </div>
 
-                {/* 5-Dimension Opposing Bar Breakdown */}
                 <div className="compare-dims">
                   {comparison.dimensionDiffs.map((diff) => (
                     <div key={diff.dimension} className="compare-dim-row">
@@ -1624,18 +1733,16 @@ export function PlaceDossier({
             )}
 
             {/* =================================================================
-                TAB 5: TOGETHER (2-4 Travelers Couples & Group Planner + #sync=)
+                TAB 4: TOGETHER (2-4 Travelers + #sync= + Zero Line Leak)
                ================================================================= */}
-            {activeTab === 'together' && (
+            {!detailView && activeTab === 'together' && (
               <div className="dossier-view">
-                <div className="together-head">
-                  <div>
-                    <h2 className="dossier-subhead">Couples &amp; Group Trips</h2>
-                    <p className="dossier-lead">
-                      Overlay 2 to 4 birth charts to uncover shared destinations where everyone’s
-                      lines harmonize.
-                    </p>
-                  </div>
+                <div>
+                  <h2 className="dossier-subhead">Couples &amp; Group Trips</h2>
+                  <p className="dossier-lead">
+                    Overlay 2 to 4 birth charts to uncover shared destinations where everyone’s
+                    lines harmonize.
+                  </p>
                 </div>
 
                 {importedSyncNotice && (
@@ -1645,7 +1752,6 @@ export function PlaceDossier({
                   </div>
                 )}
 
-                {/* Globe Overlay Toggle & Add Traveler */}
                 <div className="together-toolbar">
                   <button
                     type="button"
@@ -1654,24 +1760,17 @@ export function PlaceDossier({
                     onClick={onToggleTogetherLines}
                   >
                     <Users size={12} aria-hidden="true" />
-                    <span>{showTogetherLines ? 'Lines on globe' : 'Overlay on globe'}</span>
+                    <span>{showTogetherLines ? 'Lines on Earth' : 'Overlay on Earth'}</span>
                   </button>
 
                   {companions.length < 3 && (
-                    <button
-                      type="button"
-                      className="btn btn--sm"
-                      onClick={() => {
-                        onAddCompanion();
-                      }}
-                    >
+                    <button type="button" className="btn btn--sm" onClick={onAddCompanion}>
                       <UserPlus size={12} aria-hidden="true" />
                       <span>Add traveler ({companions.length + 1}/4)</span>
                     </button>
                   )}
                 </div>
 
-                {/* Traveler List (Primary + 1 to 3 Companions) */}
                 <div className="traveler-list">
                   <div className="traveler-row traveler-row--primary">
                     <span className="traveler-row__dot traveler-row__dot--primary" />
@@ -1696,9 +1795,7 @@ export function PlaceDossier({
                           <button
                             type="button"
                             className="traveler-row__toggle"
-                            onClick={() =>
-                              setExpandedCompanionId(expanded ? null : comp.id)
-                            }
+                            onClick={() => setExpandedCompanionId(expanded ? null : comp.id)}
                             aria-expanded={expanded}
                           >
                             <span
@@ -1715,9 +1812,7 @@ export function PlaceDossier({
                             <button
                               type="button"
                               className="inline-action"
-                              onClick={() =>
-                                setExpandedCompanionId(expanded ? null : comp.id)
-                              }
+                              onClick={() => setExpandedCompanionId(expanded ? null : comp.id)}
                             >
                               {expanded ? 'Done' : 'Edit'}
                             </button>
@@ -1846,15 +1941,14 @@ export function PlaceDossier({
                   })}
                 </div>
 
-                {/* Privacy-First #sync=... Invite Link Box */}
                 <div className="sync-box">
                   <div className="sync-box__head">
                     <Link2 size={13} className="accent-icon" aria-hidden="true" />
                     <span>Privacy-first #sync invite link</span>
                   </div>
                   <p className="sync-box__copy">
-                    Encodes charts solely inside your browser URL fragment (<span className="mono">#sync=</span>).
-                    Never uploaded to any server.
+                    Encodes charts solely inside your browser URL fragment (
+                    <span className="mono">#sync=</span>). Never uploaded to any server.
                   </p>
                   <label className="checkbox-row">
                     <input
@@ -1883,19 +1977,19 @@ export function PlaceDossier({
                   </button>
                 </div>
 
-                {/* Shared Sweet Spots Ranking */}
                 <section className="place-section">
                   <h3 className="place-section__title">Shared sweet spots</h3>
                   {companions.length === 1 ? (
                     <div className="city-ledger">
                       {rankedCoupleCities.slice(0, isUnlocked ? 12 : 5).map((item, idx) => (
-                        <article key={item.city.id} className="city-entry">
+                        <button
+                          key={item.city.id}
+                          type="button"
+                          className="city-entry-btn"
+                          onClick={() => onSelectPlaceForDeepRead(item.city)}
+                        >
                           <div className="city-entry__head">
-                            <button
-                              type="button"
-                              className="city-entry__title-btn"
-                              onClick={() => onSelectPlaceForDeepRead(item.city)}
-                            >
+                            <div>
                               <div className="city-entry__rank-row">
                                 <span className="city-entry__rank mono tabular">
                                   #{String(idx + 1).padStart(2, '0')}
@@ -1903,21 +1997,17 @@ export function PlaceDossier({
                                 <span className="city-entry__name">{item.city.name}</span>
                               </div>
                               <div className="city-entry__sub">{item.city.country}</div>
-                            </button>
+                            </div>
                             <div className="city-entry__score-col">
                               <div className="city-entry__score tabular">{item.coupleScore}</div>
-                              <div className="city-entry__score-sub">
-                                Bal {item.balanceScore}
-                              </div>
+                              <div className="city-entry__score-sub">Bal {item.balanceScore}</div>
                             </div>
                           </div>
 
                           <div className="couple-split mono tabular">
                             <span>
-                              A: <strong>{item.scoreA.overallScore}</strong>
-                            </span>
-                            <span>
-                              B: <strong>{item.scoreB.overallScore}</strong>
+                              A: <strong>{item.scoreA.overallScore}</strong> · B:{' '}
+                              <strong>{item.scoreB.overallScore}</strong>
                             </span>
                             {item.echoPlanets.length > 0 && (
                               <span className="couple-split__echo">
@@ -1925,38 +2015,20 @@ export function PlaceDossier({
                               </span>
                             )}
                           </div>
-
-                          <div className="city-entry__actions">
-                            <button
-                              type="button"
-                              className="inline-action-icon"
-                              onClick={() => onFlyToCity(item.city)}
-                            >
-                              <Crosshair size={12} aria-hidden="true" />
-                              <span>Fly</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="inline-action-icon"
-                              onClick={() => onSelectPlaceForDeepRead(item.city)}
-                            >
-                              <Compass size={12} aria-hidden="true" />
-                              <span>Deep Read</span>
-                            </button>
-                          </div>
-                        </article>
+                        </button>
                       ))}
                     </div>
                   ) : (
                     <div className="city-ledger">
                       {rankedGroupCities.slice(0, isUnlocked ? 12 : 5).map((item, idx) => (
-                        <article key={item.city.id} className="city-entry">
+                        <button
+                          key={item.city.id}
+                          type="button"
+                          className="city-entry-btn"
+                          onClick={() => onSelectPlaceForDeepRead(item.city)}
+                        >
                           <div className="city-entry__head">
-                            <button
-                              type="button"
-                              className="city-entry__title-btn"
-                              onClick={() => onSelectPlaceForDeepRead(item.city)}
-                            >
+                            <div>
                               <div className="city-entry__rank-row">
                                 <span className="city-entry__rank mono tabular">
                                   #{String(idx + 1).padStart(2, '0')}
@@ -1964,12 +2036,10 @@ export function PlaceDossier({
                                 <span className="city-entry__name">{item.city.name}</span>
                               </div>
                               <div className="city-entry__sub">{item.city.country}</div>
-                            </button>
+                            </div>
                             <div className="city-entry__score-col">
                               <div className="city-entry__score tabular">{item.groupScore}</div>
-                              <div className="city-entry__score-sub">
-                                Bal {item.balanceScore}
-                              </div>
+                              <div className="city-entry__score-sub">Bal {item.balanceScore}</div>
                             </div>
                           </div>
 
@@ -1980,26 +2050,7 @@ export function PlaceDossier({
                               </span>
                             ))}
                           </div>
-
-                          <div className="city-entry__actions">
-                            <button
-                              type="button"
-                              className="inline-action-icon"
-                              onClick={() => onFlyToCity(item.city)}
-                            >
-                              <Crosshair size={12} aria-hidden="true" />
-                              <span>Fly</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="inline-action-icon"
-                              onClick={() => onSelectPlaceForDeepRead(item.city)}
-                            >
-                              <Compass size={12} aria-hidden="true" />
-                              <span>Deep Read</span>
-                            </button>
-                          </div>
-                        </article>
+                        </button>
                       ))}
                     </div>
                   )}

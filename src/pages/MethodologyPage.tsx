@@ -131,14 +131,16 @@ export function MethodologyPage(props: SeoPageProps = {}) {
                     </td>
                   </tr>
                   <tr>
-                    <td>Cartographic Geometry</td>
+                    <td>Cartographic &amp; Planetarium Engine</td>
                     <td>
-                      Natural Earth 110m &amp; <code className="mys-mono-code">maplibre-gl</code> v5
+                      <code className="mys-mono-code">Three.js</code>, NASA Blue/Black Marble &amp;
+                      Natural Earth 110m
                     </td>
-                    <td>Public Domain / BSD-3</td>
+                    <td>MIT / Public Domain</td>
                     <td>
-                      Antimeridian-clean land polygons rendered as both an interactive 3D globe and
-                      2D engraved atlas with zero external map tile or glyph calls.
+                      Bundled local planetary imagery and antimeridian-clean geometry rendered as a
+                      photorealistic 3D Earth and flat 2D Vellum Atlas with zero external tile or
+                      CDN calls.
                     </td>
                   </tr>
                   <tr>
@@ -178,9 +180,9 @@ export function MethodologyPage(props: SeoPageProps = {}) {
           {/* Section 2: V2 Astronomical Modules */}
           <section className="mys-mono-section" aria-labelledby="v2-modules-heading">
             <div className="mys-mono-prose">
-              <h2 id="v2-modules-heading">Extended V2 astronomical layers</h2>
+              <h2 id="v2-modules-heading">Extended astronomical layers</h2>
               <p>
-                Beyond primary angular meridians and horizon curves, MapYourStars V2 computes five
+                Beyond primary angular meridians and horizon curves, MapYourStars computes five
                 additional deterministic overlays locally in the browser:
               </p>
             </div>

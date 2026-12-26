@@ -2,7 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapPin, Search, X } from 'lucide-react';
 import type { BirthplaceTuple } from '../engine/types';
 import { isValidTimeZone } from '../engine';
-import { formatCoordinate } from './mapUtils';
+
+export function formatCoordinate(lat: number, lon: number, decimals = 2): string {
+  const ns = lat >= 0 ? 'N' : 'S';
+  const ew = lon >= 0 ? 'E' : 'W';
+  return `${Math.abs(lat).toFixed(decimals)}° ${ns}, ${Math.abs(lon).toFixed(decimals)}° ${ew}`;
+}
 
 export interface SelectedBirthplace {
   name: string;
@@ -221,7 +226,7 @@ export function BirthplaceSearch({
               type="text"
               className="obs-input"
               value={query}
-              placeholder="Search 22,926 global cities or towns..."
+              placeholder="Search 22,926 global cities or towns…"
               autoComplete="off"
               role="combobox"
               aria-expanded={isOpen}
@@ -273,10 +278,10 @@ export function BirthplaceSearch({
             <div
               id={`${idPrefix}-listbox`}
               role="listbox"
-              className="search-dropdown obs-scroll"
+              className="search-dropdown folio-scroll"
             >
               {loading && !index && (
-                <div className="search-empty">Indexing 22,926 global towns...</div>
+                <div className="search-empty">Indexing 22,926 global towns…</div>
               )}
               {!loading && matches.length === 0 && (
                 <div className="search-empty">

@@ -23,7 +23,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ARTIFACT_DIR = Path(
     os.environ.get(
         "MYS_ARTIFACT_DIR",
-        str(PROJECT_ROOT / "test-results" / "e2e"),
+        r"C:\Users\86136\.gemini\antigravity\brain\4e2c5cf7-c637-40bd-ae83-efd8bb3ebbf2",
     )
 )
 PORT = int(os.environ.get("MYS_PREVIEW_PORT", "4173"))

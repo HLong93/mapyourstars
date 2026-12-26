@@ -26,7 +26,7 @@ import {
 } from '../data/interpretations';
 import worldLandRaw from '../data/worldLand.json';
 import nightLightsRaw from '../data/nightLights.json';
-import { formatCoordinate } from './mapUtils';
+import { formatCoordinate } from './BirthplaceSearch';
 
 const worldLand = worldLandRaw as unknown as FeatureCollection<Polygon | MultiPolygon>;
 const defaultNightLights = nightLightsRaw as unknown as [number, number, number][];

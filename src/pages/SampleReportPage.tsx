@@ -440,7 +440,7 @@ export function SampleReportPage(props: SeoPageProps = {}) {
                   {cmp.cityA.city.name} vs {cmp.cityB.city.name}
                 </h3>
                 <p className="mys-mono-muted" style={{ fontSize: '0.92rem', marginBottom: '10px' }}>
-                  {cmp.summary}
+                  {cmp.summary.replace(/\bby 1 pts\b/g, 'by 1 pt')}
                 </p>
 
                 <div className="mys-mono-table-wrap">
@@ -546,7 +546,9 @@ export function SampleReportPage(props: SeoPageProps = {}) {
                           {nom ?? row.primaryScore}
                         </td>
                         <td className="num">{plus ?? '—'}</td>
-                        <td className="num">{row.scoreSpread} pts</td>
+                        <td className="num">
+                          {row.scoreSpread} {row.scoreSpread === 1 ? 'pt' : 'pts'}
+                        </td>
                         <td
                           style={{
                             color: stabilityTone(row.stability),

@@ -39,7 +39,7 @@ QA_DIR = REPO_ROOT / "qa" / "v2"
 BRAIN_DIR = Path(
     os.environ.get(
         "AUDIT_BRAIN_DIR",
-        str(Path(__file__).resolve().parent.parent / "test-results" / "v2"),
+        r"C:\Users\86136\.gemini\antigravity\brain\fd4b8023-75d4-401b-bd7f-b0265a3d1206",
     )
 )
 

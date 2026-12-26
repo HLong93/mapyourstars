@@ -29,6 +29,7 @@ import {
   splitAtAntimeridian,
   type CityLocation,
 } from '../src/engine';
+import relocationCities from '../src/data/relocationCities.json';
 
 const SAMPLE_CITIES: CityLocation[] = [
   { id: 'nyc', name: 'New York', country: 'United States', lat: 40.7128, lon: -74.006, tz: 'America/New_York' },
@@ -175,23 +176,90 @@ describe('astrocartography planetary lines', () => {
       '2024-07-04T22:20:00Z',
     ];
 
+    let minLon = Infinity;
+    let maxLon = -Infinity;
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    let maxDeltaLon = 0;
+    let allFinite = true;
+
     for (const iso of testDates) {
       const lines = computePlanetaryLines(new Date(iso));
       for (const line of lines) {
         for (const seg of line.segments) {
           for (let i = 0; i < seg.length; i++) {
             const [lon, lat] = seg[i];
-            expect(lon).toBeGreaterThanOrEqual(-180);
-            expect(lon).toBeLessThanOrEqual(180);
-            expect(lat).toBeGreaterThanOrEqual(-75);
-            expect(lat).toBeLessThanOrEqual(75);
+            if (!Number.isFinite(lon) || !Number.isFinite(lat)) allFinite = false;
+            if (lon < minLon) minLon = lon;
+            if (lon > maxLon) maxLon = lon;
+            if (lat < minLat) minLat = lat;
+            if (lat > maxLat) maxLat = lat;
             if (i > 0) {
-              expect(Math.abs(lon - seg[i - 1][0])).toBeLessThanOrEqual(180);
+              const dLon = Math.abs(lon - seg[i - 1][0]);
+              if (dLon > maxDeltaLon) maxDeltaLon = dLon;
             }
           }
         }
       }
     }
+
+    expect(allFinite).toBe(true);
+    expect(minLon).toBeGreaterThanOrEqual(-180);
+    expect(maxLon).toBeLessThanOrEqual(180);
+    expect(minLat).toBeGreaterThanOrEqual(-90);
+    expect(maxLat).toBeLessThanOrEqual(90);
+    expect(maxDeltaLon).toBeLessThanOrEqual(180);
+  });
+
+  it('wraps MC/IC pole-to-pole (±89°) and ASC/DSC tangentially to exact ±(90° - |decDeg|) crests', () => {
+    const testDates = [
+      '1990-01-01T00:00:00Z',
+      '1992-06-21T14:30:00Z',
+      '2001-09-22T09:30:00Z',
+      '2025-03-20T09:01:00Z',
+    ];
+
+    let maxDotVal = 0;
+    for (const iso of testDates) {
+      const lines = computePlanetaryLines(new Date(iso));
+      for (const line of lines) {
+        const pts = line.segments.flat();
+        let minLat = Infinity;
+        let maxLat = -Infinity;
+        for (const p of pts) {
+          if (p[1] < minLat) minLat = p[1];
+          if (p[1] > maxLat) maxLat = p[1];
+        }
+
+        if (line.angle === 'MC' || line.angle === 'IC') {
+          expect(minLat).toBeLessThanOrEqual(-89);
+          expect(maxLat).toBeGreaterThanOrEqual(89);
+        } else {
+          const crestLat = 90 - Math.abs(line.decDeg);
+          expect(Math.abs(maxLat - crestLat)).toBeLessThanOrEqual(2);
+          expect(Math.abs(minLat + crestLat)).toBeLessThanOrEqual(2);
+
+          // Verify orthogonality to planet zenith vector on the unit sphere.
+          const deg2rad = Math.PI / 180;
+          const subLon = normalizeLon((line.raHours - line.gmstHours) * 15) * deg2rad;
+          const dec = line.decDeg * deg2rad;
+          const sx = Math.cos(dec) * Math.cos(subLon);
+          const sy = Math.cos(dec) * Math.sin(subLon);
+          const sz = Math.sin(dec);
+          for (const [lonDeg, latDeg] of pts) {
+            const latR = latDeg * deg2rad;
+            const lonR = lonDeg * deg2rad;
+            const dotVal = Math.abs(
+              sx * Math.cos(latR) * Math.cos(lonR) +
+                sy * Math.cos(latR) * Math.sin(lonR) +
+                sz * Math.sin(latR),
+            );
+            if (dotVal > maxDotVal) maxDotVal = dotVal;
+          }
+        }
+      }
+    }
+    expect(maxDotVal).toBeLessThan(0.001);
   });
 });
 
@@ -236,6 +304,45 @@ describe('distance, orb decay, scoring, comparison & couples', () => {
     expect(distanceToLineKm(onLineCity.lat, onLineCity.lon, venusDsc)).toBeLessThan(1);
     expect(onLineScore.influences.some((i) => i.lineId === 'Venus-DSC')).toBe(true);
     expect(onLineScore.scores.Love).toBeGreaterThan(BASELINE_SCORE);
+  });
+
+  it('never returns ghost 0% orbWeight influences from scoreCity', () => {
+    const lines = computePlanetaryLines(new Date('1994-08-18T11:20:00.000Z'));
+    const refLine = lines.find((l) => l.id === 'Mercury-ASC')!;
+    const pts = refLine.segments[0];
+    const [baseLon, baseLat] = pts[Math.floor(pts.length / 2)];
+
+    // Sweep offsets from 0° to ~3.4° (~375 km) to hit the 325–349 km tail where rounded % would be 0.
+    for (let step = 0; step <= 40; step++) {
+      const probe: CityLocation = {
+        id: `probe-${step}`,
+        name: `Probe ${step}`,
+        country: 'Test',
+        lat: baseLat,
+        lon: normalizeLon(baseLon + step * 0.085),
+      };
+      const result = scoreCity(lines, probe);
+      for (const inf of result.influences) {
+        expect(Math.round(inf.orbWeight * 100)).toBeGreaterThan(0);
+      }
+    }
+
+    // Explicitly probe ~342 km due east of a meridian line (exact 0% ghost case).
+    const sunMc = lines.find((l) => l.id === 'Sun-MC')!;
+    const mcLon = sunMc.segments[0][0][0];
+    const degPerKmEq = 1 / 111.32;
+    const ghostCity: CityLocation = {
+      id: 'ghost-342',
+      name: 'Ghost 342km',
+      country: 'Test',
+      lat: 0,
+      lon: normalizeLon(mcLon + 342 * degPerKmEq),
+    };
+    const ghostScore = scoreCity(lines, ghostCity);
+    expect(ghostScore.influences.some((i) => i.lineId === 'Sun-MC')).toBe(false);
+    for (const inf of ghostScore.influences) {
+      expect(Math.round(inf.orbWeight * 100)).toBeGreaterThan(0);
+    }
   });
 
   it('compares two cities transparently with exact dimension diffs', () => {
@@ -447,8 +554,8 @@ describe('paran crossings (computeParanCrossings & findParansForLatitude)', () =
     const ids = new Set<string>();
     for (const p of parans) {
       expect(p.planetA).not.toBe(p.planetB);
-      expect(p.lat).toBeGreaterThanOrEqual(-75);
-      expect(p.lat).toBeLessThanOrEqual(75);
+      expect(p.lat).toBeGreaterThanOrEqual(-90);
+      expect(p.lat).toBeLessThanOrEqual(90);
       expect(p.lon).toBeGreaterThanOrEqual(-180);
       expect(p.lon).toBeLessThanOrEqual(180);
       expect(['harmonious', 'dynamic', 'nuanced']).toContain(p.tone);
@@ -720,5 +827,22 @@ describe('engine performance', () => {
     const avgMs = (performance.now() - t0) / dates.length;
     console.info(`[perf] computePlanetaryLines avg: ${avgMs.toFixed(2)}ms`);
     expect(avgMs).toBeLessThan(50);
+  });
+
+  it('scores couples across all 291 relocation cities in under 80ms with exact O(1) distanceToLineKm', () => {
+    const allCities = relocationCities as CityLocation[];
+    expect(allCities.length).toBeGreaterThanOrEqual(290);
+    const linesA = computePlanetaryLines(new Date('1989-12-13T10:17:00.000Z'));
+    const linesB = computePlanetaryLines(new Date('1992-07-04T21:40:00.000Z'));
+
+    // Warm up JIT once.
+    scoreCouples(linesA, linesB, allCities);
+
+    const t0 = performance.now();
+    const res = scoreCouples(linesA, linesB, allCities);
+    const elapsedMs = performance.now() - t0;
+    console.info(`[perf] scoreCouples (${allCities.length} cities): ${elapsedMs.toFixed(2)}ms`);
+    expect(res).toHaveLength(allCities.length);
+    expect(elapsedMs).toBeLessThan(80);
   });
 });

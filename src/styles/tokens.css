@@ -1,84 +1,90 @@
 /* ============================================================================
-   MapYourStars V2 — Dual Museum Design Tokens
-   Themes: data-theme="nocturne" (Celestial Observatory)
-           data-theme="parchment" (Royal Engraved Atlas)
-   Every text/surface pair is verified >= 4.5:1 contrast across both themes.
+   MapYourStars V3 — Luxury Celestial Planetarium & Archival Vellum Tokens
+   Themes: data-theme="nocturne" (Night Cosmos)
+           data-theme="parchment" (Vellum Atlas)
+   Every text/surface pair is verified >= 7:1 primary / >= 4.5:1 secondary.
    ============================================================================ */
 
 :root,
 [data-theme='nocturne'] {
   color-scheme: dark;
 
-  /* Core Celestial Nocturne World */
+  /* Core Night Cosmos World */
   --bg-canvas: #050914;
-  --bg-panel: #0c1426;
-  --bg-panel-solid: #0c1426;
-  --bg-panel-glass: rgba(10, 17, 33, 0.84);
-  --bg-panel-veil: rgba(6, 10, 21, 0.78);
-  --bg-surface: #121d35;
-  --bg-elevated: rgba(16, 26, 48, 0.92);
-  --bg-input: rgba(7, 12, 24, 0.82);
-  --bg-input-focus: rgba(5, 9, 20, 0.96);
+  --bg-panel: #0a1122;
+  --bg-panel-solid: #0a1224;
+  --bg-panel-glass: rgba(8, 14, 28, 0.78);
+  --bg-panel-veil: rgba(5, 9, 20, 0.68);
+  --bg-surface: rgba(16, 26, 48, 0.64);
+  --bg-elevated: rgba(12, 20, 38, 0.92);
+  --bg-input: rgba(8, 14, 28, 0.56);
+  --bg-input-focus: rgba(7, 13, 27, 0.88);
   --bg-land: #111a2e;
-  --bg-hover: rgba(221, 184, 113, 0.09);
-  --bg-active: rgba(221, 184, 113, 0.16);
+  --bg-hover: rgba(218, 184, 116, 0.08);
+  --bg-active: rgba(218, 184, 116, 0.14);
   --bg-subtle: rgba(155, 169, 191, 0.08);
-  --bg-backdrop: rgba(3, 6, 14, 0.76);
+  --bg-backdrop: rgba(3, 6, 14, 0.78);
 
-  /* Ink Hierarchy (all >= 4.5:1 on --bg-panel & --bg-surface) */
-  --ink-primary: #f5efe4;
-  --ink-secondary: #cad3e2;
-  --ink-muted: #9ba9bf;
-  --ink-placeholder: #8a99b2;
+  /* Ink Hierarchy */
+  --ink-primary: #f6f0e5;
+  --ink-secondary: #cfd7e4;
+  --ink-muted: #98a6bc;
+  --ink-placeholder: #7f8fa8;
 
-  /* Burnished Brass Accent & Primary Button Surface */
-  --brass: #ddb871;
-  --brass-soft: #c9a15a;
-  --accent-btn-bg: #d4ae6a;
-  --accent-btn-hover: #e2bf7f;
+  /* Champagne Brass Accent & Primary Button Surface */
+  --brass: #dab874;
+  --brass-soft: #c59f57;
+  --accent-btn-bg: #d9b56e;
+  --accent-btn-hover: #e5c482;
   --accent-btn-ink: #070b14;
 
   /* Hairlines & Structural Rules */
-  --border-brass: rgba(221, 184, 113, 0.24);
-  --border-brass-strong: rgba(221, 184, 113, 0.54);
-  --border-subtle: rgba(155, 169, 191, 0.18);
-  --border-hairline: rgba(245, 239, 228, 0.1);
+  --border-brass: rgba(218, 184, 116, 0.22);
+  --border-brass-strong: rgba(218, 184, 116, 0.5);
+  --border-subtle: rgba(155, 169, 191, 0.16);
+  --border-hairline: rgba(246, 240, 229, 0.09);
 
   /* Observatory Semantic Tones */
   --tone-stable: #7ec4a8;
-  --tone-stable-bg: rgba(126, 196, 168, 0.14);
-  --tone-medium: #ddb871;
-  --tone-medium-bg: rgba(221, 184, 113, 0.15);
+  --tone-stable-bg: rgba(126, 196, 168, 0.13);
+  --tone-medium: #dab874;
+  --tone-medium-bg: rgba(218, 184, 116, 0.14);
   --tone-sensitive: #eb9c8e;
-  --tone-sensitive-bg: rgba(235, 156, 142, 0.15);
+  --tone-sensitive-bg: rgba(235, 156, 142, 0.14);
   --tone-accent-b: #82bfc6;
 
-  /* Atmospheric Depth (offset + soft blur, never harsh neon halo) */
-  --shadow-float: 0 18px 42px rgba(2, 5, 13, 0.56), 0 2px 8px rgba(2, 5, 13, 0.36);
-  --shadow-sheet: 0 -14px 40px rgba(2, 5, 13, 0.52);
-  --shadow-modal: 0 28px 72px rgba(2, 5, 13, 0.72);
+  /* Atmospheric Depth */
+  --shadow-float: 0 20px 52px rgba(2, 5, 13, 0.56), 0 2px 10px rgba(2, 5, 13, 0.34);
+  --shadow-sheet: 0 -14px 44px rgba(2, 5, 13, 0.52);
+  --shadow-modal: 0 32px 84px rgba(2, 5, 13, 0.76);
 
-  /* Hero Asymmetric Veil */
+  /* Arrival Scrim — gentle editorial contrast on left 42%, crystal clear over Earth on right 65%+ */
   --hero-veil-desktop: linear-gradient(
     90deg,
-    rgba(5, 9, 20, 0.95) 0%,
-    rgba(5, 9, 20, 0.88) 32%,
-    rgba(5, 9, 20, 0.52) 52%,
-    rgba(5, 9, 20, 0.08) 74%,
-    rgba(5, 9, 20, 0) 100%
+    rgba(5, 9, 20, 0.94) 0%,
+    rgba(5, 9, 20, 0.84) 26%,
+    rgba(5, 9, 20, 0.44) 44%,
+    rgba(5, 9, 20, 0.08) 58%,
+    rgba(5, 9, 20, 0) 70%
   );
   --hero-veil-bottom: linear-gradient(
     180deg,
     rgba(5, 9, 20, 0) 0%,
-    rgba(5, 9, 20, 0.85) 78%,
+    rgba(5, 9, 20, 0.72) 64%,
+    #050914 100%
+  );
+  --hero-veil-mobile: linear-gradient(
+    180deg,
+    rgba(5, 9, 20, 0.1) 0%,
+    rgba(5, 9, 20, 0.78) 68%,
     #050914 100%
   );
 
-  /* Browser Surfaces */
-  --selection-bg: rgba(221, 184, 113, 0.28);
-  --selection-ink: #f5efe4;
-  --scroll-thumb: rgba(221, 184, 113, 0.28);
-  --scroll-thumb-hover: rgba(221, 184, 113, 0.52);
+  /* Luxury Thin Scrollbars & Selection */
+  --selection-bg: rgba(218, 184, 116, 0.28);
+  --selection-ink: #f6f0e5;
+  --scroll-thumb: rgba(218, 184, 116, 0.28);
+  --scroll-thumb-hover: rgba(218, 184, 116, 0.52);
 
   /* Bespoke Typography Stack */
   --font-display: 'Bodoni Moda', Georgia, 'Times New Roman', serif;
@@ -89,8 +95,8 @@
   /* Geometry */
   --radius-xs: 4px;
   --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
   --radius-pill: 999px;
 
   --topbar-height: 58px;
@@ -98,7 +104,8 @@
 
   /* Z-index Stack */
   --z-map: 1;
-  --z-hud: 15;
+  --z-arrival: 4;
+  --z-hud: 16;
   --z-panel: 24;
   --z-topbar: 35;
   --z-popover: 48;
@@ -108,74 +115,80 @@
 [data-theme='parchment'] {
   color-scheme: light;
 
-  /* Core Royal Engraved Atlas World */
+  /* Core Vellum Atlas World */
   --bg-canvas: #f4ece0;
-  --bg-panel: #fbf7f0;
-  --bg-panel-solid: #fbf7f0;
-  --bg-panel-glass: rgba(251, 247, 240, 0.92);
-  --bg-panel-veil: rgba(244, 236, 224, 0.86);
-  --bg-surface: #efe5d5;
+  --bg-panel: #faf5ec;
+  --bg-panel-solid: #faf5ec;
+  --bg-panel-glass: rgba(250, 245, 236, 0.88);
+  --bg-panel-veil: rgba(244, 236, 224, 0.82);
+  --bg-surface: rgba(235, 224, 207, 0.62);
   --bg-elevated: rgba(253, 250, 244, 0.96);
-  --bg-input: #fffdf9;
+  --bg-input: rgba(255, 253, 249, 0.78);
   --bg-input-focus: #ffffff;
   --bg-land: #e9decb;
-  --bg-hover: rgba(140, 94, 26, 0.08);
-  --bg-active: rgba(140, 94, 26, 0.14);
-  --bg-subtle: rgba(94, 80, 66, 0.08);
+  --bg-hover: rgba(122, 88, 46, 0.07);
+  --bg-active: rgba(122, 88, 46, 0.13);
+  --bg-subtle: rgba(93, 79, 65, 0.07);
   --bg-backdrop: rgba(28, 23, 18, 0.48);
 
-  /* Ink Hierarchy (all >= 4.5:1 on --bg-panel & --bg-surface) */
-  --ink-primary: #1c1712;
-  --ink-secondary: #3c3127;
+  /* Ink Hierarchy */
+  --ink-primary: #1b1611;
+  --ink-secondary: #3b3026;
   --ink-muted: #5d4f41;
-  --ink-placeholder: #6b5c4d;
+  --ink-placeholder: #736252;
 
-  /* Deep Antique Bronze-Gold Accent & Primary Button Surface */
-  --brass: #875817;
-  --brass-soft: #b3843b;
-  --accent-btn-bg: #7a4e13;
-  --accent-btn-hover: #643f0d;
+  /* Antique Bronze-Gold Accent & Primary Button Surface */
+  --brass: #7a582e;
+  --brass-soft: #a4793c;
+  --accent-btn-bg: #744f1c;
+  --accent-btn-hover: #5e3e14;
   --accent-btn-ink: #fbf7f0;
 
   /* Hairlines & Engraved Rules */
-  --border-brass: rgba(135, 88, 23, 0.25);
-  --border-brass-strong: rgba(135, 88, 23, 0.56);
-  --border-subtle: rgba(93, 79, 65, 0.2);
-  --border-hairline: rgba(28, 23, 18, 0.1);
+  --border-brass: rgba(122, 88, 46, 0.24);
+  --border-brass-strong: rgba(122, 88, 46, 0.52);
+  --border-subtle: rgba(93, 79, 65, 0.18);
+  --border-hairline: rgba(27, 22, 17, 0.09);
 
   /* Archival Mineral Semantic Tones */
   --tone-stable: #24634b;
   --tone-stable-bg: rgba(36, 99, 75, 0.11);
-  --tone-medium: #875817;
-  --tone-medium-bg: rgba(135, 88, 23, 0.12);
+  --tone-medium: #7a582e;
+  --tone-medium-bg: rgba(122, 88, 46, 0.11);
   --tone-sensitive: #9e3929;
   --tone-sensitive-bg: rgba(158, 57, 41, 0.11);
   --tone-accent-b: #286573;
 
   /* Soft Paper Shadows */
-  --shadow-float: 0 14px 34px rgba(48, 35, 20, 0.14), 0 2px 6px rgba(48, 35, 20, 0.08);
-  --shadow-sheet: 0 -10px 30px rgba(48, 35, 20, 0.16);
-  --shadow-modal: 0 24px 60px rgba(28, 23, 18, 0.26);
+  --shadow-float: 0 16px 40px rgba(48, 35, 20, 0.12), 0 2px 8px rgba(48, 35, 20, 0.07);
+  --shadow-sheet: 0 -10px 32px rgba(48, 35, 20, 0.14);
+  --shadow-modal: 0 24px 64px rgba(28, 23, 18, 0.24);
 
-  /* Hero Asymmetric Vellum Veil */
+  /* Arrival Scrim — warm archival vellum */
   --hero-veil-desktop: linear-gradient(
     90deg,
-    rgba(244, 236, 224, 0.96) 0%,
-    rgba(244, 236, 224, 0.9) 34%,
-    rgba(244, 236, 224, 0.54) 54%,
-    rgba(244, 236, 224, 0.08) 74%,
-    rgba(244, 236, 224, 0) 100%
+    rgba(244, 236, 224, 0.95) 0%,
+    rgba(244, 236, 224, 0.86) 28%,
+    rgba(244, 236, 224, 0.44) 45%,
+    rgba(244, 236, 224, 0.06) 59%,
+    rgba(244, 236, 224, 0) 72%
   );
   --hero-veil-bottom: linear-gradient(
     180deg,
     rgba(244, 236, 224, 0) 0%,
-    rgba(244, 236, 224, 0.88) 78%,
+    rgba(244, 236, 224, 0.78) 64%,
+    #f4ece0 100%
+  );
+  --hero-veil-mobile: linear-gradient(
+    180deg,
+    rgba(244, 236, 224, 0.1) 0%,
+    rgba(244, 236, 224, 0.82) 68%,
     #f4ece0 100%
   );
 
-  /* Browser Surfaces */
-  --selection-bg: rgba(135, 88, 23, 0.2);
-  --selection-ink: #1c1712;
-  --scroll-thumb: rgba(135, 88, 23, 0.28);
-  --scroll-thumb-hover: rgba(135, 88, 23, 0.48);
+  /* Luxury Thin Scrollbars & Selection */
+  --selection-bg: rgba(122, 88, 46, 0.2);
+  --selection-ink: #1b1611;
+  --scroll-thumb: rgba(122, 88, 46, 0.26);
+  --scroll-thumb-hover: rgba(122, 88, 46, 0.48);
 }

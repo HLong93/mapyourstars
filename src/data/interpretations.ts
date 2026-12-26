@@ -949,23 +949,23 @@ export const LIFE_LENS_PRESETS: readonly LifeLensPreset[] = [
   {
     id: 'highlights',
     label: 'Signature Story',
-    subtitle: 'Sun, Moon, Venus & Jupiter across MC and ASC',
+    subtitle: 'Sun, Moon, Venus & Jupiter across MC and complete horizon curves',
     planets: ['Sun', 'Moon', 'Venus', 'Jupiter'],
-    angles: ['MC', 'ASC'],
+    angles: ['MC', 'ASC', 'DSC'],
   },
   {
     id: 'love',
     label: 'Love & Connection',
-    subtitle: 'Venus, Moon & Sun along relationship horizons',
+    subtitle: 'Venus, Moon & Sun along complete relationship horizons',
     planets: ['Venus', 'Moon', 'Sun', 'Jupiter'],
     angles: ['DSC', 'ASC', 'IC'],
   },
   {
     id: 'career',
     label: 'Career & Calling',
-    subtitle: 'Sun, Jupiter, Saturn & Mars along public meridians',
+    subtitle: 'Sun, Jupiter, Saturn & Mars along public meridians and horizons',
     planets: ['Sun', 'Jupiter', 'Saturn', 'Mars', 'Mercury'],
-    angles: ['MC', 'ASC'],
+    angles: ['MC', 'ASC', 'DSC'],
   },
   {
     id: 'luck',
@@ -977,9 +977,9 @@ export const LIFE_LENS_PRESETS: readonly LifeLensPreset[] = [
   {
     id: 'peace',
     label: 'Calm & Sanctuary',
-    subtitle: 'Moon, Venus, Neptune & Jupiter on home roots',
+    subtitle: 'Moon, Venus, Neptune & Jupiter on home roots and horizons',
     planets: ['Moon', 'Venus', 'Neptune', 'Jupiter'],
-    angles: ['IC', 'DSC'],
+    angles: ['IC', 'ASC', 'DSC'],
   },
   {
     id: 'all',

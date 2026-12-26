@@ -56,12 +56,12 @@ export const BASELINE_SCORE = 45;
 const EARTH_RADIUS_KM = 6371.0088;
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
-const HORIZON_LAT_MIN = -65;
-const HORIZON_LAT_MAX = 65;
-const HORIZON_LAT_STEP = 1.5;
-const MERIDIAN_LAT_MIN = -72;
-const MERIDIAN_LAT_MAX = 72;
-const MERIDIAN_LAT_STEP = 6;
+const HORIZON_THETA_MIN = -90;
+const HORIZON_THETA_MAX = 90;
+const HORIZON_THETA_STEP = 1.5;
+const MERIDIAN_LAT_MIN = -89.5;
+const MERIDIAN_LAT_MAX = 89.5;
+const MERIDIAN_LAT_STEP = 2.5;
 const UNKNOWN_SAMPLE_HOURS = [2, 6, 10, 14, 18, 22] as const;
 
 const PLANET_TO_BODY: Record<Planet, Astronomy.Body> = {
@@ -116,12 +116,27 @@ export function splitAtAntimeridian(points: LngLat[]): LngLat[][] {
 
     if (Math.abs(rawDiff) > 180) {
       // Crossed the antimeridian between prev and next.
-      const dLon = shortestDeltaLon(prev[0], nextLon);
+      // Solve exact great-circle crossing with the y = 0 antimeridian plane on the unit sphere.
       const exitLon = rawDiff < 0 ? 180 : -180;
       const enterLon = -exitLon;
-      const distToEdge = exitLon - prev[0];
-      const t = Math.abs(dLon) > 1e-12 ? Math.min(1, Math.max(0, distToEdge / dLon)) : 0.5;
-      const crossLat = Number((prev[1] + t * (nextLat - prev[1])).toFixed(4));
+      const a = toUnitVec(prev[1], prev[0]);
+      const b = toUnitVec(nextLat, nextLon);
+      const dy = b[1] - a[1];
+      let crossLat: number;
+      if (Math.abs(dy) > 1e-12 && a[1] * b[1] <= 0) {
+        const u = Math.min(1, Math.max(0, -a[1] / dy));
+        const px = a[0] + u * (b[0] - a[0]);
+        const py = a[1] + u * (b[1] - a[1]);
+        const pz = a[2] + u * (b[2] - a[2]);
+        crossLat = Number(
+          clamp(Math.atan2(pz, Math.hypot(px, py)) * RAD2DEG, -89.95, 89.95).toFixed(4),
+        );
+      } else {
+        const dLon = shortestDeltaLon(prev[0], nextLon);
+        const distToEdge = exitLon - prev[0];
+        const t = Math.abs(dLon) > 1e-12 ? Math.min(1, Math.max(0, distToEdge / dLon)) : 0.5;
+        crossLat = Number((prev[1] + t * (nextLat - prev[1])).toFixed(4));
+      }
 
       current.push([exitLon, crossLat]);
       if (current.length >= 2) {
@@ -167,10 +182,6 @@ function toUnitVec(latDeg: number, lonDeg: number): Vec3 {
   return [cosLat * Math.cos(lon), cosLat * Math.sin(lon), Math.sin(lat)];
 }
 
-function dot(a: Vec3, b: Vec3): number {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
 function cross(a: Vec3, b: Vec3): Vec3 {
   return [
     a[1] * b[2] - a[2] * b[1],
@@ -184,64 +195,53 @@ function clamp(v: number, min: number, max: number): number {
 }
 
 /**
- * Exact spherical shortest distance (km) from point P to minor great-circle arc AB.
- */
-function pointToSegmentKm(
-  pLat: number,
-  pLon: number,
-  a: LngLat,
-  b: LngLat,
-): number {
-  const p = toUnitVec(pLat, pLon);
-  const va = toUnitVec(a[1], a[0]);
-  const vb = toUnitVec(b[1], b[0]);
-
-  const n = cross(va, vb);
-  const nLenSq = dot(n, n);
-
-  if (nLenSq < 1e-12) {
-    return haversineKm(pLat, pLon, a[1], a[0]);
-  }
-
-  // Project p onto the great-circle plane spanned by va and vb.
-  const pnOverN2 = dot(p, n) / nLenSq;
-  const proj: Vec3 = [
-    p[0] - pnOverN2 * n[0],
-    p[1] - pnOverN2 * n[1],
-    p[2] - pnOverN2 * n[2],
-  ];
-  const projLen = Math.sqrt(dot(proj, proj));
-
-  if (projLen > 1e-12) {
-    const c: Vec3 = [proj[0] / projLen, proj[1] / projLen, proj[2] / projLen];
-    // Check whether c falls inside the minor arc from va to vb.
-    if (dot(cross(va, c), n) >= 0 && dot(cross(c, vb), n) >= 0) {
-      return Math.acos(clamp(dot(p, c), -1, 1)) * EARTH_RADIUS_KM;
-    }
-  }
-
-  const dA = Math.acos(clamp(dot(p, va), -1, 1)) * EARTH_RADIUS_KM;
-  const dB = Math.acos(clamp(dot(p, vb), -1, 1)) * EARTH_RADIUS_KM;
-  return Math.min(dA, dB);
-}
-
-/**
- * Computes the shortest spherical distance (km) from a point to a PlanetaryLine.
+ * Computes the exact O(1) closed-form shortest spherical distance (km) from (lat, lon)
+ * to a PlanetaryLine's great-circle half-meridian (MC/IC) or horizon semicircle (ASC/DSC).
+ * Zero polyline iteration and C0-continuous across semicircle boundaries.
  */
 export function distanceToLineKm(lat: number, lon: number, line: PlanetaryLine): number {
-  let minKm = Infinity;
-  for (const segment of line.segments) {
-    if (segment.length === 1) {
-      const d = haversineKm(lat, lon, segment[0][1], segment[0][0]);
-      if (d < minKm) minKm = d;
-      continue;
+  const subLonDeg = (line.raHours - line.gmstHours) * 15;
+
+  if (line.angle === 'MC' || line.angle === 'IC') {
+    const meridianLon = normalizeLon(subLonDeg + (line.angle === 'IC' ? 180 : 0));
+    const dLon = Math.abs(shortestDeltaLon(meridianLon, lon));
+    if (dLon <= 90) {
+      const sinDist = Math.abs(Math.cos(lat * DEG2RAD) * Math.sin(dLon * DEG2RAD));
+      return Math.asin(clamp(sinDist, 0, 1)) * EARTH_RADIUS_KM;
     }
-    for (let i = 1; i < segment.length; i++) {
-      const d = pointToSegmentKm(lat, lon, segment[i - 1], segment[i]);
-      if (d < minKm) minKm = d;
-    }
+    return (90 - Math.abs(lat)) * DEG2RAD * EARTH_RADIUS_KM;
   }
-  return minKm;
+
+  // Horizon semicircle (ASC or DSC) orthogonal to zenith vector s(dec, subLon).
+  const latRad = lat * DEG2RAD;
+  const lonRad = lon * DEG2RAD;
+  const cosLat = Math.cos(latRad);
+  const px = cosLat * Math.cos(lonRad);
+  const py = cosLat * Math.sin(lonRad);
+  const pz = Math.sin(latRad);
+
+  const decRad = line.decDeg * DEG2RAD;
+  const subLonRad = subLonDeg * DEG2RAD;
+  const sinDec = Math.sin(decRad);
+  const cosDec = Math.cos(decRad);
+  const sinLon = Math.sin(subLonRad);
+  const cosLon = Math.cos(subLonRad);
+
+  // Orthonormal east vector e_east = (-sinLon, cosLon, 0).
+  const dotEast = py * cosLon - px * sinLon;
+  const sign = line.angle === 'ASC' ? -1 : 1;
+
+  if (dotEast * sign >= 0) {
+    // Point lies on the active hemisphere of the horizon semicircle.
+    const dotS = px * (cosDec * cosLon) + py * (cosDec * sinLon) + pz * sinDec;
+    return Math.abs(Math.asin(clamp(dotS, -1, 1))) * EARTH_RADIUS_KM;
+  }
+
+  // Point lies on the opposite hemisphere; closest point is north or south crest ±n_crest.
+  // n_crest = (-sinDec * cosLon, -sinDec * sinLon, cosDec).
+  const dotCrest =
+    px * (-sinDec * cosLon) + py * (-sinDec * sinLon) + pz * cosDec;
+  return Math.acos(clamp(Math.abs(dotCrest), 0, 1)) * EARTH_RADIUS_KM;
 }
 
 /**
@@ -257,18 +257,22 @@ export function orbWeight(distanceKm: number, maxOrbKm: number = ORB_MAX_KM): nu
 function buildMeridianSegments(lonDeg: number): LngLat[][] {
   const lon = Number(normalizeLon(lonDeg).toFixed(4));
   const pts: LngLat[] = [];
-  for (let lat = MERIDIAN_LAT_MIN; lat <= MERIDIAN_LAT_MAX; lat += MERIDIAN_LAT_STEP) {
-    pts.push([lon, lat]);
+  for (let lat = MERIDIAN_LAT_MIN; lat < MERIDIAN_LAT_MAX - 1e-9; lat += MERIDIAN_LAT_STEP) {
+    pts.push([lon, Number(lat.toFixed(4))]);
   }
+  pts.push([lon, MERIDIAN_LAT_MAX]);
   return [pts];
 }
 
 /**
- * Builds split horizon (ASC or DSC) polyline segments for a given RA, Dec, and GMST.
- * Uses cos(H) = -tan(lat) * tan(dec):
- * - Rising (ASC): H = -acos(-tan(lat) * tan(dec))  (west of MC, morning horizon)
- * - Setting (DSC): H = +acos(-tan(lat) * tan(dec)) (east of MC, evening horizon)
- * - Sub-solar/planetary longitude: mcLon = (RA - GMST) * 15
+ * Builds split horizon (ASC or DSC) great-circle segments directly on the unit sphere
+ * orthogonal to the planet's zenith vector s = toUnitVec(decDeg, subLon).
+ * - subLon = (RA - GMST) * 15 (the MC meridian longitude)
+ * - e_east = (-sin(subLon), cos(subLon), 0) points east along the equator
+ * - n_crest = cross(s, e_east) points toward the northern crest +(90° - |decDeg|)
+ * - ASC (sign = -1): rising semicircle west of MC (equator crossing at subLon - 90°)
+ * - DSC (sign = +1): setting semicircle east of MC (equator crossing at subLon + 90°)
+ * Both arcs are ordered south-to-north and meet tangentially at ±(90° - |decDeg|).
  */
 function buildHorizonSegments(
   raHours: number,
@@ -276,57 +280,50 @@ function buildHorizonSegments(
   gmstHours: number,
   side: 'ASC' | 'DSC',
 ): LngLat[][] {
-  const mcLonDeg = (raHours - gmstHours) * 15;
-  const tanDec = Math.tan(decDeg * DEG2RAD);
+  const subLonDeg = (raHours - gmstHours) * 15;
+  const subLonRad = subLonDeg * DEG2RAD;
+  const decRad = decDeg * DEG2RAD;
+
+  const sinDec = Math.sin(decRad);
+  const cosDec = Math.cos(decRad);
+  const sinLon = Math.sin(subLonRad);
+  const cosLon = Math.cos(subLonRad);
+
+  // Unit zenith vector s = toUnitVec(decDeg, subLonDeg).
+  const s: Vec3 = [cosDec * cosLon, cosDec * sinLon, sinDec];
+  // Orthonormal equatorial basis vector pointing East from subLon.
+  const eEast: Vec3 = [-sinLon, cosLon, 0];
+  // Orthonormal crest vector pointing toward +(90° - |decDeg|).
+  const nCrest = cross(s, eEast);
+
   const sign = side === 'ASC' ? -1 : 1;
+  const fallbackPoleLon = Number(normalizeLon(subLonDeg + sign * 90).toFixed(4));
+  const run: LngLat[] = [];
 
-  // Tangent latitude limit where |cos(H)| == 1 (exact end of rise/set curve when |dec| > 25°).
-  const absLimitLat =
-    Math.abs(decDeg) > 1e-6
-      ? Math.min(HORIZON_LAT_MAX, 90 - Math.abs(decDeg))
-      : HORIZON_LAT_MAX;
+  for (
+    let thetaDeg = HORIZON_THETA_MIN;
+    thetaDeg <= HORIZON_THETA_MAX + 1e-9;
+    thetaDeg += HORIZON_THETA_STEP
+  ) {
+    const theta = Math.min(HORIZON_THETA_MAX, thetaDeg) * DEG2RAD;
+    const sinT = Math.sin(theta);
+    const cosT = Math.cos(theta) * sign;
 
-  const latSamples: number[] = [];
-  for (let lat = HORIZON_LAT_MIN; lat <= HORIZON_LAT_MAX + 1e-9; lat += HORIZON_LAT_STEP) {
-    if (lat >= -absLimitLat - 1e-9 && lat <= absLimitLat + 1e-9) {
-      latSamples.push(Number(Math.min(HORIZON_LAT_MAX, Math.max(HORIZON_LAT_MIN, lat)).toFixed(4)));
-    }
-  }
-  // Ensure the exact boundary latitudes are included when the curve terminates below ±65°.
-  if (absLimitLat < HORIZON_LAT_MAX) {
-    const low = Number((-absLimitLat).toFixed(4));
-    const high = Number(absLimitLat.toFixed(4));
-    if (latSamples.length === 0 || latSamples[0] > low + 1e-4) latSamples.unshift(low);
-    if (latSamples[latSamples.length - 1] < high - 1e-4) latSamples.push(high);
-  }
+    const x = sinT * nCrest[0] + cosT * eEast[0];
+    const y = sinT * nCrest[1] + cosT * eEast[1];
+    const z = clamp(sinT * nCrest[2] + cosT * eEast[2], -1, 1);
 
-  const runs: LngLat[][] = [];
-  let currentRun: LngLat[] = [];
+    const lat = Number(clamp(Math.asin(z) * RAD2DEG, -89.95, 89.95).toFixed(4));
+    const xyLen = Math.hypot(x, y);
+    const lon =
+      xyLen < 1e-9
+        ? fallbackPoleLon
+        : Number(normalizeLon(Math.atan2(y, x) * RAD2DEG).toFixed(4));
 
-  for (const lat of latSamples) {
-    const rawCosH = -Math.tan(lat * DEG2RAD) * tanDec;
-    // Allow tiny floating-point tolerance at the exact boundary latitude.
-    if (Math.abs(rawCosH) <= 1 + 1e-7) {
-      const cosH = clamp(rawCosH, -1, 1);
-      const hDeg = Math.acos(cosH) * RAD2DEG;
-      const lon = Number(normalizeLon(mcLonDeg + sign * hDeg).toFixed(4));
-      currentRun.push([lon, lat]);
-    } else if (currentRun.length > 0) {
-      runs.push(currentRun);
-      currentRun = [];
-    }
-  }
-  if (currentRun.length > 0) {
-    runs.push(currentRun);
+    run.push([lon, lat]);
   }
 
-  const splitSegments: LngLat[][] = [];
-  for (const run of runs) {
-    for (const seg of splitAtAntimeridian(run)) {
-      splitSegments.push(seg);
-    }
-  }
-  return splitSegments;
+  return splitAtAntimeridian(run);
 }
 
 /**
@@ -514,6 +511,8 @@ export function scoreCity(lines: PlanetaryLine[], city: CityLocation): CityScore
 
     if (distanceKm < ORB_MAX_KM) {
       const weight = orbWeight(distanceKm, ORB_MAX_KM);
+      const roundedWeight = Number(weight.toFixed(4));
+      if (Math.round(roundedWeight * 100) === 0) continue;
       const contributions = getLineContributions(line.planet, line.angle, weight);
       for (const dim of DIMENSIONS) {
         rawSums[dim] += contributions[dim] ?? 0;
@@ -523,7 +522,7 @@ export function scoreCity(lines: PlanetaryLine[], city: CityLocation): CityScore
         planet: line.planet,
         angle: line.angle,
         distanceKm: Number(distanceKm.toFixed(1)),
-        orbWeight: Number(weight.toFixed(4)),
+        orbWeight: roundedWeight,
         contributions,
         polarity: classifyPolarity(line.planet),
       });

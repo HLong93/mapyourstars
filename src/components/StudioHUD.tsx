@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ChevronDown,
+  ChevronUp,
   Clock,
   Compass,
   Globe,
   Layers,
   Map as MapIcon,
+  Moon,
   Orbit,
   RotateCcw,
   Search,
-  SlidersHorizontal,
   Sparkles,
   Sun,
   X,
@@ -17,17 +19,18 @@ import type { Angle, CityLocation, Planet } from '../engine/types';
 import {
   ANGLE_ORDER,
   LIFE_LENS_PRESETS,
+  PARCHMENT_PLANET_COLORS,
   PLANET_COLORS,
   PLANET_ORDER,
-  PARCHMENT_PLANET_COLORS,
 } from '../data/interpretations';
-import type { AtlasProjection } from './AtlasCanvas';
+import type { AtlasProjection } from './CelestialGlobe';
 import type { StudioTheme } from './TopBar';
 
 export type LifeLensId = (typeof LIFE_LENS_PRESETS)[number]['id'];
 
 interface StudioHUDProps {
   theme: StudioTheme;
+  onChangeTheme: (theme: StudioTheme) => void;
   allCities: CityLocation[];
   onVerifyCity: (city: CityLocation) => void;
   onSpinGlobe: () => void;
@@ -38,7 +41,7 @@ interface StudioHUDProps {
   visibleAngles: ReadonlySet<Angle>;
   onToggleAngle: (angle: Angle) => void;
   projection: AtlasProjection;
-  onToggleProjection: () => void;
+  onChangeProjection: (projection: AtlasProjection) => void;
   showTerminator: boolean;
   onToggleTerminator: () => void;
   showParans: boolean;
@@ -57,12 +60,12 @@ interface StudioHUDProps {
   dossierOpen: boolean;
 }
 
-const LENS_SHORT_LABELS: Record<LifeLensId, string> = {
+const LENS_LABELS: Record<LifeLensId, string> = {
   highlights: 'Highlights',
   love: 'Love',
   career: 'Career',
-  luck: 'Luck',
-  peace: 'Peace',
+  luck: 'Abundance',
+  peace: 'Sanctuary',
   all: 'All 40',
 };
 
@@ -78,6 +81,7 @@ function formatSignedMinutes(offset: number): string {
 
 export function StudioHUD({
   theme,
+  onChangeTheme,
   allCities,
   onVerifyCity,
   onSpinGlobe,
@@ -88,7 +92,7 @@ export function StudioHUD({
   visibleAngles,
   onToggleAngle,
   projection,
-  onToggleProjection,
+  onChangeProjection,
   showTerminator,
   onToggleTerminator,
   showParans,
@@ -109,24 +113,25 @@ export function StudioHUD({
   const [cityQuery, setCityQuery] = useState('');
   const [cityMenuOpen, setCityMenuOpen] = useState(false);
   const [cityActiveIdx, setCityActiveIdx] = useState(0);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [customGridOpen, setCustomGridOpen] = useState(false);
 
   const searchRef = useRef<HTMLDivElement>(null);
-  const filterRef = useRef<HTMLDivElement>(null);
+  const layersRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
       if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
         setCityMenuOpen(false);
       }
-      if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
-        setFiltersOpen(false);
+      if (layersRef.current && !layersRef.current.contains(e.target as Node)) {
+        setLayersOpen(false);
       }
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setCityMenuOpen(false);
-        setFiltersOpen(false);
+        setLayersOpen(false);
       }
     };
     document.addEventListener('mousedown', onOutside);
@@ -163,77 +168,90 @@ export function StudioHUD({
   const rangeLimit = sweep24h ? 720 : 30;
   const rangeStep = sweep24h ? 15 : 1;
 
+  const extraOverlayCount =
+    (showParans ? 1 : 0) +
+    (showLocalSpace ? 1 : 0) +
+    (showTransits ? 1 : 0) +
+    (showSensitivityBands ? 1 : 0);
+
   return (
     <div
       className={`studio-hud ${dossierOpen ? 'studio-hud--dossier-open' : ''}`}
       aria-label="Observatory studio controls"
     >
-      {/* Top Row: Left Verify City + Spin | Center Life Lens Pill Bar */}
+      {/* Top Row: Element 1 (Unified Search + Surprise Me) & Element 2 (Silk Lens Strip) */}
       <div className="studio-hud__top">
-        {/* Top-Left: Verify Any City + Spin the Globe */}
-        <div className="hud-search-group" ref={searchRef}>
-          <div className="hud-city-search">
-            <Search size={14} className="hud-city-search__icon" aria-hidden="true" />
-            <input
-              type="text"
-              className="hud-city-search__input"
-              placeholder="Verify any city..."
-              value={cityQuery}
-              aria-label="Verify any city on the globe"
-              aria-expanded={cityMenuOpen}
-              onFocus={() => {
-                setCityMenuOpen(true);
-                setCityActiveIdx(0);
-              }}
-              onChange={(e) => {
-                setCityQuery(e.target.value);
-                setCityMenuOpen(true);
-                setCityActiveIdx(0);
-              }}
-              onKeyDown={(e) => {
-                if (!cityMenuOpen) return;
-                if (e.key === 'ArrowDown') {
-                  e.preventDefault();
-                  setCityActiveIdx((prev) =>
-                    Math.min(prev + 1, Math.max(0, cityMatches.length - 1)),
-                  );
-                } else if (e.key === 'ArrowUp') {
-                  e.preventDefault();
-                  setCityActiveIdx((prev) => Math.max(0, prev - 1));
-                } else if (e.key === 'Enter' && cityMatches[cityActiveIdx]) {
-                  e.preventDefault();
-                  handleChooseCity(cityMatches[cityActiveIdx]);
-                } else if (e.key === 'Escape') {
-                  setCityMenuOpen(false);
-                }
-              }}
-            />
-            {cityQuery && (
-              <button
-                type="button"
-                className="hud-city-search__clear"
-                aria-label="Clear city search"
-                onClick={() => setCityQuery('')}
-              >
-                <X size={13} aria-hidden="true" />
-              </button>
-            )}
+        {/* Element 1: Unified Search Capsule with nested Surprise Me */}
+        <div className="hud-search-wrap" ref={searchRef}>
+          <div className="hud-search-capsule">
+            <div className="hud-search-capsule__field">
+              <Search size={14} className="hud-search-capsule__icon" aria-hidden="true" />
+              <input
+                type="text"
+                className="hud-search-capsule__input"
+                placeholder="Search any city…"
+                value={cityQuery}
+                aria-label="Search any city on the globe"
+                aria-expanded={cityMenuOpen}
+                onFocus={() => {
+                  setCityMenuOpen(true);
+                  setCityActiveIdx(0);
+                }}
+                onChange={(e) => {
+                  setCityQuery(e.target.value);
+                  setCityMenuOpen(true);
+                  setCityActiveIdx(0);
+                }}
+                onKeyDown={(e) => {
+                  if (!cityMenuOpen) return;
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setCityActiveIdx((prev) =>
+                      Math.min(prev + 1, Math.max(0, cityMatches.length - 1)),
+                    );
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setCityActiveIdx((prev) => Math.max(0, prev - 1));
+                  } else if (e.key === 'Enter' && cityMatches[cityActiveIdx]) {
+                    e.preventDefault();
+                    handleChooseCity(cityMatches[cityActiveIdx]);
+                  } else if (e.key === 'Escape') {
+                    setCityMenuOpen(false);
+                  }
+                }}
+              />
+              {cityQuery && (
+                <button
+                  type="button"
+                  className="hud-search-capsule__clear"
+                  aria-label="Clear city search"
+                  onClick={() => setCityQuery('')}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            <span className="hud-search-capsule__sep" aria-hidden="true" />
+
+            <button
+              type="button"
+              className="hud-surprise-btn"
+              onClick={onSpinGlobe}
+              aria-label="Surprise Me — Spin the Globe"
+              title="Surprise Me — Spin the Globe to a resonant city"
+            >
+              <Compass size={14} aria-hidden="true" />
+              <span className="hud-surprise-btn__text">Surprise Me</span>
+            </button>
           </div>
 
-          <button
-            type="button"
-            className="hud-spin-btn"
-            onClick={onSpinGlobe}
-            title="Spin the globe to discover a surprising high-affinity destination"
-          >
-            <Orbit size={14} aria-hidden="true" />
-            <span>Spin the Globe</span>
-          </button>
-
           {cityMenuOpen && (
-            <div className="hud-city-dropdown obs-scroll" role="listbox">
+            <div className="hud-city-dropdown folio-scroll" role="listbox">
               {cityMatches.length === 0 ? (
-                <div className="search-empty">No matching city found. Click anywhere on the globe to inspect coordinates.</div>
+                <div className="search-empty">
+                  No matching city found. Click anywhere on the Earth to inspect coordinates.
+                </div>
               ) : (
                 cityMatches.map((city, idx) => (
                   <button
@@ -258,231 +276,316 @@ export function StudioHUD({
           )}
         </div>
 
-        {/* Top-Center: Life Lens Pill Bar + Granular Filter Popover */}
-        <div className="hud-lens-wrap" ref={filterRef}>
-          <div className="hud-lens-bar" role="group" aria-label="Life Lens line presets">
-            {LIFE_LENS_PRESETS.map((lens) => {
-              const active = activeLensId === lens.id;
-              return (
-                <button
-                  key={lens.id}
-                  type="button"
-                  className={`lens-pill ${active ? 'lens-pill--active' : ''}`}
-                  aria-pressed={active}
-                  onClick={() => onSelectLens(lens.id)}
-                  title={`${lens.label} — ${lens.subtitle}`}
-                >
-                  {LENS_SHORT_LABELS[lens.id] ?? lens.label}
-                </button>
-              );
-            })}
-            <span className="hud-lens-bar__sep" aria-hidden="true" />
-            <button
-              type="button"
-              className={`lens-pill lens-pill--icon ${
-                filtersOpen || activeLensId === 'custom' ? 'lens-pill--active' : ''
-              }`}
-              aria-expanded={filtersOpen}
-              aria-label="Customize visible planets and angles"
-              title="Customize planets & angles"
-              onClick={() => setFiltersOpen((prev) => !prev)}
-            >
-              <SlidersHorizontal size={13} aria-hidden="true" />
-            </button>
-          </div>
-
-          {filtersOpen && (
-            <div className="hud-filter-popover" role="dialog" aria-label="Custom planetary lines">
-              <div className="hud-filter-popover__head">
-                <span>Custom planetary lines</span>
-                <span className="mono tabular">
-                  {visiblePlanets.size * visibleAngles.size} / 40
-                </span>
-              </div>
-              <div className="hud-planet-grid">
-                {PLANET_ORDER.map((planet) => {
-                  const active = visiblePlanets.has(planet);
-                  const swatch =
-                    theme === 'parchment'
-                      ? PARCHMENT_PLANET_COLORS[planet]
-                      : PLANET_COLORS[planet].color;
-                  return (
-                    <button
-                      key={planet}
-                      type="button"
-                      className={`hud-planet-chip ${active ? 'hud-planet-chip--active' : ''}`}
-                      aria-pressed={active}
-                      onClick={() => onTogglePlanet(planet)}
-                    >
-                      <span
-                        className="hud-planet-chip__dot"
-                        style={{ backgroundColor: swatch }}
-                        aria-hidden="true"
-                      />
-                      <span>{planet}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="hud-angle-row">
-                {ANGLE_ORDER.map((angle) => {
-                  const active = visibleAngles.has(angle);
-                  return (
-                    <button
-                      key={angle}
-                      type="button"
-                      className={`hud-angle-chip ${active ? 'hud-angle-chip--active' : ''}`}
-                      aria-pressed={active}
-                      onClick={() => onToggleAngle(angle)}
-                    >
-                      <span className="mono">{angle}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+        {/* Element 2: Top-Center Silk Lens Strip (Whisper-light underline bar) */}
+        <div className="hud-lens-strip" role="group" aria-label="Planetary line lenses">
+          {LIFE_LENS_PRESETS.map((lens) => {
+            const active = activeLensId === lens.id;
+            return (
+              <button
+                key={lens.id}
+                type="button"
+                className={`silk-lens-btn ${active ? 'silk-lens-btn--active' : ''}`}
+                aria-pressed={active}
+                onClick={() => onSelectLens(lens.id)}
+                title={`${LENS_LABELS[lens.id]} — ${lens.subtitle}`}
+              >
+                {LENS_LABELS[lens.id] ?? lens.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Bottom-Center: Horological Brass Scrubber & Layer Dock */}
-      <div className="hud-bottom-dock">
-        <div className="scrubber-bar">
-          <div className="scrubber-bar__meta">
-            <Clock size={13} className="accent-icon" aria-hidden="true" />
-            <span className="scrubber-bar__time mono tabular">{effectiveLocalTimeLabel}</span>
-            <span
-              className={`scrubber-bar__offset mono tabular ${
-                timeOffsetMinutes !== 0 ? 'scrubber-bar__offset--shifted' : ''
-              }`}
+      {/* Element 3: Bottom-Center Slim Single-Row Instrument Rail + Calm Upward Layers Menu */}
+      <div className="hud-bottom-anchor">
+        <div className="hud-rail-wrap" ref={layersRef}>
+          {layersOpen && (
+            <div
+              className="hud-layers-menu folio-scroll"
+              role="dialog"
+              aria-label="Atlas view, atmosphere, and astronomical layers"
             >
-              {formatSignedMinutes(timeOffsetMinutes)}
-            </span>
-          </div>
+              {/* View: 3D Earth / 2D Atlas */}
+              <div className="layers-group">
+                <span className="layers-group__label">View</span>
+                <div className="layers-segmented" role="group" aria-label="Map view">
+                  <button
+                    type="button"
+                    className={`layers-seg-btn ${projection === 'globe' ? 'layers-seg-btn--active' : ''}`}
+                    aria-pressed={projection === 'globe'}
+                    onClick={() => onChangeProjection('globe')}
+                  >
+                    <Globe size={13} aria-hidden="true" />
+                    <span>3D Earth</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`layers-seg-btn ${projection === 'mercator' ? 'layers-seg-btn--active' : ''}`}
+                    aria-pressed={projection === 'mercator'}
+                    onClick={() => onChangeProjection('mercator')}
+                  >
+                    <MapIcon size={13} aria-hidden="true" />
+                    <span>2D Atlas</span>
+                  </button>
+                </div>
+              </div>
 
-          <div className="scrubber-bar__track-wrap">
-            <span className="scrubber-bar__edge mono tabular">
-              {sweep24h ? '-12h' : '-30m'}
-            </span>
-            <input
-              type="range"
-              className="brass-slider"
-              aria-label="Live birth time horological scrubber"
-              min={-rangeLimit}
-              max={rangeLimit}
-              step={rangeStep}
-              value={Math.max(-rangeLimit, Math.min(rangeLimit, timeOffsetMinutes))}
-              onChange={(e) => onChangeTimeOffset(Number(e.target.value))}
-            />
-            <span className="scrubber-bar__edge mono tabular">
-              {sweep24h ? '+12h' : '+30m'}
-            </span>
-          </div>
+              {/* Atmosphere: Night Cosmos / Vellum Atlas */}
+              <div className="layers-group">
+                <span className="layers-group__label">Atmosphere</span>
+                <div className="layers-segmented" role="group" aria-label="Color atmosphere">
+                  <button
+                    type="button"
+                    className={`layers-seg-btn ${theme === 'nocturne' ? 'layers-seg-btn--active' : ''}`}
+                    aria-pressed={theme === 'nocturne'}
+                    onClick={() => onChangeTheme('nocturne')}
+                  >
+                    <Moon size={13} aria-hidden="true" />
+                    <span>Night Cosmos</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`layers-seg-btn ${theme === 'parchment' ? 'layers-seg-btn--active' : ''}`}
+                    aria-pressed={theme === 'parchment'}
+                    onClick={() => onChangeTheme('parchment')}
+                  >
+                    <Sun size={13} aria-hidden="true" />
+                    <span>Vellum Atlas</span>
+                  </button>
+                </div>
+              </div>
 
-          <div className="scrubber-bar__actions">
+              {/* Astronomical Overlays */}
+              <div className="layers-group">
+                <span className="layers-group__label">Overlays</span>
+                <div className="layers-overlay-list">
+                  <button
+                    type="button"
+                    className={`layers-toggle-row ${showTerminator ? 'layers-toggle-row--on' : ''}`}
+                    role="switch"
+                    aria-checked={showTerminator}
+                    onClick={onToggleTerminator}
+                  >
+                    <span className="layers-toggle-row__left">
+                      <Sun size={14} className="layers-toggle-row__icon" aria-hidden="true" />
+                      <span>Solar Moment</span>
+                    </span>
+                    <span
+                      className={`layers-switch ${showTerminator ? 'layers-switch--on' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`layers-toggle-row ${showParans ? 'layers-toggle-row--on' : ''}`}
+                    role="switch"
+                    aria-checked={showParans}
+                    onClick={onToggleParans}
+                  >
+                    <span className="layers-toggle-row__left">
+                      <Sparkles size={14} className="layers-toggle-row__icon" aria-hidden="true" />
+                      <span>Paran Crossings</span>
+                    </span>
+                    <span
+                      className={`layers-switch ${showParans ? 'layers-switch--on' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`layers-toggle-row ${showLocalSpace ? 'layers-toggle-row--on' : ''}`}
+                    role="switch"
+                    aria-checked={showLocalSpace}
+                    onClick={onToggleLocalSpace}
+                  >
+                    <span className="layers-toggle-row__left">
+                      <Compass size={14} className="layers-toggle-row__icon" aria-hidden="true" />
+                      <span>Local Space</span>
+                    </span>
+                    <span
+                      className={`layers-switch ${showLocalSpace ? 'layers-switch--on' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`layers-toggle-row ${showTransits ? 'layers-toggle-row--on' : ''}`}
+                    role="switch"
+                    aria-checked={showTransits}
+                    onClick={onToggleTransits}
+                  >
+                    <span className="layers-toggle-row__left">
+                      <Orbit size={14} className="layers-toggle-row__icon" aria-hidden="true" />
+                      <span>2027 Transits</span>
+                    </span>
+                    <span
+                      className={`layers-switch ${showTransits ? 'layers-switch--on' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`layers-toggle-row ${showSensitivityBands ? 'layers-toggle-row--on' : ''}`}
+                    role="switch"
+                    aria-checked={showSensitivityBands}
+                    onClick={onToggleSensitivityBands}
+                  >
+                    <span className="layers-toggle-row__left">
+                      <Layers size={14} className="layers-toggle-row__icon" aria-hidden="true" />
+                      <span>Time Bands (±15m)</span>
+                    </span>
+                    <span
+                      className={`layers-switch ${showSensitivityBands ? 'layers-switch--on' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+              </div>
+
+              {/* Collapsible Custom Planets & Angles Grid */}
+              <div className="layers-group">
+                <button
+                  type="button"
+                  className="layers-disclosure-btn"
+                  aria-expanded={customGridOpen}
+                  onClick={() => setCustomGridOpen((prev) => !prev)}
+                >
+                  <span>Planets &amp; Angles</span>
+                  <span className="layers-disclosure-btn__meta mono tabular">
+                    <span>{visiblePlanets.size * visibleAngles.size} / 40</span>
+                    {customGridOpen ? (
+                      <ChevronUp size={14} aria-hidden="true" />
+                    ) : (
+                      <ChevronDown size={14} aria-hidden="true" />
+                    )}
+                  </span>
+                </button>
+
+                {customGridOpen && (
+                  <>
+                    <div className="hud-planet-grid">
+                      {PLANET_ORDER.map((planet) => {
+                        const active = visiblePlanets.has(planet);
+                        const swatch =
+                          theme === 'parchment'
+                            ? PARCHMENT_PLANET_COLORS[planet]
+                            : PLANET_COLORS[planet].color;
+                        return (
+                          <button
+                            key={planet}
+                            type="button"
+                            className={`hud-planet-chip ${active ? 'hud-planet-chip--active' : ''}`}
+                            aria-pressed={active}
+                            onClick={() => onTogglePlanet(planet)}
+                          >
+                            <span
+                              className="hud-planet-chip__dot"
+                              style={{ backgroundColor: swatch }}
+                              aria-hidden="true"
+                            />
+                            <span>{planet}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="hud-angle-row">
+                      {ANGLE_ORDER.map((angle) => {
+                        const active = visibleAngles.has(angle);
+                        return (
+                          <button
+                            key={angle}
+                            type="button"
+                            className={`hud-angle-chip ${active ? 'hud-angle-chip--active' : ''}`}
+                            aria-pressed={active}
+                            onClick={() => onToggleAngle(angle)}
+                          >
+                            <span className="mono">{angle}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Slim Single-Row Instrument Rail */}
+          <div className="hud-instrument-rail">
+            <div className="rail-time">
+              <Clock size={13} className="accent-icon" aria-hidden="true" />
+              <span className="rail-time__clock mono tabular">{effectiveLocalTimeLabel}</span>
+              <span
+                className={`rail-time__offset mono tabular ${
+                  timeOffsetMinutes !== 0 ? 'rail-time__offset--shifted' : ''
+                }`}
+              >
+                {formatSignedMinutes(timeOffsetMinutes)}
+              </span>
+            </div>
+
+            <div className="rail-slider-wrap">
+              <span className="rail-slider-edge mono tabular">
+                {sweep24h ? '−12h' : '−30m'}
+              </span>
+              <input
+                type="range"
+                className="brass-slider"
+                aria-label="Live birth time horological scrubber"
+                min={-rangeLimit}
+                max={rangeLimit}
+                step={rangeStep}
+                value={Math.max(-rangeLimit, Math.min(rangeLimit, timeOffsetMinutes))}
+                onChange={(e) => onChangeTimeOffset(Number(e.target.value))}
+              />
+              <span className="rail-slider-edge mono tabular">
+                {sweep24h ? '+12h' : '+30m'}
+              </span>
+            </div>
+
             <button
               type="button"
-              className={`layer-pill layer-pill--xs ${sweep24h ? 'layer-pill--active' : ''}`}
+              className={`rail-mini-btn mono ${sweep24h ? 'rail-mini-btn--active' : ''}`}
               aria-pressed={sweep24h}
               onClick={onToggleSweep24h}
               title="Toggle 24-hour full Earth rotation sweep"
             >
               24h
             </button>
+
             {timeOffsetMinutes !== 0 && (
               <button
                 type="button"
-                className="layer-pill layer-pill--xs"
+                className="rail-mini-btn"
                 onClick={() => onChangeTimeOffset(0)}
                 aria-label="Reset time scrubber to exact birth time"
                 title="Reset to exact birth time"
               >
-                <RotateCcw size={11} aria-hidden="true" />
+                <RotateCcw size={12} aria-hidden="true" />
               </button>
             )}
+
+            <span className="rail-sep" aria-hidden="true" />
+
+            <button
+              type="button"
+              className={`rail-layers-btn ${layersOpen ? 'rail-layers-btn--open' : ''}`}
+              aria-expanded={layersOpen}
+              aria-haspopup="dialog"
+              onClick={() => setLayersOpen((prev) => !prev)}
+            >
+              <Layers size={14} className="accent-icon" aria-hidden="true" />
+              <span>Layers</span>
+              {extraOverlayCount > 0 && (
+                <span className="rail-layers-badge mono tabular">+{extraOverlayCount}</span>
+              )}
+            </button>
           </div>
-        </div>
-
-        <div className="layer-dock" role="group" aria-label="Astronomical map layers">
-          <button
-            type="button"
-            className="layer-pill layer-pill--proj"
-            onClick={onToggleProjection}
-            title={
-              projection === 'globe'
-                ? 'Switch to flat 2D Engraved Atlas'
-                : 'Switch to interactive 3D Celestial Globe'
-            }
-          >
-            {projection === 'globe' ? (
-              <Globe size={13} aria-hidden="true" />
-            ) : (
-              <MapIcon size={13} aria-hidden="true" />
-            )}
-            <span className="layer-pill__proj-full">
-              {projection === 'globe' ? '3D Globe' : '2D Atlas'}
-            </span>
-            <span className="layer-pill__proj-short">
-              {projection === 'globe' ? '3D' : '2D'}
-            </span>
-          </button>
-
-          <span className="layer-dock__sep" aria-hidden="true" />
-
-          <button
-            type="button"
-            className={`layer-pill ${showTerminator ? 'layer-pill--active' : ''}`}
-            aria-pressed={showTerminator}
-            onClick={onToggleTerminator}
-            title="Birth-moment Solar Terminator day/night shadow"
-          >
-            <Sun size={13} aria-hidden="true" />
-            <span>Sun</span>
-          </button>
-
-          <button
-            type="button"
-            className={`layer-pill ${showParans ? 'layer-pill--active' : ''}`}
-            aria-pressed={showParans}
-            onClick={onToggleParans}
-            title="Planetary Paran latitude crossing nodes"
-          >
-            <Sparkles size={13} aria-hidden="true" />
-            <span>Parans</span>
-          </button>
-
-          <button
-            type="button"
-            className={`layer-pill ${showLocalSpace ? 'layer-pill--active' : ''}`}
-            aria-pressed={showLocalSpace}
-            onClick={onToggleLocalSpace}
-            title="Local Space horizon azimuth compass rays"
-          >
-            <Compass size={13} aria-hidden="true" />
-            <span>Local</span>
-          </button>
-
-          <button
-            type="button"
-            className={`layer-pill ${showTransits ? 'layer-pill--active' : ''}`}
-            aria-pressed={showTransits}
-            onClick={onToggleTransits}
-            title="2027 outer-planet live transit lines"
-          >
-            <Orbit size={13} aria-hidden="true" />
-            <span>2027</span>
-          </button>
-
-          <button
-            type="button"
-            className={`layer-pill ${showSensitivityBands ? 'layer-pill--active' : ''}`}
-            aria-pressed={showSensitivityBands}
-            onClick={onToggleSensitivityBands}
-            title="Birth-time uncertainty corridor bands (±15m)"
-          >
-            <Layers size={13} aria-hidden="true" />
-            <span>Bands</span>
-          </button>
         </div>
       </div>
     </div>

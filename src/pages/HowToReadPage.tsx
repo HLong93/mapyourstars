@@ -588,7 +588,7 @@ export function HowToReadPage(props: SeoPageProps = {}) {
               An astrocartography map projects the ten classical celestial bodies at the exact
               instant of birth onto Earth&rsquo;s surface—tracing forty lines where each body stood
               overhead, underfoot, rising, or setting. This field guide walks through the four
-              primary angles, orb distance, birth-time sensitivity, and the deeper V2 layers:
+              primary angles, orb distance, birth-time sensitivity, and deeper celestial layers:
               paran crossings, relocated charts, local space azimuths, the solar terminator, and
               2027 outer-planet transits.
             </p>
@@ -1219,7 +1219,9 @@ export function HowToReadPage(props: SeoPageProps = {}) {
                       <td className="num">
                         {c.minScore}–{c.maxScore}
                       </td>
-                      <td className="num">{c.scoreSpread} pts</td>
+                      <td className="num">
+                        {c.scoreSpread} {c.scoreSpread === 1 ? 'pt' : 'pts'}
+                      </td>
                       <td
                         style={{
                           color:

@@ -37,11 +37,24 @@ interface TopBarProps {
 }
 
 const NAV_ITEMS: { route: AppRoute; label: string }[] = [
-  { route: '/', label: 'Atlas' },
-  { route: '/how-to-read-astrocartography-map', label: 'How to Read' },
-  { route: '/sample-report', label: 'Sample Report' },
-  { route: '/methodology', label: 'Methodology' },
+  { route: '/how-to-read-astrocartography-map', label: 'Guide' },
+  { route: '/sample-report', label: 'Sample' },
+  { route: '/methodology', label: 'Method' },
 ];
+
+const MONTHS_SHORT = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+function formatEditorialDate(isoDate: string): string {
+  const parts = isoDate.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return isoDate;
+  const [y, m, d] = parts;
+  const mon = MONTHS_SHORT[m - 1];
+  if (!mon) return isoDate;
+  return `${mon} ${d}, ${y}`;
+}
 
 export function TopBar({
   currentRoute,
@@ -101,6 +114,7 @@ export function TopBar({
 
   const isStudioFloating = currentRoute === '/' && atlasMode === 'studio';
   const isArrivalOverlay = currentRoute === '/' && atlasMode === 'arrival';
+  const formattedDate = formatEditorialDate(birthInput.birthDate);
 
   return (
     <header
@@ -121,36 +135,45 @@ export function TopBar({
             viewBox="0 0 28 28"
             fill="none"
             stroke="currentColor"
-            strokeWidth="1.25"
+            strokeWidth="1.2"
             aria-hidden="true"
           >
             <circle cx="14" cy="14" r="11.2" strokeOpacity="0.82" />
             <circle cx="14" cy="14" r="6.8" strokeOpacity="0.45" strokeDasharray="2 2.4" />
-            <ellipse cx="14" cy="14" rx="11.2" ry="4.4" transform="rotate(-24 14 14)" strokeOpacity="0.55" />
+            <ellipse
+              cx="14"
+              cy="14"
+              rx="11.2"
+              ry="4.2"
+              transform="rotate(-24 14 14)"
+              strokeOpacity="0.52"
+            />
             <path d="M14 1.8v4.2M14 22v4.2M1.8 14h4.2M22 14h4.2" />
-            <circle cx="14" cy="14" r="2.1" fill="currentColor" stroke="none" />
+            <circle cx="14" cy="14" r="2" fill="currentColor" stroke="none" />
           </svg>
           <span className="brand-mark__name">MapYourStars</span>
         </a>
 
         {isStudioFloating && (
-          <button
-            type="button"
-            className={`birth-pill ${editPopoverOpen ? 'birth-pill--open' : ''}`}
-            onClick={onToggleEditPopover}
-            aria-expanded={editPopoverOpen}
-            aria-label="Edit active birth chart"
-            title="Edit birth date, time, or birthplace"
-          >
-            <CalendarClock size={14} className="birth-pill__icon" aria-hidden="true" />
-            <span className="birth-pill__primary">{activeChartLabel}</span>
-            <span className="birth-pill__sep" aria-hidden="true">·</span>
-            <span className="birth-pill__meta mono tabular">
-              {birthInput.birthDate} {birthInput.birthTime}
-            </span>
-          </button>
+          <>
+            <span className="topbar__divider" aria-hidden="true" />
+            <button
+              type="button"
+              className={`birth-signature ${editPopoverOpen ? 'birth-signature--open' : ''}`}
+              onClick={onToggleEditPopover}
+              aria-expanded={editPopoverOpen}
+              aria-label="Edit active birth record"
+              title="Edit birth date, time, or birthplace"
+            >
+              <span className="birth-signature__name">{activeChartLabel}</span>
+              <span className="birth-signature__sep" aria-hidden="true">·</span>
+              <span className="birth-signature__date">{formattedDate}</span>
+            </button>
+          </>
         )}
+      </div>
 
+      <div className="topbar__right">
         <nav className="topbar__nav" aria-label="Primary">
           {NAV_ITEMS.map((item) => (
             <a
@@ -164,27 +187,10 @@ export function TopBar({
             </a>
           ))}
         </nav>
-      </div>
-
-      <div className="topbar__right">
-        <button
-          type="button"
-          className="icon-pill"
-          onClick={onToggleTheme}
-          aria-label={
-            theme === 'nocturne'
-              ? 'Switch to Parchment engraved atlas theme'
-              : 'Switch to Nocturne celestial observatory theme'
-          }
-          title={theme === 'nocturne' ? 'Parchment theme' : 'Nocturne theme'}
-        >
-          {theme === 'nocturne' ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />}
-          <span className="icon-pill__text">{theme === 'nocturne' ? 'Parchment' : 'Nocturne'}</span>
-        </button>
 
         <button
           type="button"
-          className={`icon-pill icon-pill--square topbar__audio-btn ${audioEnabled ? 'icon-pill--active' : ''}`}
+          className={`topbar__icon-btn topbar__audio-btn ${audioEnabled ? 'topbar__icon-btn--active' : ''}`}
           onClick={onToggleAudio}
           aria-pressed={audioEnabled}
           aria-label={audioEnabled ? 'Mute observatory chimes' : 'Enable subtle observatory chimes'}
@@ -194,18 +200,18 @@ export function TopBar({
         </button>
 
         {currentRoute === '/' ? (
-          <button type="button" className="btn btn--brass btn--sm" onClick={onOpenPoster}>
+          <button type="button" className="topbar__print-btn" onClick={onOpenPoster}>
             <Download size={13} aria-hidden="true" />
-            <span className="btn__label-desktop">Export Poster</span>
-            <span className="btn__label-mobile">Poster</span>
+            <span className="btn__label-desktop">Save Print</span>
+            <span className="btn__label-mobile">Print</span>
           </button>
         ) : (
           <button
             type="button"
-            className="btn btn--brass btn--sm"
+            className="topbar__print-btn"
             onClick={() => onNavigate('/')}
           >
-            Open 3D Globe
+            <span>Open Atlas</span>
           </button>
         )}
 
@@ -225,7 +231,7 @@ export function TopBar({
           {isStudioFloating && (
             <button
               type="button"
-              className="mobile-nav-drawer__chart"
+              className="mobile-nav-drawer__action mobile-nav-drawer__action--accent"
               onClick={() => {
                 setMobileMenuOpen(false);
                 onToggleEditPopover();
@@ -233,10 +239,11 @@ export function TopBar({
             >
               <CalendarClock size={15} aria-hidden="true" />
               <span>
-                Edit chart: {activeChartLabel} ({birthInput.birthDate})
+                {activeChartLabel} · {formattedDate}
               </span>
             </button>
           )}
+
           {NAV_ITEMS.map((item) => (
             <a
               key={item.route}
@@ -248,25 +255,39 @@ export function TopBar({
               {item.label}
             </a>
           ))}
+
           <button
             type="button"
-            className="mobile-nav-drawer__audio"
+            className="mobile-nav-drawer__action"
+            onClick={() => {
+              onToggleTheme();
+              setMobileMenuOpen(false);
+            }}
+          >
+            {theme === 'nocturne' ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
+            <span>Atmosphere: {theme === 'nocturne' ? 'Night Cosmos' : 'Vellum Atlas'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="mobile-nav-drawer__action"
             onClick={onToggleAudio}
             aria-pressed={audioEnabled}
           >
             {audioEnabled ? <Volume2 size={15} aria-hidden="true" /> : <VolumeX size={15} aria-hidden="true" />}
             <span>Observatory chimes: {audioEnabled ? 'On' : 'Muted'}</span>
           </button>
+
           {isStudioFloating && (
             <button
               type="button"
-              className="mobile-nav-drawer__return"
+              className="mobile-nav-drawer__action"
               onClick={() => {
                 setMobileMenuOpen(false);
                 onReturnToArrival();
               }}
             >
-              Back to welcome story
+              Return to arrival story
             </button>
           )}
         </nav>
