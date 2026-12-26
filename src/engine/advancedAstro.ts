@@ -6,17 +6,26 @@ import {
   distanceToLineKm,
   normalizeLon,
   orbWeight,
+  scoreCity,
   splitAtAntimeridian,
 } from './astrocartography';
 import type {
+  Angle,
+  CautionCityResult,
+  ChartSignature,
+  CityLocation,
+  CityScoreResult,
+  LineInfluence,
   LngLat,
   LocalSpaceRay,
+  MysteryTeaser,
   ParanCrossing,
   Planet,
   PlanetaryLine,
   RelocatedChartResult,
   RelocatedPlanetPosition,
   SolarTerminatorResult,
+  TimingHighlight,
   TransitActivation,
   ZodiacSign,
 } from './types';
@@ -613,4 +622,749 @@ export function computeGreatCircleArc(
   }
 
   return splitAtAntimeridian(points);
+}
+
+const CAUTION_ORB_KM = 260;
+const CORE_CAUTION_ORB_KM = 65;
+const CORE_CAUTION_SCORE_CEILING = 62;
+const POWER_CITY_SCORE_THRESHOLD = 72;
+const TIMING_REGIONAL_ORB_KM = 500;
+
+const HARMONIOUS_SIGNATURE_PLANETS = new Set<Planet>([
+  'Sun',
+  'Venus',
+  'Jupiter',
+  'Moon',
+  'Mercury',
+]);
+
+const TENSION_PLANETS: readonly Planet[] = ['Saturn', 'Pluto', 'Mars'] as const;
+
+const TENSION_PLANET_WEIGHT: Partial<Record<Planet, number>> = {
+  Pluto: 1.0,
+  Saturn: 0.94,
+  Mars: 0.86,
+};
+
+const TENSION_ANGLE_WEIGHT: Record<Angle, number> = {
+  MC: 1.08,
+  ASC: 1.04,
+  DSC: 0.98,
+  IC: 0.94,
+};
+
+const CAUTION_COPY: Record<
+  string,
+  { headline: string; note: (km: number) => string }
+> = {
+  'Saturn-MC': {
+    headline: 'Structure over shortcuts',
+    note: (km) =>
+      `Saturn tracks ${km} km from your Midheaven here — ambition feels sharper, so favor steady craft, realistic timelines, and protected rest.`,
+  },
+  'Saturn-IC': {
+    headline: 'Deep roots, measured pace',
+    note: (km) =>
+      `Saturn sits ${km} km from your IC line — home life invites quiet discipline and honest boundaries rather than rushing comfort.`,
+  },
+  'Saturn-ASC': {
+    headline: 'Earned confidence zone',
+    note: (km) =>
+      `Saturn passes ${km} km from your Ascendant — expectations can feel heightened, rewarding patience, clarity, and self-respect.`,
+  },
+  'Saturn-DSC': {
+    headline: 'Intentional commitments',
+    note: (km) =>
+      `Saturn runs ${km} km from your Descendant — relationships lean toward accountability and depth, inviting clear agreements from the start.`,
+  },
+  'Pluto-MC': {
+    headline: 'High-stakes reinvention',
+    note: (km) =>
+      `Pluto tracks ${km} km from your Midheaven — public direction carries extra intensity, best navigated with transparency and strategic patience.`,
+  },
+  'Pluto-IC': {
+    headline: 'Quiet inner reset',
+    note: (km) =>
+      `Pluto lies ${km} km from your IC line — emotional patterns surface faster here, creating room for grounded reflection and deliberate change.`,
+  },
+  'Pluto-ASC': {
+    headline: 'Magnetic personal shift',
+    note: (km) =>
+      `Pluto passes ${km} km from your Ascendant — presence feels unmistakable; protect your autonomy and let growth unfold on your own cadence.`,
+  },
+  'Pluto-DSC': {
+    headline: 'Transformative dynamics',
+    note: (km) =>
+      `Pluto runs ${km} km from your Descendant — partnerships invite honesty over politeness, rewarding calm boundaries and mutual respect.`,
+  },
+  'Mars-MC': {
+    headline: 'Fast-moving pressure',
+    note: (km) =>
+      `Mars tracks ${km} km from your Midheaven — drive runs high and friction flares quickly, so direct energy into clear priorities and cool pacing.`,
+  },
+  'Mars-IC': {
+    headline: 'Restless home frequency',
+    note: (km) =>
+      `Mars lies ${km} km from your IC line — domestic rhythm feels brisk; anchor routines with movement, fresh air, and unhurried evenings.`,
+  },
+  'Mars-ASC': {
+    headline: 'Bold friction & momentum',
+    note: (km) =>
+      `Mars passes ${km} km from your Ascendant — initiative spikes alongside impatience, so pause briefly before reacting to small setbacks.`,
+  },
+  'Mars-DSC': {
+    headline: 'Candid mirror energy',
+    note: (km) =>
+      `Mars runs ${km} km from your Descendant — conversations can be direct and energizing; listen for shared intent before defending a point.`,
+  },
+};
+
+/**
+ * Deterministically identifies curated destinations (tier !== 'unfiltered') sitting
+ * closest to high-intensity Saturn, Pluto, or Mars lines within 260 km.
+ * Excludes any IDs in `excludeCityIds` and filters out high-resonance power cities
+ * (`overallScore >= 72`) so Caution Zones stay distinct from top matches.
+ * Prefers distinct planet-angle pairs across returned cards.
+ */
+export function computeCautionCities(
+  lines: PlanetaryLine[],
+  cities: CityLocation[],
+  count: number = 3,
+  excludeCityIds?: ReadonlySet<string>,
+): CautionCityResult[] {
+  if (count <= 0 || lines.length === 0 || cities.length === 0) return [];
+
+  const tensionSet = new Set<Planet>(TENSION_PLANETS);
+  const tensionLines = lines.filter((line) => tensionSet.has(line.planet));
+  if (tensionLines.length === 0) return [];
+
+  const candidates: CautionCityResult[] = [];
+
+  for (const city of cities) {
+    if (city.tier === 'unfiltered') continue;
+    if (excludeCityIds?.has(city.id)) continue;
+
+    let bestLine: PlanetaryLine | null = null;
+    let bestDist = Infinity;
+    let bestIntensity = -1;
+    let matchCount = 0;
+
+    for (const line of tensionLines) {
+      const dist = distanceToLineKm(city.lat, city.lon, line);
+      if (dist > CAUTION_ORB_KM) continue;
+
+      matchCount += 1;
+      const w = orbWeight(dist, CAUTION_ORB_KM);
+      const planetW = TENSION_PLANET_WEIGHT[line.planet] ?? 0.85;
+      const angleW = TENSION_ANGLE_WEIGHT[line.angle];
+      const intensity = w * planetW * angleW;
+
+      if (
+        intensity > bestIntensity ||
+        (Math.abs(intensity - bestIntensity) < 1e-9 && dist < bestDist)
+      ) {
+        bestIntensity = intensity;
+        bestDist = dist;
+        bestLine = line;
+      }
+    }
+
+    if (!bestLine) continue;
+
+    const cityScore = scoreCity(lines, city);
+    if (cityScore.overallScore >= POWER_CITY_SCORE_THRESHOLD) continue;
+
+    const roundedDist = Number(bestDist.toFixed(1));
+    const dominantLine: LineInfluence =
+      cityScore.influences.find((inf) => inf.lineId === bestLine!.id) ?? {
+        lineId: bestLine.id,
+        planet: bestLine.planet,
+        angle: bestLine.angle,
+        distanceKm: roundedDist,
+        orbWeight: Number(orbWeight(bestDist, ORB_MAX_KM).toFixed(4)),
+        contributions: {},
+        polarity: 'dynamic',
+      };
+
+    const cappedPeak = clamp(bestIntensity, 0, 1);
+    const stackingBonus = Math.min(0.06, Math.max(0, matchCount - 1) * 0.03);
+    const frictionScore = Math.round(clamp((0.30 + 0.62 * cappedPeak + stackingBonus) * 100, 1, 98));
+
+    const copy = CAUTION_COPY[`${bestLine.planet}-${bestLine.angle}`] ?? {
+      headline: 'High-intensity growth zone',
+      note: (km: number) =>
+        `${bestLine!.planet} passes ${km} km from your ${bestLine!.angle} line — move deliberately here and leave room for reflection.`,
+    };
+
+    candidates.push({
+      city,
+      frictionScore,
+      dominantLine,
+      headline: copy.headline,
+      cautionNote: copy.note(Math.round(dominantLine.distanceKm)),
+    });
+  }
+
+  candidates.sort(
+    (a, b) =>
+      b.frictionScore - a.frictionScore ||
+      a.dominantLine.distanceKm - b.dominantLine.distanceKm ||
+      a.city.id.localeCompare(b.city.id),
+  );
+
+  // Prefer distinct planet-angle pairs across returned cards so copy never repeats unnecessarily.
+  const picked: CautionCityResult[] = [];
+  const usedIds = new Set<string>();
+  const usedLineIds = new Set<string>();
+
+  for (const cand of candidates) {
+    if (picked.length >= count) break;
+    if (usedLineIds.has(cand.dominantLine.lineId)) continue;
+    usedLineIds.add(cand.dominantLine.lineId);
+    usedIds.add(cand.city.id);
+    picked.push(cand);
+  }
+
+  if (picked.length < count) {
+    for (const cand of candidates) {
+      if (picked.length >= count) break;
+      if (usedIds.has(cand.city.id)) continue;
+      usedIds.add(cand.city.id);
+      picked.push(cand);
+    }
+  }
+
+  return picked;
+}
+
+const SIGNATURE_HEADLINES: Record<Planet, Partial<Record<Angle, string>>> = {
+  Sun: {
+    MC: 'Built for Visible Leadership',
+    IC: 'Warmth Anchored at the Core',
+    ASC: 'Radiant Personal Momentum',
+    DSC: 'Energized by Shared Light',
+  },
+  Moon: {
+    MC: 'Public Instinct & Empathy',
+    IC: 'Anchored by Restorative Belonging',
+    ASC: 'Guided by Emotional Rhythm',
+    DSC: 'Attuned Through Close Ties',
+  },
+  Mercury: {
+    MC: 'Wired for Ideas & Exchange',
+    IC: 'Curious Minds, Calm Base',
+    ASC: 'Agile Voice in Motion',
+    DSC: 'Connected by Sharp Dialogue',
+  },
+  Venus: {
+    MC: 'Crafted for Taste & Resonance',
+    IC: 'Beauty Shaped From Home',
+    ASC: 'Graceful Magnetic Presence',
+    DSC: 'Drawn to Magnetic Partnerships',
+  },
+  Mars: {
+    MC: 'Driven by Bold Execution',
+    IC: 'Restless Energy, Grounded Root',
+    ASC: 'Direct Momentum on Arrival',
+    DSC: 'Sharpened Through Candor',
+  },
+  Jupiter: {
+    MC: 'Built for Broad Horizons',
+    IC: 'Generous Space to Grow',
+    ASC: 'Expansive First Impressions',
+    DSC: 'Elevated by Open Alliances',
+  },
+  Saturn: {
+    MC: 'Crafted for Lasting Mastery',
+    IC: 'Steady Foundations First',
+    ASC: 'Composed Under Pressure',
+    DSC: 'Grounded in Clear Commitments',
+  },
+  Uranus: {
+    MC: 'Original Paths Over Convention',
+    IC: 'Reimagining What Home Means',
+    ASC: 'Fresh Perspective on Contact',
+    DSC: 'Sparked by Unconventional Bonds',
+  },
+  Neptune: {
+    MC: 'Guided by Creative Vision',
+    IC: 'Soft Tides & Quiet Wonder',
+    ASC: 'Poetic Atmospheric Sensitivity',
+    DSC: 'Dream-Led Human Resonance',
+  },
+  Pluto: {
+    MC: 'Focused on Deep Reinvention',
+    IC: 'Transforming Private Roots',
+    ASC: 'Unmistakable Quiet Intensity',
+    DSC: 'Catalyzed by Honest Depth',
+  },
+};
+
+function formatMeridianLabel(lonDeg: number): string {
+  const rounded = Math.round(normalizeLon(lonDeg));
+  if (rounded === 0) return '0°';
+  if (rounded === 180 || rounded === -180) return '180°';
+  return rounded > 0 ? `${rounded}°E` : `${Math.abs(rounded)}°W`;
+}
+
+function circularMeanLon(lons: number[]): number {
+  let sinSum = 0;
+  let cosSum = 0;
+  for (const lon of lons) {
+    const r = lon * DEG2RAD;
+    sinSum += Math.sin(r);
+    cosSum += Math.cos(r);
+  }
+  if (Math.hypot(sinSum, cosSum) < 1e-6) return lons[0] ?? 0;
+  return normalizeLon(Math.atan2(sinSum, cosSum) * RAD2DEG);
+}
+
+function inferLongitudeCorridor(lonDeg: number): string {
+  const lon = normalizeLon(lonDeg);
+  if (lon >= -25 && lon <= 40) return 'Europe–Africa Meridian';
+  if (lon > 40 && lon <= 95) return 'Indian Ocean & Eurasia Meridian';
+  if (lon > 95 && lon <= 165) return 'Asia–Pacific Meridian';
+  if (lon > 165 || lon < -140) return 'Pacific Rim Meridian';
+  return 'Americas Meridian';
+}
+
+/**
+ * Synthesizes a bespoke personal sky signature from the user's actual ranked cities,
+ * dominant planetary corridor, high-resonance power-city count, caution count, and parans.
+ */
+export function computeChartSignature(
+  lines: PlanetaryLine[],
+  rankedCities: CityScoreResult[],
+  parans: ParanCrossing[],
+): ChartSignature {
+  const powerCityCount = rankedCities.filter(
+    (c) => c.overallScore >= POWER_CITY_SCORE_THRESHOLD,
+  ).length;
+
+  // Count core high-intensity caution zones (<= 125 km from Saturn/Pluto/Mars & score < 68)
+  // so signature metrics feel grounded and realistic rather than inflated.
+  const tensionSet = new Set<Planet>(TENSION_PLANETS);
+  const tensionLines = lines.filter((line) => tensionSet.has(line.planet));
+  let cautionCityCount = 0;
+  for (const entry of rankedCities) {
+    if (entry.city.tier === 'unfiltered') continue;
+    if (entry.overallScore >= CORE_CAUTION_SCORE_CEILING) continue;
+    const isCoreCaution = tensionLines.some(
+      (line) => distanceToLineKm(entry.city.lat, entry.city.lon, line) <= CORE_CAUTION_ORB_KM,
+    );
+    if (isCoreCaution) cautionCityCount += 1;
+  }
+  const paranCount = parans.length;
+
+  const tally = new Map<string, { planet: Planet; angle: Angle; weight: number }>();
+  const topSlice = rankedCities.slice(0, 5);
+
+  topSlice.forEach((entry, idx) => {
+    const rankWeight = 6 - idx;
+    for (const inf of entry.influences) {
+      const toneBoost = HARMONIOUS_SIGNATURE_PLANETS.has(inf.planet) ? 1.5 : 1.0;
+      const contrib = rankWeight * inf.orbWeight * toneBoost;
+      const prev = tally.get(inf.lineId);
+      if (prev) {
+        prev.weight += contrib;
+      } else {
+        tally.set(inf.lineId, {
+          planet: inf.planet,
+          angle: inf.angle,
+          weight: contrib,
+        });
+      }
+    }
+  });
+
+  let dominantPlanet: Planet = 'Sun';
+  let dominantAngle: Angle = 'MC';
+
+  if (tally.size > 0) {
+    const sorted = [...tally.entries()].sort(
+      (a, b) => b[1].weight - a[1].weight || a[0].localeCompare(b[0]),
+    );
+    dominantPlanet = sorted[0][1].planet;
+    dominantAngle = sorted[0][1].angle;
+  } else if (rankedCities[0]?.closestLine) {
+    dominantPlanet = rankedCities[0].closestLine.planet;
+    dominantAngle = rankedCities[0].closestLine.angle;
+  } else if (lines[0]) {
+    dominantPlanet = lines[0].planet;
+    dominantAngle = lines[0].angle;
+  }
+
+  const domLine = lines.find(
+    (l) => l.planet === dominantPlanet && l.angle === dominantAngle,
+  );
+
+  let meridianLon = 0;
+  if (domLine && (domLine.angle === 'MC' || domLine.angle === 'IC')) {
+    const subLon = (domLine.raHours - domLine.gmstHours) * 15;
+    meridianLon = normalizeLon(subLon + (domLine.angle === 'IC' ? 180 : 0));
+  } else if (topSlice.length > 0) {
+    meridianLon = circularMeanLon(topSlice.slice(0, 3).map((c) => c.city.lon));
+  } else if (domLine) {
+    const subLon = (domLine.raHours - domLine.gmstHours) * 15;
+    meridianLon = normalizeLon(subLon + (domLine.angle === 'ASC' ? -90 : 90));
+  }
+
+  const continentCounts = new Map<string, number>();
+  for (const entry of rankedCities.slice(0, 3)) {
+    const c = entry.city.continent;
+    if (!c) continue;
+    continentCounts.set(c, (continentCounts.get(c) ?? 0) + 1);
+  }
+  const sortedContinents = [...continentCounts.entries()].sort(
+    (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+  );
+
+  let primaryCorridor: string;
+  if (sortedContinents.length > 0 && sortedContinents[0][1] >= 2) {
+    primaryCorridor = `${sortedContinents[0][0]} Corridor (${formatMeridianLabel(meridianLon)})`;
+  } else if (sortedContinents.length >= 2) {
+    primaryCorridor = `${sortedContinents[0][0]} – ${sortedContinents[1][0]} Arc`;
+  } else {
+    primaryCorridor = `${inferLongitudeCorridor(meridianLon)} (${formatMeridianLabel(meridianLon)})`;
+  }
+
+  const headline =
+    SIGNATURE_HEADLINES[dominantPlanet]?.[dominantAngle] ??
+    `Led by ${dominantPlanet} ${dominantAngle}`;
+
+  const powerWord = powerCityCount === 1 ? 'city' : 'cities';
+  const cautionWord = cautionCityCount === 1 ? 'zone' : 'zones';
+  const paranWord = paranCount === 1 ? 'crossing' : 'crossings';
+
+  const subline = `Your ${dominantPlanet} ${dominantAngle} signature highlights ${powerCityCount} high-resonance ${powerWord} along the ${primaryCorridor}, balanced by ${cautionCityCount} high-intensity ${cautionWord} and ${paranCount} latitude ${paranWord}.`;
+
+  return {
+    headline,
+    subline,
+    dominantPlanet,
+    dominantAngle,
+    primaryCorridor,
+    powerCityCount,
+    cautionCityCount,
+    paranCount,
+  };
+}
+
+const TIMING_QUARTERS_2026_2027: readonly string[] = [
+  'Q3 2026',
+  'Q4 2026',
+  'Q1 2027',
+  'Q2 2027',
+  'Q3 2027',
+  'Q4 2027',
+] as const;
+
+const OUTER_PLANET_QUARTER_PREF: Partial<Record<Planet, number>> = {
+  Jupiter: 0,
+  Saturn: 1,
+  Uranus: 2,
+  Neptune: 3,
+  Pluto: 4,
+};
+
+const TIMING_THEME_BY_PLANET: Partial<Record<Planet, string>> = {
+  Jupiter: 'reflective window for expansion, learning, and open doors',
+  Saturn: 'steady stretch for long-term commitments and craft',
+  Uranus: 'agile period for fresh routines and unexpected turns',
+  Neptune: 'imaginative phase favoring rest, art, and intuition',
+  Pluto: 'focused chapter for editing priorities and deep renewal',
+};
+
+const TIMING_ANGLE_THEME: Record<Angle, string> = {
+  MC: 'shaping public direction and career visibility',
+  IC: 'anchoring home base and restorative rhythms',
+  ASC: 'resetting personal pace and first impressions',
+  DSC: 'refining key partnerships and collaborative flow',
+};
+
+/**
+ * Computes up to 3 concrete 2026–2027 outer-planet timing highlights matching
+ * the user's top cities using real `scoreCityTransits` proximity.
+ * Prioritizes 3 distinct outer planets across distinct cities before repeating any planet.
+ */
+export function computeTimingHighlights(
+  transitLines: PlanetaryLine[],
+  topCities: CityScoreResult[],
+): TimingHighlight[] {
+  if (transitLines.length === 0 || topCities.length === 0) return [];
+
+  interface Candidate {
+    cityName: string;
+    planet: Planet;
+    angle: Angle;
+    distanceKm: number;
+    orbWeight: number;
+    tier: 'in-orb' | 'regional' | 'distant';
+  }
+
+  const inOrbCandidates: Candidate[] = [];
+  const regionalCandidates: Candidate[] = [];
+  const distantCandidates: Candidate[] = [];
+
+  for (const entry of topCities) {
+    const activations = scoreCityTransits(transitLines, entry.city.lat, entry.city.lon);
+    const seenIds = new Set<string>();
+    for (const act of activations) {
+      seenIds.add(`${act.planet}-${act.angle}`);
+      inOrbCandidates.push({
+        cityName: entry.city.name,
+        planet: act.planet,
+        angle: act.angle,
+        distanceKm: act.distanceKm,
+        orbWeight: act.orbWeight,
+        tier: 'in-orb',
+      });
+    }
+
+    for (const line of transitLines) {
+      if (seenIds.has(line.id)) continue;
+      const dist = distanceToLineKm(entry.city.lat, entry.city.lon, line);
+      const roundedDist = Number(dist.toFixed(1));
+      if (dist <= TIMING_REGIONAL_ORB_KM) {
+        regionalCandidates.push({
+          cityName: entry.city.name,
+          planet: line.planet,
+          angle: line.angle,
+          distanceKm: roundedDist,
+          orbWeight: 0,
+          tier: 'regional',
+        });
+      } else {
+        distantCandidates.push({
+          cityName: entry.city.name,
+          planet: line.planet,
+          angle: line.angle,
+          distanceKm: roundedDist,
+          orbWeight: 0,
+          tier: 'distant',
+        });
+      }
+    }
+  }
+
+  inOrbCandidates.sort(
+    (a, b) =>
+      b.orbWeight - a.orbWeight ||
+      a.distanceKm - b.distanceKm ||
+      a.cityName.localeCompare(b.cityName) ||
+      a.planet.localeCompare(b.planet),
+  );
+
+  const byDistance = (a: Candidate, b: Candidate) =>
+    a.distanceKm - b.distanceKm ||
+    a.cityName.localeCompare(b.cityName) ||
+    a.planet.localeCompare(b.planet);
+
+  regionalCandidates.sort(byDistance);
+  distantCandidates.sort(byDistance);
+
+  const chosen: Candidate[] = [];
+  const usedKeys = new Set<string>();
+  const usedPlanets = new Set<Planet>();
+  const usedCities = new Set<string>();
+
+  const tryPick = (
+    pool: Candidate[],
+    requireUniquePlanet: boolean,
+    requireUniqueCity: boolean,
+  ) => {
+    for (const cand of pool) {
+      if (chosen.length >= 3) return;
+      const key = `${cand.cityName}|${cand.planet}|${cand.angle}`;
+      if (usedKeys.has(key)) continue;
+      if (requireUniquePlanet && usedPlanets.has(cand.planet)) continue;
+      if (requireUniqueCity && usedCities.has(cand.cityName)) continue;
+      usedKeys.add(key);
+      usedPlanets.add(cand.planet);
+      usedCities.add(cand.cityName);
+      chosen.push(cand);
+    }
+  };
+
+  // Pass 1: prioritize 3 distinct outer planets across distinct cities (up to 500 km before repeating a planet).
+  tryPick(inOrbCandidates, true, true);
+  tryPick(regionalCandidates, true, true);
+  tryPick(distantCandidates, true, true);
+  // Pass 2: allow repeating city if fewer than 3 cities were supplied, still keeping distinct planets.
+  tryPick(inOrbCandidates, true, false);
+  tryPick(regionalCandidates, true, false);
+  tryPick(distantCandidates, true, false);
+  // Pass 3: only repeat a planet if fewer than 3 outer planets exist in `transitLines`.
+  tryPick(inOrbCandidates, false, true);
+  tryPick(regionalCandidates, false, true);
+  tryPick(inOrbCandidates, false, false);
+  tryPick(regionalCandidates, false, false);
+  tryPick(distantCandidates, false, false);
+
+  const usedQuarterIdx = new Set<number>();
+  const highlights: (TimingHighlight & { qIdx: number })[] = chosen.map((cand) => {
+    let qIdx = OUTER_PLANET_QUARTER_PREF[cand.planet] ?? 0;
+    while (usedQuarterIdx.has(qIdx) && qIdx < TIMING_QUARTERS_2026_2027.length - 1) {
+      qIdx += 1;
+    }
+    if (usedQuarterIdx.has(qIdx)) {
+      for (let i = 0; i < TIMING_QUARTERS_2026_2027.length; i++) {
+        if (!usedQuarterIdx.has(i)) {
+          qIdx = i;
+          break;
+        }
+      }
+    }
+    usedQuarterIdx.add(qIdx);
+
+    const km = Math.round(cand.distanceKm);
+    const angleTheme = TIMING_ANGLE_THEME[cand.angle];
+    const planetTheme =
+      TIMING_THEME_BY_PLANET[cand.planet] ?? 'reflective window for pacing and perspective';
+    const descriptor =
+      cand.planet === 'Saturn' && cand.angle !== 'IC'
+        ? angleTheme
+        : cand.tier === 'in-orb'
+          ? `${planetTheme}, ${angleTheme}`
+          : `${angleTheme} (${planetTheme})`;
+    const proximityPhrase =
+      cand.tier === 'distant'
+        ? `${cand.planet} ${cand.angle} near ${km} km`
+        : `${cand.planet} ${cand.angle} within ${km} km`;
+
+    return {
+      qIdx,
+      quarter: TIMING_QUARTERS_2026_2027[qIdx],
+      planet: cand.planet,
+      cityName: cand.cityName,
+      theme: `${proximityPhrase} — ${descriptor}.`,
+    };
+  });
+
+  highlights.sort((a, b) => a.qIdx - b.qIdx);
+  return highlights.map(({ quarter, planet, cityName, theme }) => ({
+    quarter,
+    planet,
+    cityName,
+    theme,
+  }));
+}
+
+function collectBlockedTokens(city: CityLocation): string[] {
+  const blocked = new Set<string>();
+  const addPhrases = [city.name, city.country];
+  for (const phrase of addPhrases) {
+    if (!phrase) continue;
+    const cleaned = phrase.toLowerCase().trim();
+    if (cleaned.length >= 3) blocked.add(cleaned);
+    for (const token of cleaned.split(/[^a-z0-9\u00c0-\u024f]+/i)) {
+      if (token.length >= 4) blocked.add(token);
+    }
+  }
+  return [...blocked];
+}
+
+function leaksCityIdentity(text: string, blockedTokens: string[]): boolean {
+  const lower = text.toLowerCase();
+  return blockedTokens.some((tok) => lower.includes(tok));
+}
+
+function scrubIdentity(text: string, blockedTokens: string[], fallback: string): string {
+  return leaksCityIdentity(text, blockedTokens) ? fallback : text;
+}
+
+function inferLatitudeRegion(lat: number): string {
+  if (lat >= 45) return 'Northern High-Latitude';
+  if (lat >= 23.5) return 'Northern Temperate Belt';
+  if (lat > -23.5) return 'Tropical Latitude Band';
+  if (lat > -45) return 'Southern Temperate Belt';
+  return 'Southern High-Latitude';
+}
+
+const LEADING_COMMON_ADJECTIVES = new Set([
+  'Four',
+  'Warm',
+  'Mild',
+  'Crisp',
+  'Dry',
+  'Cool',
+  'Hot',
+  'Soft',
+  'Brisk',
+  'Long',
+  'Bright',
+  'Humid',
+  'Temperate',
+  'Changeable',
+  'Subtropical',
+  'Tropical',
+  'Sunny',
+  'Spring-like',
+  'Year-round',
+]);
+
+function formatClimateHint(raw: string): string {
+  const trimmed = raw.trim();
+  const match = trimmed.match(/^([A-Za-z-]+)(\s.*)?$/);
+  if (match && LEADING_COMMON_ADJECTIVES.has(match[1])) {
+    return `${match[1].toLowerCase()}${match[2] ?? ''}`;
+  }
+  return trimmed;
+}
+
+/**
+ * Builds a truthful, non-spoiling mystery teaser for locked ranked destinations (#4–#10).
+ * Hints at continent, climate, vibe (preserving proper-noun casing), and exact planetary
+ * proximity without leaking city name.
+ */
+export function buildMysteryTeaser(score: CityScoreResult): MysteryTeaser {
+  const { city, influences, closestLine } = score;
+  const blocked = collectBlockedTokens(city);
+
+  const rawRegion = city.continent ? city.continent : inferLatitudeRegion(city.lat);
+  const regionLabel = scrubIdentity(rawRegion, blocked, inferLatitudeRegion(city.lat));
+
+  const safeClimate =
+    city.climate && !leaksCityIdentity(city.climate, blocked)
+      ? formatClimateHint(city.climate)
+      : null;
+  const safeVibe =
+    city.vibe && !leaksCityIdentity(city.vibe, blocked)
+      ? city.vibe.trim()
+      : null;
+
+  const badgeSeen = new Set<string>();
+  const planetBadges: { planet: Planet; angle: Angle }[] = [];
+  for (const inf of influences) {
+    const key = `${inf.planet}-${inf.angle}`;
+    if (badgeSeen.has(key)) continue;
+    badgeSeen.add(key);
+    planetBadges.push({ planet: inf.planet, angle: inf.angle });
+    if (planetBadges.length >= 3) break;
+  }
+  if (planetBadges.length === 0 && closestLine) {
+    planetBadges.push({ planet: closestLine.planet, angle: closestLine.angle });
+  }
+
+  const descriptorParts: string[] = [];
+  if (safeVibe) descriptorParts.push(safeVibe);
+  if (safeClimate) descriptorParts.push(safeClimate);
+
+  const descriptorLead =
+    descriptorParts.length > 0
+      ? descriptorParts.join(' · ')
+      : 'Distinctive atmosphere';
+
+  const proximityTail = closestLine
+    ? `your ${closestLine.planet} ${closestLine.angle} line passes ${Math.round(closestLine.distanceKm)} km away`
+    : 'mapped directly to your birth sky';
+
+  const rawHook = `${descriptorLead} — ${proximityTail}.`;
+  const hook = scrubIdentity(rawHook, blocked, `Distinctive destination — ${proximityTail}.`);
+
+  return {
+    regionLabel,
+    hook,
+    planetBadges,
+  };
 }

@@ -1,7 +1,7 @@
 /* ============================================================================
-   MapYourStars V3 — Luxury Celestial Planetarium & Archival Vellum Tokens
-   Themes: data-theme="nocturne" (Night Cosmos)
-           data-theme="parchment" (Vellum Atlas)
+   MapYourStars V4 — Tactile Luxury Horological Observatory & Archival Vellum
+   Themes: data-theme="nocturne"  (Cosmos & Orbit Midnight Obsidian)
+           data-theme="parchment" (Atelier Engraved Ivory Vellum)
    Every text/surface pair is verified >= 7:1 primary / >= 4.5:1 secondary.
    ============================================================================ */
 
@@ -9,62 +9,101 @@
 [data-theme='nocturne'] {
   color-scheme: dark;
 
-  /* Core Night Cosmos World */
+  /* Core Midnight Obsidian World */
   --bg-canvas: #050914;
-  --bg-panel: #0a1122;
-  --bg-panel-solid: #0a1224;
-  --bg-panel-glass: rgba(8, 14, 28, 0.78);
-  --bg-panel-veil: rgba(5, 9, 20, 0.68);
-  --bg-surface: rgba(16, 26, 48, 0.64);
-  --bg-elevated: rgba(12, 20, 38, 0.92);
-  --bg-input: rgba(8, 14, 28, 0.56);
-  --bg-input-focus: rgba(7, 13, 27, 0.88);
+  --bg-panel: #091020;
+  --bg-panel-solid: #0a1225;
+  --bg-panel-glass: rgba(8, 13, 27, 0.8);
+  --bg-panel-veil: rgba(5, 9, 20, 0.72);
+  --bg-surface: rgba(15, 24, 46, 0.66);
+  --bg-surface-luxe: linear-gradient(
+    180deg,
+    rgba(24, 34, 60, 0.62) 0%,
+    rgba(11, 18, 36, 0.84) 100%
+  );
+  --bg-elevated: rgba(12, 20, 38, 0.94);
+  --bg-input: rgba(7, 13, 27, 0.62);
+  --bg-input-focus: rgba(7, 13, 27, 0.92);
   --bg-land: #111a2e;
-  --bg-hover: rgba(218, 184, 116, 0.08);
-  --bg-active: rgba(218, 184, 116, 0.14);
+  --bg-hover: rgba(222, 188, 118, 0.085);
+  --bg-active: rgba(222, 188, 118, 0.15);
   --bg-subtle: rgba(155, 169, 191, 0.08);
-  --bg-backdrop: rgba(3, 6, 14, 0.78);
+  --bg-backdrop: rgba(3, 6, 14, 0.82);
 
   /* Ink Hierarchy */
-  --ink-primary: #f6f0e5;
-  --ink-secondary: #cfd7e4;
-  --ink-muted: #98a6bc;
-  --ink-placeholder: #7f8fa8;
+  --ink-primary: #f7f1e6;
+  --ink-secondary: #d2dae7;
+  --ink-muted: #9aa8be;
+  --ink-placeholder: #7e8ea8;
 
-  /* Champagne Brass Accent & Primary Button Surface */
-  --brass: #dab874;
-  --brass-soft: #c59f57;
-  --accent-btn-bg: #d9b56e;
-  --accent-btn-hover: #e5c482;
+  /* Brushed Champagne-Gold Accent & Primary Button Surface */
+  --brass: #e0be78;
+  --brass-bright: #f4dca6;
+  --brass-soft: #c49c54;
+  --accent-btn-bg: linear-gradient(180deg, #e7c783 0%, #d4ae64 100%);
+  --accent-btn-solid: #dbb76e;
+  --accent-btn-hover: linear-gradient(180deg, #f0d394 0%, #dfb970 100%);
   --accent-btn-ink: #070b14;
 
-  /* Hairlines & Structural Rules */
-  --border-brass: rgba(218, 184, 116, 0.22);
-  --border-brass-strong: rgba(218, 184, 116, 0.5);
-  --border-subtle: rgba(155, 169, 191, 0.16);
-  --border-hairline: rgba(246, 240, 229, 0.09);
+  /* Hairlines, Specular Catchlights & Structural Rules */
+  --border-brass: rgba(224, 190, 120, 0.24);
+  --border-brass-strong: rgba(224, 190, 120, 0.54);
+  --border-subtle: rgba(155, 169, 191, 0.17);
+  --border-hairline: rgba(247, 241, 230, 0.09);
+  --glass-specular: inset 0 1px 0 rgba(255, 244, 218, 0.15),
+    inset 0 -1px 0 rgba(224, 190, 120, 0.04);
+  --glass-specular-strong: inset 0 1px 0 rgba(255, 244, 218, 0.22),
+    inset 0 -1px 0 rgba(224, 190, 120, 0.08);
+  --surface-sheen: linear-gradient(
+    180deg,
+    rgba(255, 244, 218, 0.055) 0%,
+    rgba(255, 244, 218, 0.01) 36%,
+    transparent 100%
+  );
+
+  /* Brushed-Gold Radial Score Ring Tokens */
+  --ring-track: rgba(224, 190, 120, 0.16);
+  --ring-grad-start: #f5dea8;
+  --ring-grad-mid: #ddb76c;
+  --ring-grad-end: #b2873e;
+  --ring-glow: drop-shadow(0 0 7px rgba(224, 190, 120, 0.34));
+  --ring-caution-start: #f2a18c;
+  --ring-caution-end: #cc6550;
+  --ring-caution-track: rgba(224, 128, 106, 0.18);
+  --ring-b-start: #9ed8e0;
+  --ring-b-end: #609ea8;
+  --ring-b-track: rgba(130, 191, 198, 0.18);
 
   /* Observatory Semantic Tones */
   --tone-stable: #7ec4a8;
   --tone-stable-bg: rgba(126, 196, 168, 0.13);
-  --tone-medium: #dab874;
-  --tone-medium-bg: rgba(218, 184, 116, 0.14);
-  --tone-sensitive: #eb9c8e;
-  --tone-sensitive-bg: rgba(235, 156, 142, 0.14);
+  --tone-medium: #e0be78;
+  --tone-medium-bg: rgba(224, 190, 120, 0.14);
+  --tone-sensitive: #eb9a89;
+  --tone-sensitive-bg: rgba(224, 114, 92, 0.13);
+  --tone-sensitive-border: rgba(235, 154, 137, 0.32);
   --tone-accent-b: #82bfc6;
 
-  /* Atmospheric Depth */
-  --shadow-float: 0 20px 52px rgba(2, 5, 13, 0.56), 0 2px 10px rgba(2, 5, 13, 0.34);
-  --shadow-sheet: 0 -14px 44px rgba(2, 5, 13, 0.52);
-  --shadow-modal: 0 32px 84px rgba(2, 5, 13, 0.76);
+  /* Multi-Layered Atmospheric Depth */
+  --shadow-float: 0 24px 60px rgba(2, 5, 14, 0.64), 0 6px 20px rgba(2, 5, 14, 0.4),
+    0 0 0 0.5px rgba(255, 244, 218, 0.06);
+  --shadow-card: 0 12px 30px rgba(2, 5, 14, 0.42), 0 2px 6px rgba(2, 5, 14, 0.28);
+  --shadow-sheet: 0 -16px 48px rgba(2, 5, 14, 0.58);
+  --shadow-modal: 0 36px 96px rgba(2, 5, 14, 0.82), 0 8px 28px rgba(2, 5, 14, 0.52);
+
+  /* Embossed Monograph Cover Surface */
+  --monograph-cover-bg: linear-gradient(155deg, #121c34 0%, #091022 52%, #060a16 100%);
+  --monograph-page-bg: linear-gradient(180deg, rgba(16, 25, 46, 0.88) 0%, rgba(10, 17, 34, 0.96) 100%);
+  --monograph-foil: rgba(232, 198, 128, 0.42);
+  --monograph-foil-inner: rgba(232, 198, 128, 0.18);
 
   /* Arrival Scrim — gentle editorial contrast on left 42%, crystal clear over Earth on right 65%+ */
   --hero-veil-desktop: linear-gradient(
     90deg,
     rgba(5, 9, 20, 0.94) 0%,
     rgba(5, 9, 20, 0.84) 26%,
-    rgba(5, 9, 20, 0.44) 44%,
-    rgba(5, 9, 20, 0.08) 58%,
+    rgba(5, 9, 20, 0.42) 44%,
+    rgba(5, 9, 20, 0.07) 58%,
     rgba(5, 9, 20, 0) 70%
   );
   --hero-veil-bottom: linear-gradient(
@@ -75,16 +114,16 @@
   );
   --hero-veil-mobile: linear-gradient(
     180deg,
-    rgba(5, 9, 20, 0.1) 0%,
+    rgba(5, 9, 20, 0.08) 0%,
     rgba(5, 9, 20, 0.78) 68%,
     #050914 100%
   );
 
-  /* Luxury Thin Scrollbars & Selection */
-  --selection-bg: rgba(218, 184, 116, 0.28);
-  --selection-ink: #f6f0e5;
-  --scroll-thumb: rgba(218, 184, 116, 0.28);
-  --scroll-thumb-hover: rgba(218, 184, 116, 0.52);
+  /* Luxury Thin Gold Scrollbars & Selection */
+  --selection-bg: rgba(224, 190, 120, 0.28);
+  --selection-ink: #f7f1e6;
+  --scroll-thumb: rgba(224, 190, 120, 0.3);
+  --scroll-thumb-hover: rgba(244, 220, 166, 0.58);
 
   /* Bespoke Typography Stack */
   --font-display: 'Bodoni Moda', Georgia, 'Times New Roman', serif;
@@ -92,15 +131,16 @@
   --font-sans: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'Azeret Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* Geometry */
-  --radius-xs: 4px;
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
+  /* Motion & Geometry */
+  --ease-luxury: cubic-bezier(0.22, 1, 0.36, 1);
+  --radius-xs: 5px;
+  --radius-sm: 9px;
+  --radius-md: 15px;
+  --radius-lg: 20px;
   --radius-pill: 999px;
 
   --topbar-height: 58px;
-  --dossier-width: 392px;
+  --dossier-width: 404px;
 
   /* Z-index Stack */
   --z-map: 1;
@@ -115,21 +155,26 @@
 [data-theme='parchment'] {
   color-scheme: light;
 
-  /* Core Vellum Atlas World */
+  /* Core Atelier Hand-Pressed Vellum World */
   --bg-canvas: #f4ece0;
   --bg-panel: #faf5ec;
   --bg-panel-solid: #faf5ec;
-  --bg-panel-glass: rgba(250, 245, 236, 0.88);
-  --bg-panel-veil: rgba(244, 236, 224, 0.82);
+  --bg-panel-glass: rgba(251, 246, 237, 0.9);
+  --bg-panel-veil: rgba(244, 236, 224, 0.84);
   --bg-surface: rgba(235, 224, 207, 0.62);
-  --bg-elevated: rgba(253, 250, 244, 0.96);
-  --bg-input: rgba(255, 253, 249, 0.78);
+  --bg-surface-luxe: linear-gradient(
+    180deg,
+    rgba(255, 252, 246, 0.94) 0%,
+    rgba(243, 234, 219, 0.88) 100%
+  );
+  --bg-elevated: rgba(253, 250, 244, 0.97);
+  --bg-input: rgba(255, 253, 249, 0.82);
   --bg-input-focus: #ffffff;
   --bg-land: #e9decb;
-  --bg-hover: rgba(122, 88, 46, 0.07);
-  --bg-active: rgba(122, 88, 46, 0.13);
+  --bg-hover: rgba(122, 88, 46, 0.075);
+  --bg-active: rgba(122, 88, 46, 0.14);
   --bg-subtle: rgba(93, 79, 65, 0.07);
-  --bg-backdrop: rgba(28, 23, 18, 0.48);
+  --bg-backdrop: rgba(28, 22, 16, 0.5);
 
   /* Ink Hierarchy */
   --ink-primary: #1b1611;
@@ -139,16 +184,41 @@
 
   /* Antique Bronze-Gold Accent & Primary Button Surface */
   --brass: #7a582e;
+  --brass-bright: #9c7238;
   --brass-soft: #a4793c;
-  --accent-btn-bg: #744f1c;
-  --accent-btn-hover: #5e3e14;
+  --accent-btn-bg: linear-gradient(180deg, #865d24 0%, #6d4918 100%);
+  --accent-btn-solid: #744f1c;
+  --accent-btn-hover: linear-gradient(180deg, #744f1c 0%, #593a11 100%);
   --accent-btn-ink: #fbf7f0;
 
-  /* Hairlines & Engraved Rules */
-  --border-brass: rgba(122, 88, 46, 0.24);
-  --border-brass-strong: rgba(122, 88, 46, 0.52);
-  --border-subtle: rgba(93, 79, 65, 0.18);
+  /* Hairlines, Specular Ivory Catchlights & Engraved Rules */
+  --border-brass: rgba(122, 88, 46, 0.25);
+  --border-brass-strong: rgba(122, 88, 46, 0.54);
+  --border-subtle: rgba(93, 79, 65, 0.19);
   --border-hairline: rgba(27, 22, 17, 0.09);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.84),
+    inset 0 -1px 0 rgba(122, 88, 46, 0.08);
+  --glass-specular-strong: inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(122, 88, 46, 0.14);
+  --surface-sheen: linear-gradient(
+    180deg,
+    rgba(255, 254, 250, 0.68) 0%,
+    rgba(255, 254, 250, 0.12) 40%,
+    transparent 100%
+  );
+
+  /* Antique Bronze Radial Score Ring Tokens */
+  --ring-track: rgba(122, 88, 46, 0.16);
+  --ring-grad-start: #a67c3d;
+  --ring-grad-mid: #7d592c;
+  --ring-grad-end: #5a3d19;
+  --ring-glow: drop-shadow(0 1px 3px rgba(122, 88, 46, 0.22));
+  --ring-caution-start: #b54d38;
+  --ring-caution-end: #8b3220;
+  --ring-caution-track: rgba(158, 57, 41, 0.16);
+  --ring-b-start: #357988;
+  --ring-b-end: #225461;
+  --ring-b-track: rgba(40, 101, 115, 0.16);
 
   /* Archival Mineral Semantic Tones */
   --tone-stable: #24634b;
@@ -156,13 +226,21 @@
   --tone-medium: #7a582e;
   --tone-medium-bg: rgba(122, 88, 46, 0.11);
   --tone-sensitive: #9e3929;
-  --tone-sensitive-bg: rgba(158, 57, 41, 0.11);
+  --tone-sensitive-bg: rgba(158, 57, 41, 0.095);
+  --tone-sensitive-border: rgba(158, 57, 41, 0.28);
   --tone-accent-b: #286573;
 
   /* Soft Paper Shadows */
-  --shadow-float: 0 16px 40px rgba(48, 35, 20, 0.12), 0 2px 8px rgba(48, 35, 20, 0.07);
-  --shadow-sheet: 0 -10px 32px rgba(48, 35, 20, 0.14);
-  --shadow-modal: 0 24px 64px rgba(28, 23, 18, 0.24);
+  --shadow-float: 0 18px 44px rgba(48, 35, 20, 0.14), 0 4px 12px rgba(48, 35, 20, 0.08);
+  --shadow-card: 0 8px 22px rgba(48, 35, 20, 0.09), 0 1px 4px rgba(48, 35, 20, 0.06);
+  --shadow-sheet: 0 -10px 34px rgba(48, 35, 20, 0.15);
+  --shadow-modal: 0 28px 72px rgba(28, 22, 16, 0.26);
+
+  /* Embossed Monograph Cover Surface (Archival Cream Linen & Bronze Foil) */
+  --monograph-cover-bg: linear-gradient(155deg, #211a14 0%, #17120d 55%, #110d09 100%);
+  --monograph-page-bg: linear-gradient(180deg, #fdfaf3 0%, #f5ecdc 100%);
+  --monograph-foil: rgba(224, 190, 120, 0.48);
+  --monograph-foil-inner: rgba(224, 190, 120, 0.22);
 
   /* Arrival Scrim — warm archival vellum */
   --hero-veil-desktop: linear-gradient(
@@ -186,9 +264,9 @@
     #f4ece0 100%
   );
 
-  /* Luxury Thin Scrollbars & Selection */
+  /* Luxury Thin Antique Bronze Scrollbars & Selection */
   --selection-bg: rgba(122, 88, 46, 0.2);
   --selection-ink: #1b1611;
-  --scroll-thumb: rgba(122, 88, 46, 0.26);
-  --scroll-thumb-hover: rgba(122, 88, 46, 0.48);
+  --scroll-thumb: rgba(122, 88, 46, 0.28);
+  --scroll-thumb-hover: rgba(122, 88, 46, 0.52);
 }

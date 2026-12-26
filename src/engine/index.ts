@@ -34,4 +34,8 @@ export {
   computeTransitLines,
   scoreCityTransits,
   computeGreatCircleArc,
+  computeCautionCities,
+  computeChartSignature,
+  computeTimingHighlights,
+  buildMysteryTeaser,
 } from './advancedAstro';

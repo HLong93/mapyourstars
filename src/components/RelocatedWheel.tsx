@@ -1,11 +1,8 @@
 import { useMemo, useState } from 'react';
 import type { RelocatedChartResult, RelocatedPlanetPosition, ZodiacSign } from '../engine/types';
 import { ZODIAC_SIGNS } from '../engine';
-import {
-  PARCHMENT_PLANET_COLORS,
-  PLANET_COLORS,
-  PLANET_GLYPHS,
-} from '../data/interpretations';
+import { PLANET_GLYPHS } from '../data/interpretations';
+import { ATELIER_PLANET_COLORS, SILK_PLANET_COLORS } from './CelestialGlobe';
 
 export interface RelocatedWheelProps {
   chart: RelocatedChartResult;
@@ -276,7 +273,7 @@ export function RelocatedWheel({
   const rCenter = 51;
 
   const getPlanetColor = (planet: RelocatedPlanetPosition['planet']): string =>
-    isParchment ? PARCHMENT_PLANET_COLORS[planet] : PLANET_COLORS[planet].color;
+    isParchment ? ATELIER_PLANET_COLORS[planet] : SILK_PLANET_COLORS[planet];
 
   const ascPt = eclipticToXY(chart.ascLon, chart.ascLon, rBezel + 2, cx, cy);
   const dscPt = eclipticToXY(chart.dscLon, chart.ascLon, rBezel + 2, cx, cy);
@@ -344,14 +341,22 @@ export function RelocatedWheel({
           </filter>
         </defs>
 
-        {/* Outer circular observatory plate */}
+        {/* Outer circular observatory plate with brushed-gold specular rim */}
         <circle
           cx={cx}
           cy={cy}
           r={rBezel}
           fill={`url(#rw-plate-${theme})`}
           stroke={palette.brass}
-          strokeWidth={1.2}
+          strokeWidth={1.25}
+        />
+        <circle
+          cx={cx}
+          cy={cy}
+          r={rBezel - 1.5}
+          fill="none"
+          stroke={isParchment ? 'rgba(255, 250, 240, 0.55)' : 'rgba(255, 244, 218, 0.16)'}
+          strokeWidth={0.7}
         />
         <circle
           cx={cx}
