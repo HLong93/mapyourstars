@@ -177,7 +177,7 @@ function routeToTitle(route: AppRoute): string {
   }
   if (route === '/sample-report') return 'Sample Astrocartography Relocation Report | MapYourStars';
   if (route === '/methodology') return 'Astronomical Methodology, VSOP87 & Privacy | MapYourStars';
-  if (route === '/lines') return 'All 48 Astrocartography Lines Guide (12 Bodies × 4 Angles) | MapYourStars';
+  if (route === '/lines') return '48 Astrocartography Lines: ASC, DSC, MC & IC Meanings';
   if (route === '/celebrities') return 'Celebrity Astrocartography Archive (Rodden AA/A) | MapYourStars';
   if (route.startsWith('/lines/')) {
     const slug = route.slice('/lines/'.length);

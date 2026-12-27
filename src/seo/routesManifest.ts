@@ -809,10 +809,10 @@ const HOME_ROUTE: RouteMeta = {
 const LINES_HUB_ROUTE: RouteMeta = {
   path: '/lines',
   kind: 'lines-hub',
-  title: 'All 48 Astrocartography Lines: 12 Planets × 4 Angles Index | MapYourStars',
+  title: '48 Astrocartography Lines: ASC, DSC, MC & IC Meanings',
   description:
     'Interactive index of all 48 planetary lines in astrocartography—12 celestial bodies (Sun through Pluto, Chiron, and True North Node) across MC, IC, ASC, and DSC angles.',
-  canonical: `${SITE_ORIGIN}/lines`,
+  canonical: `${SITE_ORIGIN}/lines/`,
   ogType: 'website',
   changefreq: 'monthly',
   priority: '0.9',
@@ -820,13 +820,13 @@ const LINES_HUB_ROUTE: RouteMeta = {
   jsonLd: [
     buildBreadcrumb([
       { name: 'Home', path: '/' },
-      { name: 'Planetary Lines Index', path: '/lines' },
+      { name: 'Planetary Lines Index', path: '/lines/' },
     ]),
     {
       '@context': 'https://schema.org',
       '@type': 'CollectionPage',
-      name: 'All 48 Astrocartography Planetary Lines',
-      url: `${SITE_ORIGIN}/lines`,
+      name: '48 Astrocartography Lines: ASC, DSC, MC & IC Meanings',
+      url: `${SITE_ORIGIN}/lines/`,
       description:
         'Complete reference index of all 12 celestial bodies across Midheaven (MC), Imum Coeli (IC), Ascendant (ASC), and Descendant (DSC) angles.',
       hasPart: (Object.keys(PLANET_SLUG_MAP) as Planet[]).map((planet) => ({
