@@ -37,6 +37,46 @@
 
     <meta name="theme-color" content="#050914" />
 
+    <!-- The optional analytics prompt can mount before React or its stylesheet.
+         Give it the final position at first paint and keep the form and map controls clear. -->
+    <style>
+      body > aside[aria-label='Optional analytics'] {
+        padding: 10px 12px;
+        border: 1px solid #475569;
+        box-shadow: 0 10px 30px #05091450 !important;
+        max-height: 45dvh;
+        overflow: auto;
+      }
+      body > aside[aria-label='Optional analytics'] p {
+        margin: 0 0 10px !important;
+      }
+      body > aside[aria-label='Optional analytics'] button + button {
+        margin-left: 8px;
+      }
+      body > aside[aria-label='Optional analytics']:not(:has(p)) {
+        padding: 0;
+      }
+      body > aside[aria-label='Optional analytics'] {
+        left: auto !important;
+        right: 12px;
+      }
+      body:has(.studio-hud) > aside[aria-label='Optional analytics'] {
+        right: auto;
+        left: 12px !important;
+        bottom: calc(100px + env(safe-area-inset-bottom)) !important;
+      }
+      @media (max-width: 1023px) {
+        body > aside[aria-label='Optional analytics'] {
+          top: calc(var(--topbar-height, 58px) + 8px);
+          bottom: auto !important;
+        }
+        body:has(.studio-hud) > aside[aria-label='Optional analytics'] {
+          top: auto;
+          bottom: calc(170px + env(safe-area-inset-bottom)) !important;
+        }
+      }
+    </style>
+
     <!-- Bespoke Editorial & Horological Typography with non-blocking load and offline system fallbacks -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
