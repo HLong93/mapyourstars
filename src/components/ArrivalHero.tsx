@@ -12,7 +12,7 @@ import type { BirthInput, DeltaMinutes, TimezoneResolution } from '../engine/typ
 import { formatUtcOffset } from '../engine';
 import { CELEBRITY_PRESETS, PRESET_DISCLAIMER } from '../data/celebrityPresets';
 import { getCheckoutConfig, getPricingTiers } from '../lib/checkout';
-import { BirthplaceSearch, type SelectedBirthplace } from './BirthplaceSearch';
+import { BirthplaceSearch, prefetchBirthplacesIndex, type SelectedBirthplace } from './BirthplaceSearch';
 import type { AppRoute } from './TopBar';
 
 export type ChapterIntentId =
@@ -356,7 +356,10 @@ export function ArrivalHero({
                         : undefined
                     }
                     value={birthInput.birthDate}
-                    onFocus={() => setDateFocused(true)}
+                    onFocus={() => {
+                      setDateFocused(true);
+                      if (!hasCity) prefetchBirthplacesIndex();
+                    }}
                     onBlur={() => setDateFocused(false)}
                     onChange={(e) => {
                       setMissingField(null);
@@ -398,7 +401,10 @@ export function ArrivalHero({
                         : undefined
                     }
                     value={birthInput.birthTime}
-                    onFocus={() => setTimeFocused(true)}
+                    onFocus={() => {
+                      setTimeFocused(true);
+                      if (!hasCity) prefetchBirthplacesIndex();
+                    }}
                     onBlur={() => setTimeFocused(false)}
                     onChange={(e) => {
                       setMissingField(null);

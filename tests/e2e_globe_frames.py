@@ -84,7 +84,13 @@ def check(browser, url, width, height):
         page.evaluate("window.scrollTo({top:0, behavior:'instant'})")
         page.wait_for_function("n => frameMeter.times.length > n + 5", arg=count, timeout=5000)
         assert page.evaluate("frameMeter.peak") == 1
-        print(f"{width}x{height}: {rate:.1f} FPS, single render, pause/resume OK")
+        # Keep the city index off the landing page until a person starts their form.
+        assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('/assets/birthplaces-'))")
+        with page.expect_request("**/assets/birthplaces-*.js", timeout=5000):
+            page.locator("#arrival-birth-date").focus()
+        page.locator("#arrival-birthplace").fill("London")
+        page.locator("#arrival-listbox [role='option']").filter(has_text="London").first.wait_for()
+        print(f"{width}x{height}: {rate:.1f} FPS, single render, pause/resume and city lookup OK")
     finally:
         ctx.close()
 

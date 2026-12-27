@@ -26,6 +26,7 @@ interface IndexedPlace {
 
 let cachedIndex: IndexedPlace[] | null = null;
 let cachedIndexPromise: Promise<IndexedPlace[]> | null = null;
+let prefetchAttempted = false;
 
 function buildIndexNonBlocking(raw: BirthplaceTuple[]): Promise<IndexedPlace[]> {
   const total = raw.length;
@@ -90,13 +91,16 @@ function loadBirthplacesIndex(): Promise<IndexedPlace[]> {
   return cachedIndexPromise;
 }
 
-/**
- * Prefetches and indexes the 22,926-place dataset during browser idle time
- * so first focus or keystroke is instantaneous with zero input freeze.
- */
+// Overlap the download with date/time entry, never with an untouched page.
 export function prefetchBirthplacesIndex(): void {
-  if (cachedIndex || cachedIndexPromise) return;
-  void loadBirthplacesIndex();
+  if (cachedIndex || cachedIndexPromise || prefetchAttempted) return;
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (connection?.saveData) return;
+  prefetchAttempted = true;
+  void loadBirthplacesIndex().catch(() => {
+    // Allow one on-demand attempt in the search field, never one per keystroke.
+    cachedIndexPromise = null;
+  });
 }
 
 const COMMON_TIMEZONES = [
@@ -163,6 +167,7 @@ export function BirthplaceSearch({
   const [isOpen, setIsOpen] = useState(false);
   const [index, setIndex] = useState<IndexedPlace[] | null>(() => cachedIndex);
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
   const [showManual, setShowManual] = useState(false);
 
@@ -186,11 +191,13 @@ export function BirthplaceSearch({
       setLoading(false);
       return;
     }
+    setLoadFailed(false);
     setLoading(true);
     void loadBirthplacesIndex()
       .then((loaded) => {
         setIndex(loaded);
       })
+      .catch(() => setLoadFailed(true))
       .finally(() => {
         setLoading(false);
       });
@@ -328,7 +335,7 @@ export function BirthplaceSearch({
     <div
       className={`field ${compact ? 'field--compact' : ''}`}
       ref={containerRef}
-      onPointerEnter={ensureLoaded}
+      onPointerEnter={prefetchBirthplacesIndex}
     >
       <div className="field__head">
         <label className="field__label" htmlFor={`${idPrefix}-birthplace`}>
@@ -367,7 +374,6 @@ export function BirthplaceSearch({
               aria-expanded={isOpen}
               aria-controls={`${idPrefix}-listbox`}
               aria-invalid={invalid || undefined}
-              onPointerEnter={ensureLoaded}
               onFocus={() => {
                 ensureLoaded();
                 setIsOpen(true);
@@ -443,6 +449,11 @@ export function BirthplaceSearch({
                     }}
                   />
                   <span>Loading 22,926 places…</span>
+                </div>
+              )}
+              {loadFailed && !index && (
+                <div className="search-empty" role="status">
+                  Couldn’t load the city list. Reload the page or choose Enter coordinates above.
                 </div>
               )}
               {!isLoadingPlaces && index && matches.length === 0 && (
