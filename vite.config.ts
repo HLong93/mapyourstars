@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig({
+export default defineConfig(({ isSsrBuild }) => ({
   plugins: [react()],
   build: {
     outDir: 'dist',
@@ -9,6 +9,12 @@ export default defineConfig({
     target: 'es2022',
     rollupOptions: {
       output: {
+        // Replace URLs which may have a cached HTML fallback, including nested imports.
+        ...(!isSsrBuild && {
+          entryFileNames: 'assets/[name]-[hash:12].js',
+          chunkFileNames: 'assets/[name]-[hash:12].js',
+          assetFileNames: 'assets/[name]-[hash:12][extname]',
+        }),
         manualChunks(id) {
           const normalizedId = id.replace(/\\/g, '/');
           if (
@@ -39,4 +45,4 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.test.ts'],
   },
-});
+}));

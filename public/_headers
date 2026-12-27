@@ -1,6 +1,4 @@
 https://mapyourstars.com/*
   Content-Security-Policy: script-src 'self' https://plausible.shipsolo.io https://www.googletagmanager.com https://www.google-analytics.com; script-src-attr 'unsafe-inline'; connect-src 'self' https://plausible.shipsolo.io https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable
 /textures/*
   Cache-Control: public, max-age=31536000, immutable
