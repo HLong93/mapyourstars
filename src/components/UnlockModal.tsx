@@ -749,6 +749,7 @@ export function UnlockModal({
   const activeTier = tiers.find((t) => t.id === selectedTier) ?? tiers[0];
   const totalCents = activeTier.priceCents + (includeBirthdayAddon ? BIRTHDAY_ADDON.priceCents : 0);
   const totalDisplay = formatPriceCents(totalCents);
+  const liveOffer = config.isLiveConfigured && config.urls[selectedTier] ? selectedTier : undefined;
 
   const ownerTitle = chartLabel || birthCity || 'Your Birth Sky';
   const powerCount = chartSignature?.powerCityCount ?? 12;
@@ -817,7 +818,12 @@ export function UnlockModal({
       }}
     >
       <style>{UNLOCK_MODAL_STYLES}</style>
-      <div className="mys-unlock-dialog">
+      <div
+        className="mys-unlock-dialog"
+        data-shipsite-paywall={liveOffer ? '' : undefined}
+        data-shipsite-moment={liveOffer ? 'result' : undefined}
+        data-shipsite-offer={liveOffer}
+      >
         {/* Compact Sticky Modal Header */}
         <div className="mys-unlock-head">
           <div style={{ minWidth: 0 }}>
@@ -1074,6 +1080,11 @@ export function UnlockModal({
             <button
               type="button"
               className="btn btn--brass mys-unlock-sticky__cta"
+              data-shipsite-checkout={liveOffer ? '' : undefined}
+              data-product={liveOffer}
+              data-shipsite-cta={liveOffer ? '' : undefined}
+              data-shipsite-moment={liveOffer ? 'result' : undefined}
+              data-shipsite-offer={liveOffer}
               onClick={handleCommissionClick}
             >
               <span>

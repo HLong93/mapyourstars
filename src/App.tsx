@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { CalendarClock, Clock, RotateCcw, X } from 'lucide-react';
+import { finishAtlasTask, finishJob, pageView, startAtlasTask } from './lib/siteEvents';
 import type {
   Angle,
   BirthInput,
@@ -91,11 +92,15 @@ import {
 const CelestialGlobe = lazy(() =>
   import('./components/CelestialGlobe').then((m) => ({ default: m.CelestialGlobe })),
 );
+function studioLoadFailed(error: unknown): never {
+  finishAtlasTask('studio_load');
+  throw error;
+}
 const StudioHUD = lazy(() =>
-  import('./components/StudioHUD').then((m) => ({ default: m.StudioHUD })),
+  import('./components/StudioHUD').then((m) => ({ default: m.StudioHUD })).catch(studioLoadFailed),
 );
 const PlaceDossier = lazy(() =>
-  import('./components/PlaceDossier').then((m) => ({ default: m.PlaceDossier })),
+  import('./components/PlaceDossier').then((m) => ({ default: m.PlaceDossier })).catch(studioLoadFailed),
 );
 const PosterExportModal = lazy(() =>
   import('./components/PosterExportModal').then((m) => ({ default: m.PosterExportModal })),
@@ -698,6 +703,7 @@ export function App() {
 
   useEffect(() => {
     document.title = routeToTitle(route);
+    pageView(route);
   }, [route]);
 
   // Close Edit Birth Record popover on Escape or outside click
@@ -752,9 +758,9 @@ export function App() {
   }, []);
 
   // 1. Primary UTC resolution & LIVE horological scrubber (60 FPS WebGL globe path)
-  const baseTimezone = useMemo(() => {
+  const { baseTimezone, timezoneFallback } = useMemo(() => {
     try {
-      return localToUtc(
+      const baseTimezone = localToUtc(
         effectiveBirthInput.birthDate,
         effectiveBirthInput.birthTime,
         effectiveBirthInput.tz,
@@ -762,9 +768,10 @@ export function App() {
           preferEarlierDst,
         },
       );
+      return { baseTimezone, timezoneFallback: false };
     } catch {
       const fb = presetToBirthInput(DEFAULT_PRESET);
-      return localToUtc(fb.birthDate, fb.birthTime, fb.tz);
+      return { baseTimezone: localToUtc(fb.birthDate, fb.birthTime, fb.tz), timezoneFallback: true };
     }
   }, [
     effectiveBirthInput.birthDate,
@@ -1292,6 +1299,11 @@ export function App() {
   }, []);
 
   const handleEnterStudio = () => {
+    if (!activePresetId && hasPersonalBirthInput && atlasMode === 'arrival') {
+      startAtlasTask();
+      if (timezoneFallback) finishAtlasTask('timezone_error');
+      else if (!liveLines.length || !allRankedCities.length) finishAtlasTask('no_result');
+    }
     if (typeof window !== 'undefined' && window.scrollY > 0) {
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
@@ -1343,6 +1355,7 @@ export function App() {
   };
 
   const handleChangeTimeOffset = (minutes: number) => {
+    if (minutes !== timeOffsetMinutes) finishJob('adjust');
     setTimeOffsetMinutes(minutes);
     const now = Date.now();
     if (now - lastTickRef.current > 65) {
@@ -1368,6 +1381,7 @@ export function App() {
   }, []);
 
   const handleSelectPlaceForDeepRead = useCallback((city: CityLocation) => {
+    finishJob('play');
     setActivePlaceCity(city);
     setClickedPin(null);
     setInspectedLineId(null);
@@ -1386,6 +1400,7 @@ export function App() {
   const handleSelectCityById = useCallback((cityId: string) => {
     const hit = RELOCATION_CITIES.find((c) => c.id === cityId);
     if (!hit) return;
+    finishJob('play');
     setActivePlaceCity(hit);
     setClickedPin(null);
     setInspectedLineId(null);
@@ -1432,6 +1447,7 @@ export function App() {
   }, []);
 
   const handleGlobeClick = useCallback((coords: { lat: number; lon: number }) => {
+    finishJob('play');
     let nearest: CityLocation | null = null;
     let nearestDist = Infinity;
     for (const c of RELOCATION_CITIES) {
@@ -1752,6 +1768,12 @@ export function App() {
 
   const topMatchEntry = filteredRankedCities[0] ?? allRankedCities[0] ?? null;
 
+  // Suspense commits this node only once the interactive result is available.
+  // A restored chart or sample has no pending visitor-initiated task.
+  const onStudioReady = useCallback((node: HTMLElement | null) => {
+    if (node) finishAtlasTask();
+  }, []);
+
   return (
     <div
       className={`app-shell ${
@@ -2045,7 +2067,7 @@ export function App() {
           {/* Stage B: Serene Studio HUD & Unified Right Folio (lazy-loaded on studio entry) */}
           {atlasMode === 'studio' && (
             <Suspense fallback={null}>
-              <main className="studio-overlay" aria-label="Interactive Celestial Studio">
+              <main ref={onStudioReady} className="studio-overlay" aria-label="Interactive Celestial Studio">
                 <StudioHUD
                 theme={theme}
                 globeStyle={globeStyle}
