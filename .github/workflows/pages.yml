@@ -117,13 +117,16 @@ jobs:
           asset=$(grep -oE '/assets/index-[^"]+\.js' dist/index.html | sed -n '1p')
           test -n "$asset"
           for n in {1..18}; do
-            if curl -fsS --max-time 12 "https://$PRODUCTION_DOMAIN/?release=$GITHUB_SHA" -o "$RUNNER_TEMP/live.html" &&
+            if curl -fsSL --compressed --max-time 12 -H "Cache-Control: no-cache" "https://$PRODUCTION_DOMAIN/?release=$GITHUB_SHA&attempt=$n" -o "$RUNNER_TEMP/live.html" &&
               grep -Fq "$asset" "$RUNNER_TEMP/live.html" &&
-              curl -fsS --max-time 15 "https://$PRODUCTION_DOMAIN$asset" -o "$RUNNER_TEMP/live.js" &&
+              curl -fsSL --compressed --max-time 15 -H "Cache-Control: no-cache" "https://$PRODUCTION_DOMAIN$asset?release=$GITHUB_SHA&attempt=$n" -o "$RUNNER_TEMP/live.js" &&
               cmp -s "$RUNNER_TEMP/live.js" "dist$asset"; then
               echo "Verified https://$PRODUCTION_DOMAIN/ for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
+            echo "Attempt $n checking $asset"
+            grep -oE '/assets/index-[A-Za-z0-9_-]+[.]js' "$RUNNER_TEMP/live.html" || true
+            sha256sum "dist$asset" "$RUNNER_TEMP/live.js" || true
             sleep 5
           done
           echo "::error::The expected JavaScript bundle is not yet live at https://$PRODUCTION_DOMAIN/"
