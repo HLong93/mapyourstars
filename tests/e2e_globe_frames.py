@@ -86,6 +86,16 @@ def check(browser, url, width, height):
         assert page.evaluate("frameMeter.peak") == 1
         # Keep the city index off the landing page until a person starts their form.
         assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('/assets/birthplaces-'))")
+        assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('/assets/studio-'))")
+        # Count the extra JavaScript modules needed after the first form interaction.
+        studio_scripts = set()
+
+        def record_script(request):
+            url = request.url
+            if "/assets/" in url and url.endswith(".js") and "/birthplaces-" not in url:
+                studio_scripts.add(url)
+
+        page.on("request", record_script)
         city_requests = []
         page.route("**/assets/birthplaces-*.js", lambda route: city_requests.append(route))
         with page.expect_request("**/assets/birthplaces-*.js", timeout=5000):
@@ -101,6 +111,19 @@ def check(browser, url, width, height):
         city_requests.pop().continue_()
         options.filter(has_text="Coventry,").first.wait_for(timeout=10000)
         assert not city_requests
+        options.filter(has_text="Coventry,").first.click()
+        assert "Coventry" in search.input_value()
+        # Each placeholder switches from plain text to a native control on focus.
+        for field, value in (("date", "1992-05-14"), ("time", "09:30")):
+            control = page.locator(f"#arrival-birth-{field}")
+            control.click()
+            assert control.get_attribute("type") == field
+            control.fill(value)
+            assert control.input_value() == value
+        page.locator(".arrival-form .btn--hero").click()
+        page.locator(".studio-hud").wait_for(state="attached")
+        assert 1 <= len(studio_scripts) <= 4, f"Unexpected studio request count: {sorted(studio_scripts)}"
+        print(f"First chart requested {len(studio_scripts)} extra scripts, excluding the city index")
         print(f"{width}x{height}: {rate:.1f} FPS, single render, pause/resume and city lookup OK")
     finally:
         ctx.close()

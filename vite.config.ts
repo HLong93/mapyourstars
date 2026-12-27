@@ -20,6 +20,9 @@ export default defineConfig(({ isSsrBuild }) => ({
     target: 'es2022',
     rollupOptions: {
       output: {
+        // Only group the named modules. Shared engine code must stay available
+        // to the form without pulling the lazy studio into the landing page.
+        onlyExplicitManualChunks: true,
         // Replace URLs which may have a cached HTML fallback, including nested imports.
         ...(!isSsrBuild && {
           entryFileNames: 'assets/[name]-[hash:12].js',
@@ -28,12 +31,22 @@ export default defineConfig(({ isSsrBuild }) => ({
         }),
         manualChunks(id) {
           const normalizedId = id.replace(/\\/g, '/');
+          // Keep the tree-shaken icons with React. Otherwise each shared icon
+          // can become its own tiny blocking request on the first chart.
           if (
+            normalizedId.includes('node_modules/lucide-react/') ||
             normalizedId.includes('node_modules/react-dom') ||
             normalizedId.includes('node_modules/react/') ||
             normalizedId.includes('node_modules/scheduler')
           ) {
             return 'react-vendor';
+          }
+          // These two panels mount together under one Suspense boundary.
+          if (
+            normalizedId.endsWith('/src/components/StudioHUD.tsx') ||
+            normalizedId.endsWith('/src/components/PlaceDossier.tsx')
+          ) {
+            return 'studio';
           }
           if (normalizedId.includes('node_modules/three/')) {
             return 'three-vendor';
