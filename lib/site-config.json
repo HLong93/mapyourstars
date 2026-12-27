@@ -1,0 +1,878 @@
+{
+  "title": "Astrocartography Calculator | MapYourStars",
+  "description": "Draw a planetary map, compare two cities across five themes and save a portrait poster without signing up.",
+  "brandName": "MapYourStars",
+  "domain": "mapyourstars.com",
+  "language": "en",
+  "locales": [],
+  "routes": [
+    {
+      "path": "/",
+      "contentKey": "home",
+      "title": "Free Astrocartography Calculator | MapYourStars",
+      "description": "Use the free MapYourStars astrocartography calculator to draw 40 planetary lines, compare two cities by score and line distance, and save a vertical poster.",
+      "index": true,
+      "canonical": "/",
+      "navLabel": "Calculator",
+      "role": "home",
+      "routeArchetype": "home_tool",
+      "indexPolicy": "index",
+      "publicExposure": true,
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/",
+      "coverageMode": "direct_screen",
+      "representativeScreenId": null,
+      "designIrHash": "30a0f123e199ba75038a0e01c50c3bf5a7e7c5f51e353eccfd664f6bcd3ba680",
+      "requiredStates": [
+        "empty",
+        "selected_or_uploaded",
+        "processing",
+        "success",
+        "validation_error",
+        "runtime_error",
+        "reset"
+      ],
+      "requiredActions": [
+        "select_or_upload",
+        "preview_source",
+        "start_or_confirm_processing",
+        "preview_result",
+        "download",
+        "replace_or_reset"
+      ],
+      "copyContractRef": "copy:d1fab456fe2772b68a4e2035e8237bafa27f87a23e8aa530f029a59f308a84b1",
+      "verdict": "not_applicable",
+      "lastModified": "2026-12-26"
+    },
+    {
+      "path": "/pricing/",
+      "contentKey": "pricing",
+      "title": "MapYourStars Report Pricing | Personal and Couples Reports",
+      "description": "Compare MapYourStars report pricing for a personal city shortlist or a shared ranking for couples. See what stays free before you buy.",
+      "index": true,
+      "canonical": "/pricing/",
+      "navLabel": "Pricing",
+      "role": "pricing",
+      "routeArchetype": "pricing",
+      "indexPolicy": "index",
+      "publicExposure": true,
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/pricing/",
+      "coverageMode": "direct_screen",
+      "representativeScreenId": null,
+      "designIrHash": "b83045a30a8aa956953b152f88bf34806743552ebb7ebd33a54632abee611394",
+      "requiredStates": [
+        "plans_ready",
+        "checkout_unavailable_or_removed"
+      ],
+      "requiredActions": [
+        "inspect_plan_limits",
+        "select_plan_or_contact"
+      ],
+      "copyContractRef": "copy:f2dbec92d693141154b3a8dc2c469ea3005432b04d58a388825ab5ba66f3892d",
+      "verdict": "not_applicable",
+      "lastModified": "2026-12-26"
+    },
+    {
+      "path": "/about/",
+      "contentKey": "about",
+      "title": "About MapYourStars | How the Map Works",
+      "description": "Learn how MapYourStars turns birth details into planetary lines and why city scores are prompts for reflection.",
+      "index": false,
+      "canonical": "/about/",
+      "navLabel": "About",
+      "role": "about",
+      "routeArchetype": "article_guide",
+      "indexPolicy": "noindex",
+      "publicExposure": true,
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/about/",
+      "coverageMode": "inherited_template",
+      "representativeScreenId": null,
+      "designIrHash": "e1dbe354fcb81816539091f176db1b7a454fa7acb26bfe95cb17ecaed184b97e",
+      "requiredStates": [
+        "ready"
+      ],
+      "requiredActions": [
+        "navigate_context",
+        "follow_contextual_cta"
+      ],
+      "copyContractRef": "copy:f5f384c9d9388724adc5fbcc29dc789bd78ce8127c745f38e9e2743e19dbbe13",
+      "verdict": "not_applicable",
+      "lastModified": "2026-12-26"
+    },
+    {
+      "path": "/contact/",
+      "contentKey": "contact",
+      "title": "Contact MapYourStars Support",
+      "description": "Send MapYourStars a map correction, feature idea, billing question or privacy request through the contact form.",
+      "index": false,
+      "canonical": "/contact/",
+      "navLabel": "Contact",
+      "role": "contact",
+      "routeArchetype": "article_guide",
+      "indexPolicy": "noindex",
+      "publicExposure": true,
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/contact/",
+      "coverageMode": "inherited_template",
+      "representativeScreenId": null,
+      "designIrHash": "0ea84ab6d0c793e11ac32c5da84f929dce8007ecd563dc67dab224db38e3b8b8",
+      "requiredStates": [
+        "ready"
+      ],
+      "requiredActions": [
+        "navigate_context",
+        "follow_contextual_cta"
+      ],
+      "copyContractRef": "copy:5484fc9e41dfbb613041a124e449e28933e2ed3a45bfdf63843a043bde3b786e",
+      "verdict": "not_applicable",
+      "lastModified": "2026-12-26"
+    },
+    {
+      "path": "/privacy/",
+      "contentKey": "privacy",
+      "title": "MapYourStars Privacy Policy",
+      "description": "How MapYourStars handles birth details, requests for map data, purchases and support messages, and how to ask for deletion.",
+      "index": false,
+      "canonical": "/privacy/",
+      "navLabel": "Privacy",
+      "role": "legal",
+      "routeArchetype": "legal",
+      "indexPolicy": "noindex",
+      "publicExposure": true,
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/privacy/",
+      "coverageMode": "inherited_template",
+      "representativeScreenId": null,
+      "designIrHash": "81c5e4b8d10055bf6ca1d1a9d3172ba9d91ddae507344ca7aac10ad928f9e062",
+      "requiredStates": [
+        "ready"
+      ],
+      "requiredActions": [
+        "navigate_document",
+        "return_to_product"
+      ],
+      "copyContractRef": "copy:2de4ac8d2872faaba0e8e16fe9ee1815165105a87d4bb661025e3cfa8eae5701",
+      "verdict": "not_applicable",
+      "lastModified": "2026-12-26"
+    },
+    {
+      "path": "/terms/",
+      "contentKey": "terms",
+      "title": "MapYourStars Terms of Use",
+      "description": "Read the terms for using birth profiles, sharing map posters and buying a MapYourStars city report.",
+      "index": false,
+      "canonical": "/terms/",
+      "navLabel": "Terms",
+      "role": "legal",
+      "routeArchetype": "legal",
+      "indexPolicy": "noindex",
+      "publicExposure": true,
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/terms/",
+      "coverageMode": "inherited_template",
+      "representativeScreenId": null,
+      "designIrHash": "81c5e4b8d10055bf6ca1d1a9d3172ba9d91ddae507344ca7aac10ad928f9e062",
+      "requiredStates": [
+        "ready"
+      ],
+      "requiredActions": [
+        "navigate_document",
+        "return_to_product"
+      ],
+      "copyContractRef": "copy:2345b02175c279c24b87df5817cc544fdc8dc40cace78f33b39a33f5fef34b49",
+      "verdict": "not_applicable",
+      "lastModified": "2026-12-26"
+    },
+    {
+      "path": "/refunds/",
+      "contentKey": "refunds",
+      "title": "MapYourStars Refunds | City Report Purchases",
+      "description": "Find out how to request a refund for a missing city report or flag a duplicate charge with MapYourStars.",
+      "index": false,
+      "canonical": "/refunds/",
+      "navLabel": "Refunds",
+      "role": "legal",
+      "routeArchetype": "legal",
+      "indexPolicy": "noindex",
+      "publicExposure": true,
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/refunds/",
+      "coverageMode": "inherited_template",
+      "representativeScreenId": null,
+      "designIrHash": "81c5e4b8d10055bf6ca1d1a9d3172ba9d91ddae507344ca7aac10ad928f9e062",
+      "requiredStates": [
+        "ready"
+      ],
+      "requiredActions": [
+        "navigate_document",
+        "return_to_product"
+      ],
+      "copyContractRef": "copy:1ec274d1b7d157e5e87a52d2e526b82da8413c2a1157295fc4ae54085132931e",
+      "verdict": "not_applicable",
+      "lastModified": "2026-12-26"
+    },
+    {
+      "path": "/cookies/",
+      "contentKey": "cookies",
+      "title": "MapYourStars Cookies and Browser Storage",
+      "description": "Learn how essential storage differs from optional analytics and how to change your choices on MapYourStars.",
+      "index": false,
+      "canonical": "/cookies/",
+      "navLabel": "MapYourStars Cookies and Browser Storage",
+      "routeArchetype": "legal",
+      "indexPolicy": "noindex",
+      "publicExposure": true,
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/cookies/",
+      "coverageMode": "inherited_template",
+      "representativeScreenId": null,
+      "designIrHash": "81c5e4b8d10055bf6ca1d1a9d3172ba9d91ddae507344ca7aac10ad928f9e062",
+      "requiredStates": [
+        "ready"
+      ],
+      "requiredActions": [
+        "navigate_document",
+        "return_to_product"
+      ],
+      "copyContractRef": "copy:d9c8ca982a03842f474b021d1989f6bcb5042662afcd1d71ed1476a40729929a",
+      "verdict": "not_applicable",
+      "lastModified": "2026-12-26"
+    },
+    {
+      "path": "/refund/",
+      "contentKey": "refund",
+      "title": "MapYourStars Refund Request | City Reports",
+      "description": "Request a refund for a MapYourStars report. Find the order details to include and see how to describe a problem without sharing private birth information.",
+      "index": false,
+      "canonical": "/https://mapyourstars.com/refund/",
+      "navLabel": "MapYourStars Refund Request | City Reports",
+      "routeArchetype": "legal",
+      "indexPolicy": "noindex",
+      "publicExposure": true,
+      "routeCompositionRequired": true,
+      "compositionIdOrTemplateFamily": "route:/refund/",
+      "coverageMode": "inherited_template",
+      "representativeScreenId": null,
+      "designIrHash": "75f76e7e34e6a985bfd08773e17b50f19768189ce1377de42831fb06e62932c7",
+      "requiredStates": [
+        "ready"
+      ],
+      "requiredActions": [
+        "navigate_document",
+        "return_to_product"
+      ],
+      "copyContractRef": "copy:b9df4e3a7d26e09b227d1520870080e0c9e8e7943e13dca2d6591afa945dba24",
+      "verdict": "not_applicable",
+      "lastModified": "2026-12-26"
+    }
+  ],
+  "nav": [
+    {
+      "label": "Calculator",
+      "href": "/"
+    },
+    {
+      "label": "Pricing",
+      "href": "/pricing/"
+    }
+  ],
+  "navGroups": [],
+  "navMore": [],
+  "design": {
+    "background": "#071e32",
+    "surface": "#103550",
+    "text": "#f2fbff",
+    "accent": "#57e5ed",
+    "font": "system-ui, sans-serif"
+  },
+  "visual": {
+    "dataDisplay": "",
+    "sectionSequence": [],
+    "density": "comfortable",
+    "motion": "responsive",
+    "motionMotifs": [
+      "",
+      ""
+    ],
+    "typeScale": 1.28,
+    "headingWeight": 700,
+    "headingCase": "none",
+    "contentMeasure": 80,
+    "maxWidth": 1200,
+    "colors": {
+      "background": "#071e32",
+      "surface": "#103550",
+      "text": "#f2fbff",
+      "accent": "#57e5ed",
+      "secondary": "#ffda85",
+      "gradient": {
+        "angle": 195,
+        "from": "#113648",
+        "to": "#1f5a6a"
+      },
+      "font": "'DM Sans', Arial, sans-serif",
+      "headingFont": "'Brygada 1918', Georgia, serif"
+    },
+    "variantDefaults": {},
+    "aestheticDirection": "",
+    "customDialect": {
+      "space": {
+        "related": 0.85,
+        "group": 1,
+        "section": 1
+      },
+      "textureOpacity": 0
+    },
+    "firstScreenBrief": "",
+    "brandVoice": {
+      "headline": "Which line separates your two cities?",
+      "lede": "Compare city scores and trace the difference to planetary lines on your birth map."
+    },
+    "signatureObject": "",
+    "subjectInventory": []
+  },
+  "composition": {
+    "root": {
+      "type": "shell",
+      "children": [
+        {
+          "type": "nav"
+        },
+        {
+          "type": "group",
+          "children": [
+            {
+              "type": "hero"
+            },
+            {
+              "type": "tool",
+              "variant": "子午线贯穿双城同项贡献",
+              "capability": "star-map"
+            }
+          ]
+        },
+        {
+          "type": "steps",
+          "source": "calculator"
+        },
+        {
+          "type": "prose",
+          "source": "reading-lines"
+        },
+        {
+          "type": "media",
+          "source": "line-pairs"
+        },
+        {
+          "type": "table",
+          "source": "city-example"
+        },
+        {
+          "type": "prose",
+          "source": "themes"
+        },
+        {
+          "type": "prose",
+          "source": "time-limits"
+        },
+        {
+          "type": "prose",
+          "source": "takeaway"
+        },
+        {
+          "type": "actions",
+          "source": "return"
+        },
+        {
+          "type": "footer"
+        }
+      ]
+    }
+  },
+  "routeCompositions": {
+    "/pricing/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero"
+          },
+          {
+            "type": "cards",
+            "source": "plans"
+          },
+          {
+            "type": "table",
+            "source": "comparison"
+          },
+          {
+            "type": "faq",
+            "source": "faq"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    },
+    "/about/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero"
+          },
+          {
+            "type": "steps",
+            "source": "method"
+          },
+          {
+            "type": "prose",
+            "source": "meaning"
+          },
+          {
+            "type": "prose",
+            "source": "owner"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    },
+    "/contact/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero"
+          },
+          {
+            "type": "actions",
+            "variant": "真实联系表单 data-shipsite-contact",
+            "source": "details"
+          },
+          {
+            "type": "prose",
+            "source": "scope"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    },
+    "/privacy/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero"
+          },
+          {
+            "type": "prose"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    },
+    "/terms/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero"
+          },
+          {
+            "type": "prose"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    },
+    "/refunds/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero"
+          },
+          {
+            "type": "prose"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    },
+    "/cookies/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero"
+          },
+          {
+            "type": "prose"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    },
+    "/refund/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "hero"
+          },
+          {
+            "type": "prose"
+          },
+          {
+            "type": "actions"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    },
+    "/": {
+      "root": {
+        "type": "shell",
+        "children": [
+          {
+            "type": "nav"
+          },
+          {
+            "type": "group",
+            "children": [
+              {
+                "type": "hero"
+              },
+              {
+                "type": "tool",
+                "variant": "子午线贯穿双城同项贡献",
+                "capability": "star-map"
+              }
+            ]
+          },
+          {
+            "type": "steps",
+            "source": "calculator"
+          },
+          {
+            "type": "prose",
+            "source": "reading-lines"
+          },
+          {
+            "type": "media",
+            "source": "line-pairs"
+          },
+          {
+            "type": "table",
+            "source": "city-example"
+          },
+          {
+            "type": "prose",
+            "source": "themes"
+          },
+          {
+            "type": "prose",
+            "source": "time-limits"
+          },
+          {
+            "type": "prose",
+            "source": "takeaway"
+          },
+          {
+            "type": "actions",
+            "source": "return"
+          },
+          {
+            "type": "footer"
+          }
+        ]
+      }
+    }
+  },
+  "capabilities": [],
+  "toolSpecs": [
+    {
+      "id": "star-map",
+      "title": "Astrocartography Calculator",
+      "jtbd": "From birth date, local time and city or three presets, draw 40 interactive planetary lines, score 500 cities on five themes, compare two by distance and contribution, export a 9:16 poster and unlock personal or joint top-ten reports.",
+      "inputs": [
+        {
+          "id": "date",
+          "kind": "text",
+          "label": "Birth date",
+          "required": true
+        },
+        {
+          "id": "time",
+          "kind": "text",
+          "label": "Local birth time",
+          "required": true
+        },
+        {
+          "id": "city",
+          "kind": "text",
+          "label": "Birth city",
+          "required": true
+        }
+      ],
+      "output": {
+        "label": "Planetary map",
+        "description": "Universal time, interactive lines, city scores, distance and contribution comparison, poster export and optional report unlock"
+      },
+      "acceptance": [
+        {
+          "id": "la",
+          "given": {
+            "date": "1926-06-01",
+            "time": "09:30",
+            "city": "Los Angeles, California, US"
+          },
+          "expect": [
+            {
+              "kind": "contains",
+              "value": "17:30"
+            },
+            {
+              "kind": "contains",
+              "value": "40"
+            },
+            {
+              "kind": "contains",
+              "value": "500"
+            }
+          ]
+        },
+        {
+          "id": "tupelo",
+          "given": {
+            "date": "1935-01-08",
+            "time": "04:35",
+            "city": "Tupelo, Mississippi, US"
+          },
+          "expect": [
+            {
+              "kind": "contains",
+              "value": "10:35"
+            }
+          ]
+        }
+      ],
+      "execution": "client",
+      "privacy": "in-browser",
+      "privacyNote": "Birth calculations use bundled astronomy-engine and GeoNames data locally. OpenFreeMap serves map tiles."
+    }
+  ],
+  "runtimeRequirements": {
+    "requiresCapability": true,
+    "requiredCapabilityOperations": [],
+    "toolPromises": [
+      "From birth date, local time and city or three presets, draw 40 interactive planetary lines, score 500 cities on five themes, compare two by distance and contribution, export a 9:16 poster and unlock personal or joint top-ten reports."
+    ],
+    "requiresAuth": true,
+    "requiresBilling": false
+  },
+  "publicSalesAllowed": false,
+  "runtimePrivacy": {
+    "analytics": "aggregate",
+    "requiresConsent": false
+  },
+  "demandSelectionHash": "bb1fde6cac6e44a893f90a0e25742de6c34297ad7d760d5b79269dd7cb4a5c31",
+  "assetPlan": [
+    {
+      "path": "/images/entities/monroe.svg",
+      "subject": "Marilyn Monroe",
+      "purpose": "",
+      "alt": "Marilyn Monroe",
+      "source": "ai-generated-original",
+      "sourcePage": null,
+      "license": "ai-generated-original",
+      "attribution": "",
+      "kind": "decorative",
+      "role": "entity-icon",
+      "route": null,
+      "sectionId": null,
+      "recordKey": "monroe",
+      "generatedSvg": null,
+      "generationPrompt": null,
+      "fallbackQuery": null
+    },
+    {
+      "path": "/images/entities/presley.svg",
+      "subject": "Elvis Presley",
+      "purpose": "",
+      "alt": "Elvis Presley",
+      "source": "ai-generated-original",
+      "sourcePage": null,
+      "license": "ai-generated-original",
+      "attribution": "",
+      "kind": "decorative",
+      "role": "entity-icon",
+      "route": null,
+      "sectionId": null,
+      "recordKey": "presley",
+      "generatedSvg": null,
+      "generationPrompt": null,
+      "fallbackQuery": null
+    },
+    {
+      "path": "/images/entities/einstein.svg",
+      "subject": "Albert Einstein",
+      "purpose": "",
+      "alt": "Albert Einstein",
+      "source": "ai-generated-original",
+      "sourcePage": null,
+      "license": "ai-generated-original",
+      "attribution": "",
+      "kind": "decorative",
+      "role": "entity-icon",
+      "route": null,
+      "sectionId": null,
+      "recordKey": "einstein",
+      "generatedSvg": null,
+      "generationPrompt": null,
+      "fallbackQuery": null
+    },
+    {
+      "path": "/images/entities/ranking.svg",
+      "subject": "Who chooses the cities?",
+      "purpose": "",
+      "alt": "Who chooses the cities?",
+      "source": "ai-generated-original",
+      "sourcePage": null,
+      "license": "ai-generated-original",
+      "attribution": "",
+      "kind": "decorative",
+      "role": "entity-icon",
+      "route": null,
+      "sectionId": null,
+      "recordKey": "ranking",
+      "generatedSvg": null,
+      "generationPrompt": null,
+      "fallbackQuery": null
+    }
+  ],
+  "recipeCss": ":root{--background:#071e32;--surface:#103550;--surface-alt:#092940;--text:#f2fbff;--accent:#57e5ed;--on-accent:#042233;--line:#81a5ba;--radius:8px}body{background:var(--background);color:var(--text);font-family:'DM Sans',sans-serif;line-height:1.6}h1,h2,h3{font-family:'Brygada 1918',serif;font-weight:700}header,footer{background:#051827}.ss-tool{background:var(--surface);border-radius:16px}input,select,textarea,.ss-secondary{background:#092940;color:var(--text);border:2px solid var(--line);border-radius:8px}.ss-primary{background:var(--accent);color:var(--on-accent);border-radius:8px}a,summary{color:var(--accent);text-decoration:underline}:is(button,input,select,textarea,summary,a):hover{outline:2px solid var(--accent)}:focus-visible{outline:3px solid #ffda85;outline-offset:3px}button:active{filter:brightness(.82);transform:translateY(2px)}:disabled,.ss-primary[aria-disabled=true]{background:#82b9c5;color:#062336}td{font-variant-numeric:tabular-nums}[data-state=success] figure{animation:arrive .18s ease-out}@keyframes arrive{from{opacity:0;transform:translateY(4px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}",
+  "qualityContractVersion": "site-factory-v2.1@2.1.0",
+  "runtimeCapabilityTruth": {
+    "executableCapabilityIds": [
+      "star-map"
+    ],
+    "authE2E": false,
+    "billingE2E": false,
+    "backendMode": "WORKER_REQUIRED"
+  },
+  "fontLinks": [
+    "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700&display=swap",
+    "https://fonts.googleapis.com/css2?family=Brygada+1918:wght@400;700&display=swap"
+  ],
+  "ogImage": null,
+  "brandLogo": "/brand/logo.svg",
+  "footerGroups": [
+    {
+      "title": "Map",
+      "links": [
+        {
+          "label": "Calculator",
+          "href": "/"
+        },
+        {
+          "label": "Pricing",
+          "href": "/pricing/"
+        },
+        {
+          "label": "About",
+          "href": "/about/"
+        },
+        {
+          "label": "Contact",
+          "href": "/contact/"
+        }
+      ]
+    },
+    {
+      "title": "Orders",
+      "links": [
+        {
+          "label": "Terms",
+          "href": "/terms/"
+        },
+        {
+          "label": "Refunds",
+          "href": "/refunds/"
+        },
+        {
+          "label": "Request a refund",
+          "href": "/refund/"
+        }
+      ]
+    },
+    {
+      "title": "Data",
+      "links": [
+        {
+          "label": "Privacy",
+          "href": "/privacy/"
+        },
+        {
+          "label": "Cookies",
+          "href": "/cookies/"
+        }
+      ]
+    }
+  ],
+  "footerNote": "MapYourStars is independently run. City scores are for reflection, not relocation advice.",
+  "freeFirstLaunch": {
+    "reason": "accounts_missing",
+    "deferred": [
+      "google_sign_in"
+    ],
+    "reviewPricing": true
+  },
+  "analyticsTags": {
+    "plausible": {
+      "src": "https://plausible.shipsolo.io/js/script.js",
+      "domain": "mapyourstars.com"
+    }
+  }
+}

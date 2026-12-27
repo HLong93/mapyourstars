@@ -1,0 +1,4 @@
+import {Section,Plans} from '../Layout'
+import type {PageSection} from '@/lib/content'
+export function rich(t=''){return t.split(/(\[[^\]]+\]\([^)]+\))/).map((part,i)=>{const m=part.match(/^\[(.+)\]\((.+)\)$/);return m?<a key={i} href={m[2]}>{m[1]}</a>:part})}
+export function Copy({s,pricing=false}:{s:PageSection,pricing?:boolean}){const t=s.table;return <Section id={s.id} title={s.title}><p>{rich(s.body)}</p>{pricing&&s.items?<Plans>{s.items.map(a=><article key={a.title}><h3>{a.title}</h3><strong>{a.body.split(' · ')[0]}</strong><p>{a.body.split(' · ')[1]}</p></article>)}</Plans>:(s.items||s.steps)?.map(a=><div key={a.title}><h3>{a.title}</h3><p>{rich(a.body)}</p></div>)}{t&&<div className="ss-scroll"><table><caption>{t.caption} {t.lastCheckedAt}</caption><thead><tr>{t.columns.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>{t.rows.map((r,i)=><tr key={i}>{r.cells.map((c,j)=><td key={j}>{rich(c)}</td>)}</tr>)}</tbody></table></div>}</Section>}

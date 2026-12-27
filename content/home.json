@@ -1,0 +1,305 @@
+{
+  "title": "Free Astrocartography Calculator | MapYourStars",
+  "description": "Use the free MapYourStars astrocartography calculator to draw 40 planetary lines, compare two cities by score and line distance, and save a vertical poster.",
+  "h1": "Astrocartography Calculator",
+  "heroText": "Draw your free map of 40 planetary lines with the MapYourStars astrocartography calculator. Compare two cities and see which lines account for the difference in their scores. No sign-up needed.",
+  "ctas": [
+    {
+      "label": "Draw my map",
+      "href": "/",
+      "primary": true
+    },
+    {
+      "label": "Try a preset",
+      "href": "/#calculator",
+      "primary": false
+    }
+  ],
+  "sections": [
+    {
+      "id": "calculator",
+      "title": "Start with your birthplace",
+      "body": "Use your birth date, local birth time and birth city. To try the map without entering personal details, start with one of these three public examples.",
+      "steps": [
+        {
+          "title": "Read the date as recorded",
+          "body": "Use the calendar date where you were born, even if family members abroad remember hearing the news the day before. For a handwritten date like 04/07, check which number is the month before entering it."
+        },
+        {
+          "title": "Keep the local clock time",
+          "body": "For a record that says 9:30 in the evening, use 21:30. Midnight at the start of the day is 00:00, while noon is 12:00. Leave the conversion to Universal Time, the common clock used for the sky calculation, to the calculator."
+        },
+        {
+          "title": "Match the town and region",
+          "body": "Look for the town where the birth took place, even if the home address on the record belongs to a different town. Check the country and region before accepting a familiar name. Two towns with the same spelling can follow different clock rules."
+        }
+      ],
+      "table": {
+        "caption": "Preset birth records from Astro-Seek, checked 26 December 2026. All times fall on the date shown.",
+        "columns": [
+          "Preset",
+          "Birthplace",
+          "Date",
+          "Local time",
+          "Universal Time"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "Marilyn Monroe",
+              "Los Angeles, California, US",
+              "1 June 1926",
+              "09:30 PST",
+              "17:30"
+            ],
+            "status": "working",
+            "recordKey": "monroe",
+            "evidenceRefs": [
+              "ev_128"
+            ],
+            "observedAt": "2026-12-26",
+            "sourceUrl": "https://www.astro-seek.com/birth-chart/marilyn-monroe-horoscope"
+          },
+          {
+            "cells": [
+              "Elvis Presley",
+              "Tupelo, Mississippi, US",
+              "8 January 1935",
+              "04:35 CST",
+              "10:35"
+            ],
+            "status": "working",
+            "recordKey": "presley",
+            "evidenceRefs": [
+              "ev_129"
+            ],
+            "observedAt": "2026-12-26",
+            "sourceUrl": "https://www.astro-seek.com/birth-chart/elvis-presley-horoscope"
+          },
+          {
+            "cells": [
+              "Albert Einstein",
+              "Ulm, Germany",
+              "14 March 1879",
+              "11:30 local mean time",
+              "10:50"
+            ],
+            "status": "working",
+            "recordKey": "einstein",
+            "evidenceRefs": [
+              "ev_127"
+            ],
+            "observedAt": "2026-12-26",
+            "sourceUrl": "https://www.astro-seek.com/birth-chart/albert-einstein-horoscope"
+          }
+        ],
+        "lastCheckedAt": "2026-12-26"
+      }
+    },
+    {
+      "id": "reading-lines",
+      "title": "Read a planetary line",
+      "body": "Imagine watching the Sun rise while someone far to the west is still in darkness. An astrocartography calculator holds that moment still and traces every place where an observer would see the Sun rising together with you.",
+      "items": [
+        {
+          "title": "Ascendant (AC)",
+          "body": "The body is rising through the eastern horizon. Follow the curve north or south to find other places where the same body was rising at that instant."
+        },
+        {
+          "title": "Descendant (DC)",
+          "body": "The body is setting at the western horizon. A setting Sun marks the evening side of the globe, even if the birth record shows a morning hour."
+        },
+        {
+          "title": "Midheaven (MC)",
+          "body": "The body crosses the local meridian, the imaginary arc running from north to south, at the upper point of its daily path. It need not be directly overhead."
+        },
+        {
+          "title": "Imum Coeli (IC)",
+          "body": "This marks the lower crossing of the meridian. Look halfway around the globe in longitude from the upper crossing to find its counterpart."
+        }
+      ]
+    },
+    {
+      "id": "line-pairs",
+      "title": "Follow one body first",
+      "body": "Each line name pairs a body with an angle. Read both parts before comparing places: Venus rising and Venus setting describe different views of the same sky.",
+      "steps": [
+        {
+          "title": "Find a familiar coast",
+          "body": "Start with a continent you know on the dark interactive map. Follow one line to the coast and note where it reaches land. Use that point to pick up the same line again when several curves run close together inland."
+        },
+        {
+          "title": "Check a crossing",
+          "body": "Where two lines meet, read the labels separately. For example, a Moon rising line crossing a Sun Midheaven line describes a place where the Moon was coming up as the Sun reached its upper crossing. Neither label replaces the other."
+        },
+        {
+          "title": "Look between the lines",
+          "body": "A city in an open patch of the map still has a measurable distance to surrounding lines. Zooming out can make a line appear to run through the city symbol. Use the reported line distance rather than the width of the stroke to judge proximity."
+        }
+      ]
+    },
+    {
+      "id": "city-example",
+      "title": "Explain a score gap",
+      "body": "Try the [Marilyn Monroe example](https://www.astro-seek.com/birth-chart/marilyn-monroe-horoscope) with two places you know. The arithmetic below uses invented practice numbers so you can follow the calculation without mistaking them for her results.",
+      "steps": [
+        {
+          "title": "Choose a reference city",
+          "body": "Call a place you already know City A and a possible destination City B. Keep the same birth record for both. Start with Career and write the scores in that order. If A scores 62 and B scores 68, the change from home to the destination is 68 − 62 = +6 points."
+        },
+        {
+          "title": "Compare like with like",
+          "body": "Find the same body and angle for both cities. Suppose the distance to that line is 240 km for A and 90 km for B. The difference is 90 − 240 = −150 km. B is closer by 150 km. That figure measures separation from the line, not travel distance between the cities."
+        },
+        {
+          "title": "Read the contribution",
+          "body": "A contribution tells you how many points a particular line accounts for in the theme you chose. If that line contributes 3 points in A and 7 in B, it explains 7 − 3 = 4 points of the gap. Use the contributions shown rather than assuming a fixed number of points per kilometre."
+        },
+        {
+          "title": "Account for the rest",
+          "body": "Subtract the part you just explained from the full difference: 6 − 4 = 2 points left to investigate. Look for contributions that pull in opposite directions. An extra 5 points on one line and 3 fewer on another would give that same balance of 2."
+        },
+        {
+          "title": "Check your conclusion",
+          "body": "Try finishing this sentence with your actual results: ‘For Career, I prefer ___ because ___ accounts for most of the difference.’ If several small contributions add up to the lead, name them together instead of giving all the credit to the nearest line. See [how scoring works](/about/) for the method."
+        }
+      ]
+    },
+    {
+      "id": "themes",
+      "title": "What matters to you?",
+      "body": "MapYourStars gives 500 cities separate city scores for five themes. The positions come from astronomy; the themes are cultural interpretations for reflection, not predictions of what will happen if you move.",
+      "items": [
+        {
+          "title": "Career",
+          "body": "Picture the work you want to do more often. If that means presenting your work in person, look for a local group where you could give a talk."
+        },
+        {
+          "title": "Love",
+          "body": "Think about the relationships you want time for. Sketch a typical week with your partner or friends and mark the evenings when you could actually meet."
+        },
+        {
+          "title": "Wealth",
+          "body": "Write down how much you want left after rent each month. Check that figure against local costs and your own income before putting a high-scoring city on your shortlist."
+        },
+        {
+          "title": "Peace",
+          "body": "Name one routine that helps you unwind. If it’s a quiet walk after dinner, try the route from a prospective apartment at the hour you’d usually go out."
+        },
+        {
+          "title": "Nomad",
+          "body": "Plan a workday around your first and last calls. Check the local hours of a nearby workspace and how you’d get back after the last meeting."
+        }
+      ]
+    },
+    {
+      "id": "time-limits",
+      "title": "Testing an approximate time",
+      "body": "As Earth turns, the places facing a particular part of the sky change. If your record gives only an approximate hour, test how much your comparison depends on the missing minutes.",
+      "steps": [
+        {
+          "title": "Check the historical time zone",
+          "body": "A modern clock offset can be wrong for an older record. The [Albert Einstein record](https://www.astro-seek.com/birth-chart/albert-einstein-horoscope) uses local mean time, a clock based on longitude. At 10 degrees east, 10 × 4 minutes per degree gives a 40-minute offset ahead of Universal Time."
+        },
+        {
+          "title": "Watch for a repeated hour",
+          "body": "When clocks move back, one local hour can occur twice. Look for a note about daylight or standard time on the original record. If neither appears, keep track of both possibilities rather than treating the first occurrence as certain."
+        },
+        {
+          "title": "Try the ends of your range",
+          "body": "If your family remembers a birth between 08:10 and 08:30, draw a map for each end of that interval. Keep the cities and theme fixed. Note the leading city and the size of its lead each time, then check 08:20 as well."
+        },
+        {
+          "title": "Flag a reversal",
+          "body": "If the lead switches cities, mark the comparison as sensitive to birth time. If the same place leads in all three runs, you know the order held at those times. The test cannot tell you which minute you were born."
+        }
+      ]
+    },
+    {
+      "id": "takeaway",
+      "title": "Keep your comparison",
+      "body": "Export a free 9:16 poster to share your two choices. Send it with one question for your travel partner: which difference would matter most on an ordinary Tuesday?",
+      "items": [
+        {
+          "title": "Looking beyond your pair?",
+          "body": "Report sales are paused. Use the two city selectors to compare destinations for free. See [report pricing](/pricing/) for the differences between personal and joint lists."
+        },
+        {
+          "title": "Before ordering",
+          "body": "Check the [terms of use](/terms/) for the conditions of purchase and the [refund policy](/refunds/) if you’re concerned about a delivery problem."
+        }
+      ]
+    },
+    {
+      "id": "return",
+      "title": "Which two cities?",
+      "body": "[Draw my map](#calculator)"
+    }
+  ],
+  "faq": [
+    {
+      "question": "What if my birthplace is missing?",
+      "answer": "Try the current local spelling or a former name. If you use a nearby town as a substitute, label the result approximate and check that the two places followed the same clock rules on your birthday. A border can make the closest town a poor substitute."
+    },
+    {
+      "question": "Do I change my birthplace after moving?",
+      "answer": "Keep your original birthplace. Your new home belongs on the comparison side of the calculation. For a trip with several stops, keep your home city as the reference and compare each stop against it in turn."
+    },
+    {
+      "question": "Can I use the map to pick a travel date?",
+      "answer": "No. The map describes the sky at birth. Changing the date to your departure day would create a different birth example rather than show how a trip might go."
+    },
+    {
+      "question": "Where do my birth details go?",
+      "answer": "Your browser calculates the free map locally without sending your birth details to an AI service. The [privacy policy](/privacy/) explains how the site handles information you supply for other purposes, including payment."
+    },
+    {
+      "question": "How can I report a time mismatch?",
+      "answer": "Use the [contact form](/contact/) with the preset name, the time you expected and what you saw instead. For example, the [Elvis Presley record](https://www.astro-seek.com/birth-chart/elvis-presley-horoscope), checked 26 December 2026, gives a six-hour difference between the two clocks. A public example lets you describe the problem without sharing your own birth record."
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://mapyourstars.com/#org",
+        "name": "MapYourStars",
+        "url": "https://mapyourstars.com/"
+      },
+      {
+        "@type": "WebSite",
+        "name": "MapYourStars",
+        "url": "https://mapyourstars.com/",
+        "publisher": {
+          "@id": "https://mapyourstars.com/#org"
+        }
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "MapYourStars",
+        "applicationCategory": "LifestyleApplication",
+        "operatingSystem": "Web browser",
+        "url": "https://mapyourstars.com/",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Can I use the map to pick a travel date?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. The map describes the sky at birth. Changing the date to your departure day would create a different birth example rather than show how a trip might go."
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

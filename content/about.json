@@ -1,0 +1,55 @@
+{
+  "title": "About MapYourStars | How the Map Works",
+  "description": "Learn how MapYourStars turns birth details into planetary lines and why city scores are prompts for reflection.",
+  "h1": "About MapYourStars",
+  "heroText": "MapYourStars helps travelers and remote workers explore places through the cultural traditions of astrology.",
+  "ctas": [],
+  "sections": [
+    {
+      "id": "method",
+      "title": "From sky to map",
+      "body": "The [astrocartography calculator](/) uses your birth date, local birth time and birth city to find the moment to chart. Your browser draws planetary lines on a dark map using calculated positions rather than AI guesses.",
+      "items": [
+        {
+          "title": "A line on Earth",
+          "body": "A Midheaven line marks places where a celestial body was crossing the upper part of the local meridian, an imaginary arc from north to south."
+        },
+        {
+          "title": "A city comparison",
+          "body": "Compare two cities to see the line distance for each and how nearby lines contribute to the scores. An approximate time can shift the lines and change the comparison."
+        },
+        {
+          "title": "Map display",
+          "body": "The interactive view needs graphics acceleration in your browser. Map data comes from OpenFreeMap and OpenStreetMap contributors."
+        }
+      ]
+    },
+    {
+      "id": "meaning",
+      "title": "What scores leave out",
+      "body": "A high Career score can prompt a conversation about work. It tells you nothing about local job openings or your chances of getting hired."
+    },
+    {
+      "id": "owner",
+      "title": "Who runs MapYourStars?",
+      "body": "MapYourStars is an independent site run by its owner. [Contact the owner](/contact/) if a city appears in the wrong place."
+    }
+  ],
+  "schema": {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "MapYourStars",
+        "item": "https://mapyourstars.com/"
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": "About"
+      }
+    ]
+  }
+}

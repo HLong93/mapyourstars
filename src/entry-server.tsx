@@ -11,14 +11,14 @@ import {
   planetToRoute,
   type RouteMeta,
 } from './seo/routesManifest';
-import { EDITORIAL_THEME_CSS, HowToReadPage } from './pages/HowToReadPage';
-import { SampleReportPage } from './pages/SampleReportPage';
-import { MethodologyPage } from './pages/MethodologyPage';
-import { LinesHubPage } from './pages/LinesHubPage';
-import { PlanetLineGuidePage } from './pages/PlanetLineGuidePage';
-import { ToolLandingPage } from './pages/ToolLandingPage';
-import { CelebritiesHubPage } from './pages/CelebritiesHubPage';
-import { CelebrityStoryPage } from './pages/CelebrityStoryPage';
+import { EDITORIAL_THEME_CSS, HowToReadPage } from './legacyViews/HowToReadPage';
+import { SampleReportPage } from './legacyViews/SampleReportPage';
+import { MethodologyPage } from './legacyViews/MethodologyPage';
+import { LinesHubPage } from './legacyViews/LinesHubPage';
+import { PlanetLineGuidePage } from './legacyViews/PlanetLineGuidePage';
+import { ToolLandingPage } from './legacyViews/ToolLandingPage';
+import { CelebritiesHubPage } from './legacyViews/CelebritiesHubPage';
+import { CelebrityStoryPage } from './legacyViews/CelebrityStoryPage';
 
 export { ROUTES_MANIFEST, getRouteMeta };
 export type { RouteMeta };
