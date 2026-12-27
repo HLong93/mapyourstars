@@ -190,7 +190,9 @@ async function main() {
     const canonicalHref =
       route.path === '/lines/pluto-line'
         ? 'https://mapyourstars.com/lines/pluto-line/'
-        : meta.canonical;
+        : route.path === '/lines/saturn-line'
+          ? 'https://mapyourstars.com/lines/saturn-line/'
+          : meta.canonical;
     const withHead = injectHeadMeta(templateHtml, meta, canonicalHref);
     const finalHtml = injectRootHtml(withHead, html);
 
