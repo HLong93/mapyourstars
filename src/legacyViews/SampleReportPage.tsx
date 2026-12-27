@@ -1,207 +1,78 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { AlertTriangle, ArrowRight, CalendarClock, ShieldCheck, Sparkles } from 'lucide-react';
 import {
   DIMENSIONS,
   ORB_MAX_KM,
   compareCities,
+  computeCautionCities,
   computeChartFromBirthInput,
+  computeChartSignature,
+  computeParanCrossings,
+  computePersonalTransits,
+  computeRelocatedDiff,
   computeTimeSensitivity,
+  findParansForLatitude,
   formatUtcOffset,
   scoreCities,
 } from '../engine';
-import type { CityLocation, CityScoreResult } from '../engine';
-import { PLANET_COLORS, getLineInterpretation } from '../data/interpretations';
+import type { BirthInput, CityLocation, CityScoreResult } from '../engine';
+import {
+  PARCHMENT_PLANET_COLORS,
+  PLANET_COLORS,
+  PLANET_GLYPHS,
+  ZODIAC_GLYPHS,
+  getCityAnswerSummary,
+  getLineInterpretation,
+  getParanNarrative,
+  getRelocatedRisingShiftNarrative,
+  getRelocatedSignNarrative,
+} from '../data/interpretations';
 import { CELEBRITY_PRESETS, PRESET_DISCLAIMER } from '../data/celebrityPresets';
 import rawCities from '../data/relocationCities.json';
+import { RelocatedWheel } from '../components/RelocatedWheel';
 import {
-  BrandAstrolabeMark,
-  EDITORIAL_THEME_CSS,
-  handleEditorialRoute,
-  type SeoPageProps,
-} from './HowToReadPage';
+  MonographAstrolabeCrest,
+  MonographPrinterIcon,
+  RegionalStarMapPlate,
+  formatLifestyleTags,
+} from '../components/MonographReader';
+import { handleEditorialRoute, type SeoPageProps } from './HowToReadPage';
+import '../styles/monograph.css';
 
 const ALL_CITIES = rawCities as CityLocation[];
 
-const REPORT_EXTRA_CSS = `
-  .mys-rep-top {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 24px;
-    flex-wrap: wrap;
-    padding-bottom: 30px;
-    border-bottom: 1px solid var(--ed-rule-strong);
-  }
-  .mys-rep-meta {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 18px 24px;
-    padding: 24px 0;
-    border-bottom: 1px solid var(--ed-rule);
-    font-variant-numeric: tabular-nums;
-  }
-  .mys-rep-meta-label {
-    font-size: 0.78rem;
-    color: var(--ed-muted);
-    margin-bottom: 4px;
-  }
-  .mys-rep-meta-val {
-    font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
-    font-size: 0.86rem;
-    color: var(--ed-ink);
-  }
-  .mys-rep-city {
-    padding: 26px 0;
-    border-top: 1px solid var(--ed-rule-faint);
-    break-inside: avoid;
-  }
-  .mys-rep-city:first-of-type {
-    border-top: none;
-    padding-top: 10px;
-  }
-  .mys-rep-city-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
-    margin-bottom: 10px;
-  }
-  .mys-rep-score {
-    font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
-    font-size: 2.3rem;
-    font-weight: 500;
-    color: var(--ed-accent);
-    font-variant-numeric: tabular-nums;
-    line-height: 1;
-  }
-  .mys-rep-dim-row {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 12px;
-    margin: 16px 0 18px;
-    padding: 14px 18px;
-    background-color: var(--ed-surface-subtle);
-    border-top: 1px solid var(--ed-rule);
-    border-bottom: 1px solid var(--ed-rule);
-    font-variant-numeric: tabular-nums;
-  }
-  .mys-rep-v2-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px 36px;
-    margin-top: 20px;
-  }
-  .mys-rep-disclaimer {
-    margin-top: 34px;
-    padding: 22px 24px;
-    background-color: var(--ed-surface);
-    border: 1px solid var(--ed-rule);
-    font-size: 0.9rem;
-    color: var(--ed-muted);
-    break-inside: avoid;
-  }
-  @media (max-width: 700px) {
-    .mys-rep-meta {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .mys-rep-dim-row {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-    .mys-rep-v2-list {
-      grid-template-columns: 1fr;
-    }
-  }
-  .mys-rep-print-brand {
-    display: none;
-  }
-  @media print {
-    .mys-rep-print-brand {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding-bottom: 12px;
-      margin-bottom: 18px;
-      border-bottom: 1px solid #C7B390;
-      font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
-      font-size: 13pt;
-      color: #110E0A;
-    }
-    @page {
-      margin: 15mm 14mm;
-    }
-    .mys-mono-page {
-      background: #FFFFFF !important;
-      color: #18140F !important;
-      font-size: 10pt;
-      line-height: 1.5;
-    }
-    .mys-mono-header,
-    .mys-mono-footer,
-    .mys-mono-cta,
-    .no-print {
-      display: none !important;
-    }
-    .mys-mono-main {
-      max-width: 100%;
-      padding: 0;
-    }
-    .mys-mono-page h1,
-    .mys-mono-page h2,
-    .mys-mono-page h3 {
-      color: #110E0A !important;
-    }
-    .mys-mono-page p,
-    .mys-mono-table td,
-    .mys-rep-meta-val {
-      color: #1E1913 !important;
-    }
-    .mys-mono-muted,
-    .mys-rep-meta-label {
-      color: #554A3E !important;
-    }
-    .mys-rep-score,
-    .mys-mono-table th {
-      color: #6B4D1E !important;
-    }
-    .mys-mono-section,
-    .mys-rep-top,
-    .mys-rep-meta,
-    .mys-rep-dim-row,
-    .mys-rep-disclaimer {
-      border-color: #C7B390 !important;
-    }
-    .mys-mono-table th {
-      border-bottom-color: #6B4D1E !important;
-    }
-    .mys-mono-table td {
-      border-bottom-color: #DED6C9 !important;
-    }
-    .mys-rep-dim-row,
-    .mys-rep-disclaimer {
-      background: #F6F2EC !important;
-    }
-    .mys-mono-section {
-      padding: 22px 0;
-    }
-  }
-`;
+const SAMPLE_IDS = ['taylor-swift', 'albert-einstein'] as const;
 
 function findCity(id: string, fallback: CityLocation): CityLocation {
   return ALL_CITIES.find((c) => c.id === id) ?? fallback;
 }
 
-function stabilityTone(stability: string): string {
-  if (stability === 'high') return 'var(--ed-positive)';
-  if (stability === 'medium') return 'var(--ed-accent)';
-  return 'var(--ed-negative)';
+function formatCoord(lat: number, lon: number): string {
+  return `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
+}
+
+function formatPlanetName(planet: keyof typeof PLANET_COLORS): string {
+  return PLANET_COLORS[planet]?.label ?? planet;
 }
 
 export function SampleReportPage(props: SeoPageProps = {}) {
   const { theme } = props;
-  const preset = CELEBRITY_PRESETS[0];
+  const archiveSamples = useMemo(() => {
+    const matched = SAMPLE_IDS.map((id) =>
+      CELEBRITY_PRESETS.find((p) => p.id === id),
+    ).filter((p): p is (typeof CELEBRITY_PRESETS)[number] => Boolean(p));
+    return matched.length > 0 ? matched : [CELEBRITY_PRESETS[0]];
+  }, []);
+
+  const [selectedId, setSelectedId] = useState<string>(archiveSamples[0].id);
+
+  const preset = useMemo(
+    () => archiveSamples.find((p) => p.id === selectedId) ?? archiveSamples[0],
+    [archiveSamples, selectedId],
+  );
 
   const report = useMemo(() => {
-    const birthInput = {
+    const birthInput: BirthInput = {
       birthDate: preset.birthDate,
       birthTime: preset.birthTime,
       tz: preset.tz,
@@ -216,6 +87,21 @@ export function SampleReportPage(props: SeoPageProps = {}) {
     const curatedPool = ranked.filter((r) => r.city.tier !== 'unfiltered');
     const displayPool = curatedPool.length >= 6 ? curatedPool : ranked;
     const top3: CityScoreResult[] = displayPool.slice(0, 3);
+    const leadCity = top3[0];
+
+    const parans = computeParanCrossings(lines);
+    const signature = computeChartSignature(lines, displayPool, parans);
+    const leadDiff = computeRelocatedDiff(birthInput, leadCity.city.lat, leadCity.city.lon);
+    const leadShift = getRelocatedRisingShiftNarrative(
+      leadDiff.natalChart.ascSign,
+      leadDiff.relocatedChart.ascSign,
+      leadCity.city.name,
+    );
+    const leadParans = findParansForLatitude(leadCity.city.lat, parans, 1.25).slice(0, 2);
+
+    const topIds = new Set(top3.map((r) => r.city.id));
+    const cautionPreview = computeCautionCities(lines, ALL_CITIES, 3, topIds);
+    const personalTransits = computePersonalTransits(birthInput, displayPool.slice(0, 10), 2026, 2027).slice(0, 4);
 
     const lisbon = findCity('lisbon', displayPool[0].city);
     const tokyo = findCity('tokyo', displayPool[1].city);
@@ -241,10 +127,19 @@ export function SampleReportPage(props: SeoPageProps = {}) {
       .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
     return {
+      birthInput,
       timezone,
-      linesCount: lines.length,
+      lines,
+      parans,
+      signature,
+      leadCity,
+      leadDiff,
+      leadShift,
+      leadParans,
       rankedCount: ranked.length,
       top3,
+      cautionPreview,
+      personalTransits,
       vsLisbonTokyo,
       vsTokyoNewYork,
       sensitivitySummary: sensitivity15.summary,
@@ -252,199 +147,512 @@ export function SampleReportPage(props: SeoPageProps = {}) {
     };
   }, [preset]);
 
-  return (
-    <div className="mys-mono-page" data-theme={theme}>
-      <style>{EDITORIAL_THEME_CSS + REPORT_EXTRA_CSS}</style>
+  const cleanUtc = report.timezone.utcIso.replace('.000Z', 'Z');
+  const leadSummary = getCityAnswerSummary(report.leadCity);
+  const leadTags = formatLifestyleTags(report.leadCity.city);
 
-      <main className="mys-mono-main">
-        <div className="mys-rep-print-brand">
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <BrandAstrolabeMark />
-            MapYourStars
-          </span>
-          <span style={{ fontFamily: 'var(--font-sans, system-ui, sans-serif)', fontSize: '9pt', color: '#554A3E' }}>
-            Locational Astronomy Sample Dossier · mapyourstars.com
-          </span>
-        </div>
-        <article>
-          {/* Printable Monograph Masthead */}
-          <div className="mys-rep-top">
-            <div style={{ maxWidth: '58ch' }}>
-              <h1 style={{ marginBottom: '12px' }}>{preset.name}</h1>
-              <p className="mys-mono-lead" style={{ fontSize: '1.14rem', marginBottom: 0 }}>
-                Sample Locational Astronomy Dossier — computed live in this browser across{' '}
-                {report.linesCount} planetary trajectories and {report.rankedCount} global cities.{' '}
-                {PRESET_DISCLAIMER}
-              </p>
-            </div>
-            <button
-              type="button"
-              className="mys-mono-btn-primary no-print"
-              onClick={() => window.print()}
-            >
-              Print / Save PDF
-            </button>
+  return (
+    <div className="monograph-standalone" data-theme={theme}>
+      <div className="monograph-scroll" style={{ overflow: 'visible' }}>
+        {/* Sleek Archive Switcher & Print Pill Bar */}
+        <div className="monograph-sample-bar no-print" role="region" aria-label="Sample archive controls">
+          <div className="monograph-sample-tabs" role="tablist" aria-label="Choose archive monograph sample">
+            {archiveSamples.map((item) => {
+              const active = item.id === preset.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`monograph-sample-tab ${active ? 'monograph-sample-tab--active' : ''}`}
+                  onClick={() => setSelectedId(item.id)}
+                >
+                  {item.name} ({item.roddenRating ?? 'AA'})
+                </button>
+              );
+            })}
           </div>
 
-          {/* Archive Parameters */}
-          <section className="mys-rep-meta" aria-label="Archive birth parameters">
-            <div>
-              <div className="mys-rep-meta-label">Local Birth Date &amp; Time</div>
-              <div className="mys-rep-meta-val">
-                {preset.birthDate} · {preset.birthTime}
-              </div>
-            </div>
-            <div>
-              <div className="mys-rep-meta-label">Birthplace</div>
-              <div className="mys-rep-meta-val">
-                {preset.city}, {preset.country}
-              </div>
-            </div>
-            <div>
-              <div className="mys-rep-meta-label">Resolved UTC Instant</div>
-              <div className="mys-rep-meta-val">
-                {report.timezone.utcIso.replace('.000Z', 'Z')}
-              </div>
-            </div>
-            <div>
-              <div className="mys-rep-meta-label">Timezone Rule</div>
-              <div className="mys-rep-meta-val">
-                {preset.tz}{' '}
-                <span style={{ whiteSpace: 'nowrap' }}>
-                  ({formatUtcOffset(report.timezone.offsetMinutes)})
-                </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="monograph-btn monograph-btn--ghost"
+              onClick={() => window.print()}
+            >
+              <MonographPrinterIcon size={15} />
+              Print / Save as PDF
+            </button>
+            <button
+              type="button"
+              className="monograph-btn monograph-btn--gold"
+              onClick={() => handleEditorialRoute('/', props)}
+            >
+              <Sparkles size={14} aria-hidden="true" />
+              Chart My Sky — Chapter I Free
+            </button>
+          </div>
+        </div>
+
+        <article className="monograph-book">
+          {/* ==============================================================
+              PLATE 0 — ARCHIVAL MONOGRAPH COVER
+              ============================================================== */}
+          <section className="monograph-cover-plate" aria-label="Sample monograph cover">
+            <div className="monograph-cover-frame">
+              <div className="monograph-cover-frame-inner">
+                <div className="monograph-cover-kicker">
+                  SPECIMEN ARCHIVE MONOGRAPH · RODDEN RATING {preset.roddenRating ?? 'AA'}
+                </div>
+
+                <MonographAstrolabeCrest size={88} />
+
+                <p className="monograph-cover-inscription">
+                  A Celestial Monograph Prepared for
+                </p>
+                <h1 className="monograph-cover-title">{preset.name}</h1>
+                <p className="monograph-cover-subtitle">
+                  Live browser-computed specimen across {report.lines.length} planetary trajectories
+                  (including Chiron &amp; North Node) and {report.rankedCount} curated global
+                  destinations. {PRESET_DISCLAIMER}
+                </p>
+
+                <div className="monograph-cover-rule" aria-hidden="true" />
+
+                <div className="monograph-cover-meta">
+                  <div>
+                    <div className="monograph-cover-meta-label">Local Birth Record</div>
+                    <div className="monograph-cover-meta-val">
+                      {preset.birthDate} · {preset.birthTime}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="monograph-cover-meta-label">Birthplace</div>
+                    <div className="monograph-cover-meta-val">
+                      {preset.city}, {preset.country}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="monograph-cover-meta-label">Resolved UTC Instant</div>
+                    <div className="monograph-cover-meta-val">{cleanUtc}</div>
+                  </div>
+                  <div>
+                    <div className="monograph-cover-meta-label">Timezone Rule</div>
+                    <div className="monograph-cover-meta-val">
+                      {preset.tz} ({formatUtcOffset(report.timezone.offsetMinutes)})
+                    </div>
+                  </div>
+                </div>
+
+                <div className="monograph-cover-serial">
+                  <span>VSOP87</span>
+                  <span>·</span>
+                  <span>48 PLANETARY LINES</span>
+                  <span>·</span>
+                  <span>TROPICAL</span>
+                  <span>·</span>
+                  <span>WHOLE SIGN</span>
+                </div>
               </div>
             </div>
           </section>
 
-          {report.timezone.notes.length > 0 && (
-            <p
-              className="mys-mono-muted"
-              style={{ fontSize: '0.88rem', paddingTop: '14px', marginBottom: 0 }}
-            >
-              <strong>Timezone verification:</strong> {report.timezone.notes.join(' ')}
-            </p>
-          )}
+          {/* ==============================================================
+              CHAPTER I — COSMIC SIGNATURE & #01 LEAD SANCTUARY DEEP PLATE
+              ============================================================== */}
+          <section className="monograph-chapter" aria-labelledby="sample-ch1-title">
+            <header className="monograph-chapter__head">
+              <div className="monograph-chapter__numeral">I</div>
+              <div>
+                <div className="monograph-chapter__eyebrow">
+                  Cosmic Mirror &amp; #01 Lead Sanctuary Plate
+                </div>
+                <h2 id="sample-ch1-title" className="monograph-chapter__title">
+                  {report.leadCity.city.name}, {report.leadCity.city.country}
+                </h2>
+                <p className="monograph-chapter__intro">
+                  Every visitor to MapYourStars receives their own complete Chapter I plate free—
+                  including this engraved vector star map, relocated alter-ego wheel, and active orb
+                  ledger—before ever deciding to commission the full 30-page edition.
+                </p>
+              </div>
+            </header>
 
-          {/* Section 1: Top Three Curated Matches */}
-          <section className="mys-mono-section" aria-labelledby="top3-heading">
-            <h2 id="top3-heading">Top three curated destination matches</h2>
-            <p className="mys-mono-muted">
-              Highest composite scores across Career, Love, Wealth, Peace, and Nomad dimensions
-              using raised-cosine orb attenuation inside {ORB_MAX_KM} km.
-            </p>
+            {report.timezone.notes.length > 0 && (
+              <p className="monograph-prose" style={{ fontSize: '0.94rem', color: 'var(--mg-muted)' }}>
+                <strong>Timezone verification:</strong> {report.timezone.notes.join(' ')}
+              </p>
+            )}
 
-            {report.top3.map((entry, idx) => (
-              <div key={entry.city.id} className="mys-rep-city">
-                <div className="mys-rep-city-head">
-                  <div>
-                    <h3 style={{ marginBottom: '4px' }}>
-                      {idx === 0 ? 'First match' : idx === 1 ? 'Second match' : 'Third match'} —{' '}
-                      {entry.city.name}, <span className="mys-mono-muted">{entry.city.country}</span>
-                    </h3>
-                    <p className="mys-mono-muted" style={{ fontSize: '0.88rem', margin: 0 }}>
-                      <code className="mys-mono-code">
-                        {Math.abs(entry.city.lat).toFixed(2)}°{entry.city.lat >= 0 ? 'N' : 'S'},{' '}
-                        {Math.abs(entry.city.lon).toFixed(2)}°{entry.city.lon >= 0 ? 'E' : 'W'}
-                      </code>
-                      {entry.city.vibe ? ` · ${entry.city.vibe}` : ''}
-                      {entry.city.tagline ? ` — ${entry.city.tagline}` : ''}
+            <div className="monograph-mirror-box">
+              <div className="monograph-mirror-box__kicker">
+                {PLANET_GLYPHS[report.signature.dominantPlanet]}{' '}
+                {formatPlanetName(report.signature.dominantPlanet)}{' '}
+                {report.signature.dominantAngle} Signature · {report.signature.primaryCorridor}
+              </div>
+              <h3 className="monograph-mirror-box__headline">
+                &ldquo;{report.signature.headline}&rdquo;
+              </h3>
+              <p className="monograph-prose" style={{ marginBottom: 0 }}>
+                {report.signature.subline}
+              </p>
+            </div>
+
+            {/* Lead Sanctuary Header — Strict CSS Grid prevents orphan score wrap! */}
+            <div className="monograph-city-header">
+              <div>
+                <div className="monograph-city-rank">
+                  First Match (#01) · {leadSummary.vibeTag}
+                </div>
+                <h3 className="monograph-city-name">
+                  {report.leadCity.city.name}, <span>{report.leadCity.city.country}</span>
+                </h3>
+                <div className="monograph-city-coords">
+                  {formatCoord(report.leadCity.city.lat, report.leadCity.city.lon)}
+                  {report.leadCity.city.climate ? ` · ${report.leadCity.city.climate}` : ''}
+                  {report.leadCity.city.tagline ? ` — ${report.leadCity.city.tagline}` : ''}
+                </div>
+              </div>
+              <div className="monograph-score-badge">
+                <span className="monograph-score-badge__num">{report.leadCity.overallScore}</span>
+                <span className="monograph-score-badge__label">Resonance</span>
+              </div>
+            </div>
+
+            {leadTags.length > 0 && (
+              <div className="monograph-tag-row">
+                {leadTags.map((tag) => (
+                  <span
+                    key={tag.label}
+                    className={`monograph-tag ${
+                      tag.tone === 'stable'
+                        ? 'monograph-tag--stable'
+                        : tag.tone === 'bronze'
+                          ? 'monograph-tag--bronze'
+                          : ''
+                    }`}
+                  >
+                    {tag.label}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Inline Engraved Vector Regional Star-Map Plate */}
+            <RegionalStarMapPlate
+              city={report.leadCity.city}
+              lines={report.lines}
+              parans={report.parans}
+              plateNumber="PLATE I"
+            />
+
+            <p className="monograph-prose">{leadSummary.verdict}</p>
+            <div className="monograph-hold-gently">
+              <strong>Hold gently:</strong>
+              {leadSummary.watchOut}
+            </div>
+
+            {/* Relocated Wheel + Alter-Ego Narrative */}
+            <div className="monograph-wheel-spread">
+              <div>
+                <RelocatedWheel
+                  chart={report.leadDiff.relocatedChart}
+                  cityName={report.leadCity.city.name}
+                  theme="parchment"
+                  diff={report.leadDiff}
+                  compact
+                />
+              </div>
+              <div>
+                <div className="monograph-city-rank">
+                  Relocated Alter-Ego · {report.leadDiff.risingShiftLabel}
+                </div>
+                <h4 className="monograph-subhead" style={{ marginTop: 2, marginBottom: 8 }}>
+                  {report.leadShift.headline}
+                </h4>
+                <p className="monograph-prose" style={{ fontSize: '1rem' }}>
+                  {report.leadShift.body}
+                </p>
+                <p
+                  className="monograph-prose"
+                  style={{ fontSize: '0.94rem', color: 'var(--mg-muted)', marginBottom: 0 }}
+                >
+                  <strong>Relocated Midheaven ({report.leadDiff.relocatedChart.mcSign}):</strong>{' '}
+                  {getRelocatedSignNarrative(report.leadDiff.relocatedChart.mcSign, 'MC')}
+                </p>
+              </div>
+            </div>
+
+            {report.leadParans.length > 0 && (
+              <div className="monograph-paran-grid">
+                {report.leadParans.map((p) => {
+                  const narr = getParanNarrative(p.planetA, p.angleA, p.planetB, p.angleB);
+                  return (
+                    <div key={p.id} className="monograph-paran-card">
+                      <div className="monograph-paran-card__title">
+                        {PLANET_GLYPHS[p.planetA]} {narr.headline} ·{' '}
+                        {Math.abs(p.lat).toFixed(1)}°{p.lat >= 0 ? 'N' : 'S'}
+                      </div>
+                      <p className="monograph-paran-card__body">{narr.body}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* ==============================================================
+              CHAPTER II — TOP THREE CURATED POWER SANCTUARIES
+              ============================================================== */}
+          <section className="monograph-chapter" aria-labelledby="sample-ch2-title">
+            <header className="monograph-chapter__head">
+              <div className="monograph-chapter__numeral">II</div>
+              <div>
+                <div className="monograph-chapter__eyebrow">
+                  Compendium Specimen (#01–#03 of 20)
+                </div>
+                <h2 id="sample-ch2-title" className="monograph-chapter__title">
+                  Top Three Curated Destination Matches
+                </h2>
+                <p className="monograph-chapter__intro">
+                  Composite resonance across Career, Love, Wealth, Peace, and Nomad dimensions using
+                  raised-cosine orb attenuation inside {ORB_MAX_KM} km. Complete editions expand
+                  this ledger through rank #20.
+                </p>
+              </div>
+            </header>
+
+            {report.top3.map((entry, idx) => {
+              const summary = getCityAnswerSummary(entry);
+              const tags = formatLifestyleTags(entry.city);
+              return (
+                <div key={entry.city.id} className="monograph-city-card">
+                  <div className="monograph-city-header">
+                    <div>
+                      <div className="monograph-city-rank">
+                        {idx === 0 ? 'First Match (#01)' : idx === 1 ? 'Second Match (#02)' : 'Third Match (#03)'}{' '}
+                        · {summary.vibeTag}
+                      </div>
+                      <h3 className="monograph-city-name">
+                        {entry.city.name}, <span>{entry.city.country}</span>
+                      </h3>
+                      <div className="monograph-city-coords">
+                        {formatCoord(entry.city.lat, entry.city.lon)}
+                        {entry.city.tagline ? ` — ${entry.city.tagline}` : ''}
+                      </div>
+                    </div>
+                    <div className="monograph-score-badge">
+                      <span className="monograph-score-badge__num">{entry.overallScore}</span>
+                      <span className="monograph-score-badge__label">Overall</span>
+                    </div>
+                  </div>
+
+                  {tags.length > 0 && (
+                    <div className="monograph-tag-row">
+                      {tags.map((tag) => (
+                        <span
+                          key={tag.label}
+                          className={`monograph-tag ${tag.tone === 'stable' ? 'monograph-tag--stable' : ''}`}
+                        >
+                          {tag.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="monograph-axes">
+                    {DIMENSIONS.map((dim) => (
+                      <div key={dim}>
+                        <div className="monograph-axis-head">
+                          <span className="monograph-axis-name">{dim}</span>
+                          <span className="monograph-axis-val">{entry.scores[dim]}</span>
+                        </div>
+                        <div className="monograph-axis-track">
+                          <div
+                            className="monograph-axis-fill"
+                            style={{ width: `${Math.max(4, Math.min(100, entry.scores[dim]))}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <p className="monograph-prose" style={{ marginBottom: 12 }}>
+                    {summary.verdict}
+                  </p>
+
+                  {entry.influences.length > 0 ? (
+                    <div className="monograph-table-wrap">
+                      <table className="monograph-table">
+                        <thead>
+                          <tr>
+                            <th>Active Line</th>
+                            <th className="num">Distance</th>
+                            <th className="num">Orb</th>
+                            <th>Editorial Theme</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {entry.influences.slice(0, 4).map((inf) => {
+                            const interp = getLineInterpretation(inf.planet, inf.angle);
+                            const color = PARCHMENT_PLANET_COLORS[inf.planet] ?? '#7d5824';
+                            return (
+                              <tr key={inf.lineId}>
+                                <td style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>
+                                  <span
+                                    className="monograph-dot"
+                                    style={{ backgroundColor: color, marginRight: 7 }}
+                                  />
+                                  {PLANET_GLYPHS[inf.planet]} {formatPlanetName(inf.planet)}{' '}
+                                  {inf.angle}
+                                </td>
+                                <td className="num">{inf.distanceKm.toFixed(1)} km</td>
+                                <td className="num">{Math.round(inf.orbWeight * 100)}%</td>
+                                <td>{interp.theme}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className="monograph-prose" style={{ fontSize: '0.94rem', color: 'var(--mg-muted)' }}>
+                      No planetary lines fall inside {ORB_MAX_KM} km. Nearest line:{' '}
+                      {entry.closestLine
+                        ? `${formatPlanetName(entry.closestLine.planet)} ${entry.closestLine.angle} (${entry.closestLine.distanceKm.toFixed(1)} km).`
+                        : 'none.'}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </section>
+
+          {/* ==============================================================
+              CHAPTER III — CRUCIBLE ZONES & PERSONAL 2026–2027 TRANSIT EXCERPT
+              ============================================================== */}
+          <section className="monograph-chapter" aria-labelledby="sample-ch3-title">
+            <header className="monograph-chapter__head">
+              <div className="monograph-chapter__numeral">III</div>
+              <div>
+                <div className="monograph-chapter__eyebrow">
+                  Crucible Avoidance &amp; Personal Timing Excerpt
+                </div>
+                <h2 id="sample-ch3-title" className="monograph-chapter__title">
+                  High-Tension Zones &amp; 2026–2027 Personal Windows
+                </h2>
+                <p className="monograph-chapter__intro">
+                  A preview of the Shadow &amp; Crucible Avoidance Map alongside true natal-keyed
+                  2026–2027 outer-planet windows—switch between Taylor Swift and Albert Einstein
+                  above to verify how every transit window changes strictly with the birth sky.
+                </p>
+              </div>
+            </header>
+
+            {report.cautionPreview.length > 0 && (
+              <>
+                <h3 className="monograph-subhead" style={{ marginTop: 0 }}>
+                  <AlertTriangle
+                    size={15}
+                    style={{ verticalAlign: '-2px', marginRight: 7, color: 'var(--mg-caution)' }}
+                    aria-hidden="true"
+                  />
+                  Crucible Avoidance Preview (Top 3 of 10)
+                </h3>
+                {report.cautionPreview.map((item, idx) => (
+                  <div key={item.city.id} className="monograph-caution-card">
+                    <div className="monograph-city-header" style={{ marginBottom: 6 }}>
+                      <div>
+                        <div className="monograph-city-rank" style={{ color: 'var(--mg-caution)' }}>
+                          Crucible C-0{idx + 1} · {PLANET_GLYPHS[item.dominantLine.planet]}{' '}
+                          {formatPlanetName(item.dominantLine.planet)} {item.dominantLine.angle} ·{' '}
+                          {item.dominantLine.distanceKm.toFixed(1)} km
+                        </div>
+                        <h4 className="monograph-city-name" style={{ fontSize: '1.35rem' }}>
+                          {item.city.name}, <span>{item.city.country}</span>
+                        </h4>
+                      </div>
+                      <div className="monograph-score-badge monograph-score-badge--caution">
+                        <span className="monograph-score-badge__num">{item.frictionScore}</span>
+                        <span className="monograph-score-badge__label">Tension</span>
+                      </div>
+                    </div>
+                    <div className="monograph-caution-card__headline">&ldquo;{item.headline}&rdquo;</div>
+                    <p className="monograph-prose" style={{ marginBottom: 0 }}>
+                      {item.cautionNote}
                     </p>
                   </div>
-                  <div className="mys-rep-score">{entry.overallScore}</div>
-                </div>
+                ))}
+              </>
+            )}
 
-                <div className="mys-rep-dim-row">
-                  {DIMENSIONS.map((dim) => (
-                    <div key={dim}>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--ed-muted)' }}>{dim}</div>
-                      <div
-                        style={{
-                          fontFamily: "var(--font-mono, 'Azeret Mono', ui-monospace, monospace)",
-                          fontSize: '0.96rem',
-                          fontWeight: 500,
-                        }}
-                      >
-                        {entry.scores[dim]}
+            {report.personalTransits.length > 0 && (
+              <>
+                <h3 className="monograph-subhead">
+                  <CalendarClock
+                    size={15}
+                    style={{ verticalAlign: '-2px', marginRight: 7, color: 'var(--mg-bronze)' }}
+                    aria-hidden="true"
+                  />
+                  Personal 2026–2027 Transit Windows ({preset.name})
+                </h3>
+                <div className="monograph-transit-list">
+                  {report.personalTransits.map((win) => (
+                    <div key={win.id} className="monograph-transit-card">
+                      <div className="monograph-transit-date">
+                        <div className="monograph-transit-month">{win.monthLabel}</div>
+                        <div className="monograph-transit-orb">
+                          Orb {win.orbDeg.toFixed(1)}° · {win.aspect}
+                        </div>
+                      </div>
+                      <div>
+                        <h4 className="monograph-transit-headline">{win.headline}</h4>
+                        <p className="monograph-prose" style={{ marginBottom: 0, fontSize: '0.98rem' }}>
+                          {win.note}
+                        </p>
                       </div>
                     </div>
                   ))}
                 </div>
-
-                {entry.influences.length > 0 ? (
-                  <div className="mys-mono-table-wrap">
-                    <table className="mys-mono-table">
-                      <thead>
-                        <tr>
-                          <th>Active line</th>
-                          <th className="num">Distance</th>
-                          <th className="num">Orb weight</th>
-                          <th>Editorial theme</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {entry.influences.slice(0, 4).map((inf) => {
-                          const interp = getLineInterpretation(inf.planet, inf.angle);
-                          const color = PLANET_COLORS[inf.planet].color;
-                          return (
-                            <tr key={inf.lineId}>
-                              <td style={{ whiteSpace: 'nowrap' }}>
-                                <span
-                                  aria-hidden="true"
-                                  style={{
-                                    display: 'inline-block',
-                                    width: '8px',
-                                    height: '8px',
-                                    borderRadius: '50%',
-                                    backgroundColor: color,
-                                    marginRight: '8px',
-                                  }}
-                                />
-                                {inf.planet} {inf.angle}
-                              </td>
-                              <td className="num">{inf.distanceKm.toFixed(1)} km</td>
-                              <td className="num">{inf.orbWeight.toFixed(2)}</td>
-                              <td className="mys-mono-muted">{interp.theme}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <p className="mys-mono-muted" style={{ fontSize: '0.9rem' }}>
-                    No planetary lines fall inside {ORB_MAX_KM} km. Nearest line:{' '}
-                    {entry.closestLine
-                      ? `${entry.closestLine.planet} ${entry.closestLine.angle} (${entry.closestLine.distanceKm.toFixed(1)} km).`
-                      : 'none.'}
-                  </p>
-                )}
-              </div>
-            ))}
+              </>
+            )}
           </section>
 
-          {/* Section 2: Head-to-Head Comparisons */}
-          <section className="mys-mono-section" aria-labelledby="compare-heading">
-            <h2 id="compare-heading">Head-to-head city comparisons</h2>
-            <p className="mys-mono-muted">
-              Side-by-side comparisons across three widely considered international hubs: Lisbon,
-              Tokyo, and New York.
-            </p>
+          {/* ==============================================================
+              CHAPTER IV — COMPARISONS, ±15m STABILITY AUDIT & SCOPE
+              ============================================================== */}
+          <section className="monograph-chapter" aria-labelledby="sample-ch4-title">
+            <header className="monograph-chapter__head">
+              <div className="monograph-chapter__numeral">IV</div>
+              <div>
+                <div className="monograph-chapter__eyebrow">
+                  Verification Ledgers &amp; Full Monograph Scope
+                </div>
+                <h2 id="sample-ch4-title" className="monograph-chapter__title">
+                  Head-to-Head Comparisons &amp; ±15m Birth-Time Audit
+                </h2>
+                <p className="monograph-chapter__intro">
+                  Side-by-side comparison across Lisbon, Tokyo, and New York followed by a live
+                  ±15-minute sensitivity check testing score stability across {report.rankedCount}{' '}
+                  destinations.
+                </p>
+              </div>
+            </header>
 
             {[report.vsLisbonTokyo, report.vsTokyoNewYork].map((cmp) => (
               <div
                 key={`${cmp.cityA.city.id}-${cmp.cityB.city.id}`}
-                style={{ marginTop: '30px', breakInside: 'avoid' }}
+                style={{ marginBottom: 28, breakInside: 'avoid' }}
               >
-                <h3>
+                <h3 className="monograph-subhead" style={{ marginTop: 0 }}>
                   {cmp.cityA.city.name} vs {cmp.cityB.city.name}
                 </h3>
-                <p className="mys-mono-muted" style={{ fontSize: '0.92rem', marginBottom: '10px' }}>
+                <p className="monograph-prose" style={{ fontSize: '0.98rem', marginBottom: 10 }}>
                   {cmp.summary.replace(/\bby 1 pts\b/g, 'by 1 pt')}
                 </p>
 
-                <div className="mys-mono-table-wrap">
-                  <table className="mys-mono-table">
+                <div className="monograph-table-wrap">
+                  <table className="monograph-table">
                     <thead>
                       <tr>
                         <th>Dimension</th>
@@ -464,10 +672,10 @@ export function SampleReportPage(props: SeoPageProps = {}) {
                             style={{
                               color:
                                 row.delta > 0
-                                  ? 'var(--ed-positive)'
+                                  ? 'var(--mg-positive)'
                                   : row.delta < 0
-                                    ? 'var(--ed-negative)'
-                                    : 'var(--ed-muted)',
+                                    ? 'var(--mg-caution)'
+                                    : 'var(--mg-muted)',
                             }}
                           >
                             {row.delta > 0 ? `+${row.delta}` : row.delta}
@@ -482,34 +690,20 @@ export function SampleReportPage(props: SeoPageProps = {}) {
                         <td className="num" style={{ fontWeight: 600 }}>
                           {cmp.cityB.overallScore}
                         </td>
-                        <td className="num" style={{ fontWeight: 600, color: 'var(--ed-accent)' }}>
+                        <td className="num" style={{ fontWeight: 600, color: 'var(--mg-bronze)' }}>
                           {cmp.overallDelta > 0 ? `+${cmp.overallDelta}` : cmp.overallDelta}
                         </td>
                       </tr>
                     </tbody>
                   </table>
                 </div>
-
-                <p className="mys-mono-muted" style={{ fontSize: '0.84rem', marginTop: '6px' }}>
-                  Nearest to {cmp.cityA.city.name}:{' '}
-                  {cmp.cityA.closestLine
-                    ? `${cmp.cityA.closestLine.planet} ${cmp.cityA.closestLine.angle} (${cmp.cityA.closestLine.distanceKm.toFixed(1)} km)`
-                    : '—'}
-                  {' · '}Nearest to {cmp.cityB.city.name}:{' '}
-                  {cmp.cityB.closestLine
-                    ? `${cmp.cityB.closestLine.planet} ${cmp.cityB.closestLine.angle} (${cmp.cityB.closestLine.distanceKm.toFixed(1)} km)`
-                    : '—'}
-                </p>
               </div>
             ))}
-          </section>
 
-          {/* Section 3: ±15m Birth-Time Stability Verification */}
-          <section className="mys-mono-section" aria-labelledby="stability-heading">
-            <h2 id="stability-heading">Birth-time stability verification (±15 minutes)</h2>
-            <p className="mys-mono-muted">
-              Every dossier tests how city rankings respond to a 15-minute offset before or after
-              the recorded birth time. Across all {report.rankedCount} cities,{' '}
+            {/* ±15m Birth-Time Stability Verification Table */}
+            <h3 className="monograph-subhead">Birth-Time Stability Verification (±15 minutes)</h3>
+            <p className="monograph-prose" style={{ fontSize: '0.98rem' }}>
+              Across all {report.rankedCount} global cities,{' '}
               <strong>{report.sensitivitySummary.highCount}</strong> hold steady (spread ≤ 5),{' '}
               <strong>{report.sensitivitySummary.mediumCount}</strong> shift moderately (6–14), and{' '}
               <strong>{report.sensitivitySummary.sensitiveCount}</strong> are time-sensitive (≥ 15),
@@ -517,12 +711,12 @@ export function SampleReportPage(props: SeoPageProps = {}) {
               <strong>{report.sensitivitySummary.averageSpread.toFixed(1)}</strong> points.
             </p>
 
-            <div className="mys-mono-table-wrap">
-              <table className="mys-mono-table">
+            <div className="monograph-table-wrap">
+              <table className="monograph-table">
                 <thead>
                   <tr>
                     <th>City</th>
-                    <th className="num">Nominal rank</th>
+                    <th className="num">Nominal Rank</th>
                     <th className="num">−15m</th>
                     <th className="num">Nominal</th>
                     <th className="num">+15m</th>
@@ -538,25 +732,22 @@ export function SampleReportPage(props: SeoPageProps = {}) {
                     return (
                       <tr key={row.city.id}>
                         <td>
-                          {row.city.name}, <span className="mys-mono-muted">{row.city.country}</span>
+                          <strong>{row.city.name}</strong>,{' '}
+                          <span style={{ color: 'var(--mg-muted)' }}>{row.city.country}</span>
                         </td>
                         <td className="num">#{row.primaryRank}</td>
                         <td className="num">{minus ?? '—'}</td>
-                        <td className="num" style={{ fontWeight: 500 }}>
+                        <td className="num" style={{ fontWeight: 600 }}>
                           {nom ?? row.primaryScore}
                         </td>
                         <td className="num">{plus ?? '—'}</td>
                         <td className="num">
                           {row.scoreSpread} {row.scoreSpread === 1 ? 'pt' : 'pts'}
                         </td>
-                        <td
-                          style={{
-                            color: stabilityTone(row.stability),
-                            textTransform: 'capitalize',
-                            fontWeight: 500,
-                          }}
-                        >
-                          {row.stability}
+                        <td>
+                          <span className={`monograph-pill monograph-pill--${row.stability}`}>
+                            {row.stability}
+                          </span>
                         </td>
                       </tr>
                     );
@@ -564,108 +755,86 @@ export function SampleReportPage(props: SeoPageProps = {}) {
                 </tbody>
               </table>
             </div>
-          </section>
 
-          {/* Section 4: Additional Layers Included in the Interactive Dossier */}
-          <section className="mys-mono-section" aria-labelledby="dossier-scope-heading">
-            <h2 id="dossier-scope-heading">Full dossier chapters &amp; deliverable scope</h2>
-            <p className="mys-mono-muted">
-              A purchased digital dossier ($14.90 Personal / $24.90 Couples &amp; Group via Waffo,
-              PayPal, or Creem) unlocks ranked cities #4–#20 alongside every live astronomical
-              overlay computed deterministically in your browser:
-            </p>
-            <div className="mys-rep-v2-list">
-              <div className="mys-mono-rule-item">
-                <h3>Paran crossings &amp; latitude bands</h3>
-                <p style={{ margin: 0, fontSize: '0.93rem' }}>
-                  Exact intersections where two planets hold simultaneous angles, surfacing shared
-                  east–west latitude resonances for each destination.
-                </p>
-              </div>
-              <div className="mys-mono-rule-item">
-                <h3>Relocated birth charts (Whole-Sign)</h3>
-                <p style={{ margin: 0, fontSize: '0.93rem' }}>
-                  Recalculated local Ascendant, Midheaven, and 12-house placements showing which
-                  planets step into angular 1st, 4th, 7th, and 10th houses.
-                </p>
-              </div>
-              <div className="mys-mono-rule-item">
-                <h3>Local Space azimuth compass</h3>
-                <p style={{ margin: 0, fontSize: '0.93rem' }}>
-                  Ten spherical geodesic compass rays radiating outward from your birthplace toward
-                  each planet&rsquo;s exact horizon bearing.
-                </p>
-              </div>
-              <div className="mys-mono-rule-item">
-                <h3>Solar Terminator &amp; 2027 transits</h3>
-                <p style={{ margin: 0, fontSize: '0.93rem' }}>
-                  Your birth-moment day–night curve plus slow-moving 2027 Jupiter, Saturn, Uranus,
-                  Neptune, and Pluto angular longitudes overlaid on the globe.
-                </p>
-              </div>
-            </div>
-          </section>
-
-          {/* Mandatory Honest Disclaimer */}
-          <aside
-            className="mys-rep-disclaimer"
-            aria-label="Locational Astronomy and Cultural Self-Reflection Disclaimer"
-          >
-            <h3 style={{ fontSize: '1.18rem', marginBottom: '8px' }}>
-              Locational Astronomy &amp; Cultural Self-Reflection Disclaimer
-            </h3>
-            <p style={{ margin: '0 0 8px' }}>
-              MapYourStars is a digital software publication delivering deterministic astronomical
-              line projections paired with original editorial commentary strictly for cultural
-              self-reflection, creative exploration, and personal entertainment.
-            </p>
-            <p style={{ margin: 0 }}>
-              This sample report does not constitute immigration, legal, medical, psychological,
-              career, or financial advice, and makes no promise regarding outcomes in any city.
-              Real-world relocation decisions should always rely on practical research, visas, local
-              economics, community ties, and qualified professional counsel.
-            </p>
-          </aside>
-
-          {/* CTA */}
-          <div className="mys-mono-cta no-print">
-            <div>
-              <h3 style={{ marginBottom: '4px' }}>Generate your own globe locally</h3>
-              <p className="mys-mono-muted" style={{ margin: 0, fontSize: '0.92rem' }}>
-                Your birth details remain inside your browser session—never uploaded to a server
-                database.
+            {/* Complete Edition Scope & Archival Colophon */}
+            <aside className="monograph-colophon" aria-label="Full monograph scope and disclaimer">
+              <h3>Complete 30-Page Monograph Scope &amp; Cultural Self-Reflection Notice</h3>
+              <p style={{ margin: '0 0 10px' }}>
+                Every personal sky includes a complimentary full-fidelity <strong>Chapter I</strong>{' '}
+                monograph preview. Commissioning the complete one-time digital edition (
+                <strong>$19 Personal</strong> / <strong>$29 Couples &amp; Shared Horizons</strong>,
+                zero subscriptions, 14-day refund) unlocks all seven chapters—all 20 Power Cities,
+                10 Crucible Avoidance Zones, your personal 2026–2027 Transit Calendar, ±15m
+                Stability Audit Table, Relocated Solar Return Birthday Map, and A4 print-to-PDF
+                export—computed 100% privately in your browser across 48 planetary lines (
+                {ZODIAC_GLYPHS[report.leadDiff.relocatedChart.ascSign]} Tropical · Whole Sign).
               </p>
+              <p style={{ margin: 0 }}>
+                MapYourStars pairs deterministic VSOP87, Keplerian Chiron, and Meeus lunar-node
+                projections with original editorial commentary strictly for cultural
+                self-reflection, creative exploration, and travel inspiration. It does not
+                constitute immigration, legal, medical, psychological, career, or financial advice.
+              </p>
+            </aside>
+          </section>
+
+          {/* Bottom Luxury CTA Straight into Chapter I Free Monograph */}
+          <section className="monograph-sample-cta no-print" aria-label="Create your personal monograph">
+            <div>
+              <h2>Read Your Own Chapter I Free</h2>
+              <p>
+                Enter your birth details privately in your browser to inspect your #01 Lead
+                Sanctuary plate, engraved star map, and relocated alter-ego—no account required.
+              </p>
+              <div
+                style={{
+                  marginTop: 10,
+                  fontFamily: 'var(--font-sans, sans-serif)',
+                  fontSize: '0.78rem',
+                  color: '#9ba8be',
+                  display: 'flex',
+                  gap: 14,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span>
+                  <ShieldCheck size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} aria-hidden="true" />
+                  100% browser-local VSOP87 astronomy
+                </span>
+                <span>One-time editions · Never a subscription</span>
+              </div>
             </div>
             <button
               type="button"
-              className="mys-mono-btn-primary"
+              className="monograph-btn monograph-btn--gold monograph-btn--lg"
               onClick={() => handleEditorialRoute('/', props)}
             >
-              Open the interactive atlas
+              Generate My Chapter I Free
+              <ArrowRight size={16} aria-hidden="true" />
             </button>
-          </div>
+          </section>
         </article>
-      </main>
 
-      <footer className="mys-mono-footer no-print">
-        <span>
-          © {new Date().getFullYear()} MapYourStars · Sample digital dossier (printable to PDF).
-        </span>
-        <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
-          <a
-            href="/how-to-read-astrocartography-map"
-            onClick={(e) => handleEditorialRoute('/how-to-read-astrocartography-map', props, e)}
-          >
-            Reading Guide
-          </a>
-          <a href="/methodology" onClick={(e) => handleEditorialRoute('/methodology', props, e)}>
-            Methodology
-          </a>
-          <a href="/" onClick={(e) => handleEditorialRoute('/', props, e)}>
-            Interactive Atlas
-          </a>
-        </div>
-      </footer>
+        <footer className="monograph-sample-footer no-print">
+          <span>
+            © {new Date().getFullYear()} MapYourStars · Archival specimen monograph (A4 print-ready).
+          </span>
+          <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
+            <a
+              href="/how-to-read-astrocartography-map"
+              onClick={(e) => handleEditorialRoute('/how-to-read-astrocartography-map', props, e)}
+            >
+              Reading Guide
+            </a>
+            <a href="/methodology" onClick={(e) => handleEditorialRoute('/methodology', props, e)}>
+              Methodology
+            </a>
+            <a href="/" onClick={(e) => handleEditorialRoute('/', props, e)}>
+              Interactive Atlas
+            </a>
+          </div>
+        </footer>
+      </div>
     </div>
   );
 }

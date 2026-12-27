@@ -4,6 +4,7 @@ import type {
   Angle,
   CityLocation,
   LngLat,
+  Planet,
   PlanetaryLine,
 } from '../engine/types';
 import { computeGreatCircleArc } from '../engine';
@@ -19,6 +20,14 @@ import {
   type CelestialGlobeProps,
   type GlobeStyle,
 } from './CelestialGlobe';
+
+function getPlanetGlyphSafe(planet: Planet): string {
+  const fromMap = PLANET_GLYPHS[planet];
+  if (fromMap) return fromMap;
+  if (planet === 'Chiron') return '⚷';
+  if (planet === 'NorthNode') return '☊';
+  return '•';
+}
 
 interface WorldLabelCity {
   name: string;
@@ -102,15 +111,16 @@ interface ReticleBloom2D {
 }
 
 const TEXTURE_URLS = {
-  day: '/textures/earth-blue-marble.jpg',
-  night: '/textures/earth-night.jpg',
-  topo: '/textures/earth-topology.png',
-  water: '/textures/earth-water.png',
-  clouds: '/textures/earth-clouds.png',
+  day: '/textures/earth-blue-marble.webp',
+  night: '/textures/earth-night.webp',
+  topo: '/textures/earth-topology.webp',
+  water: '/textures/earth-water.webp',
+  clouds: '/textures/earth-clouds.webp',
 } as const;
 
 let sharedBundlePromise: Promise<TextureBundle> | null = null;
 let sharedBundleCache: TextureBundle | null = null;
+let dayImagePromise: Promise<HTMLImageElement | null> | null = null;
 const gradedPlateCache = new Map<string, HTMLCanvasElement>();
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -123,29 +133,43 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function getSharedTextures(): Promise<TextureBundle> {
-  if (sharedBundleCache) return Promise.resolve(sharedBundleCache);
-  if (!sharedBundlePromise) {
-    sharedBundlePromise = Promise.all([
-      loadImage(TEXTURE_URLS.day),
-      loadImage(TEXTURE_URLS.night),
-      loadImage(TEXTURE_URLS.topo),
-      loadImage(TEXTURE_URLS.water),
-      loadImage(TEXTURE_URLS.clouds),
-    ]).then(([day, night, topo, water, clouds]) => {
-      const bundle: TextureBundle = {
-        day,
-        night,
-        topo,
-        water,
-        clouds,
-        ready: Boolean(day && water),
-      };
-      sharedBundleCache = bundle;
-      return bundle;
-    });
-  }
-  return sharedBundlePromise;
+function getSharedTextures(needDay: boolean): Promise<TextureBundle> {
+  const basePromise = sharedBundleCache
+    ? Promise.resolve(sharedBundleCache)
+    : (sharedBundlePromise ??= Promise.all([
+        loadImage(TEXTURE_URLS.night),
+        loadImage(TEXTURE_URLS.topo),
+        loadImage(TEXTURE_URLS.water),
+        loadImage(
+          typeof window !== 'undefined' && window.innerWidth < 768
+            ? '/textures/earth-clouds-mobile.webp'
+            : TEXTURE_URLS.clouds,
+        ),
+      ]).then(([night, topo, water, clouds]) => {
+        const bundle: TextureBundle = {
+          day: null,
+          night,
+          topo,
+          water,
+          clouds,
+          ready: Boolean(water),
+        };
+        sharedBundleCache = bundle;
+        return bundle;
+      }));
+
+  if (!needDay) return basePromise;
+
+  return basePromise.then(async (bundle) => {
+    if (bundle.day) return bundle;
+    if (!dayImagePromise) {
+      dayImagePromise = loadImage(TEXTURE_URLS.day);
+    }
+    const day = await dayImagePromise;
+    const updated: TextureBundle = { ...bundle, day, ready: Boolean(bundle.water) };
+    sharedBundleCache = updated;
+    return updated;
+  });
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -205,8 +229,9 @@ function buildGradedPlate(
   style: GlobeStyle,
   showNightLights: boolean,
 ): HTMLCanvasElement | null {
-  if (!bundle.ready || !bundle.day || !bundle.water) return null;
-  const key = `v4:${style}:${showNightLights ? 'nl1' : 'nl0'}:${bundle.clouds ? 'c1' : 'c0'}`;
+  if (!bundle.water) return null;
+  if (style === 'orbit' && !bundle.day) return null;
+  const key = `v5:${style}:${showNightLights ? 'nl1' : 'nl0'}:${bundle.clouds ? 'c1' : 'c0'}:${bundle.day ? 'd1' : 'd0'}`;
   const cached = gradedPlateCache.get(key);
   if (cached) return cached;
 
@@ -221,14 +246,17 @@ function buildGradedPlate(
     const g = c.getContext('2d', { willReadFrequently: true });
     if (!g) return null;
     g.drawImage(img, 0, 0, W, H);
-    return g.getImageData(0, 0, W, H).data;
+    const data = g.getImageData(0, 0, W, H).data;
+    c.width = 0;
+    c.height = 0;
+    return data;
   };
 
-  const dayPx = sampleData(bundle.day);
-  const nightPx = sampleData(bundle.night);
+  const dayPx = style === 'orbit' ? sampleData(bundle.day) : null;
+  const nightPx = style === 'cosmos' && showNightLights ? sampleData(bundle.night) : null;
   const topoPx = sampleData(bundle.topo);
   const waterPx = sampleData(bundle.water);
-  if (!dayPx || !waterPx) return null;
+  if (!waterPx || (style === 'orbit' && !dayPx)) return null;
 
   const outCanvas = document.createElement('canvas');
   outCanvas.width = W;
@@ -279,7 +307,7 @@ function buildGradedPlate(
         dst[idx + 1] = clamp(ocG * wVal + lG * land, 0, 255);
         dst[idx + 2] = clamp(ocB * wVal + lB * land, 0, 255);
         dst[idx + 3] = 255;
-      } else if (style === 'orbit') {
+      } else if (style === 'orbit' && dayPx) {
         // Living vivid NASA Blue Marble (emerald/cobalt/ochre + relief)
         const dr = dayPx[idx] / 255;
         const dg = dayPx[idx + 1] / 255;
@@ -305,13 +333,8 @@ function buildGradedPlate(
         dst[idx + 3] = 255;
       } else {
         // Cosmos: velvety midnight-sapphire ocean (#040D20 -> #0B2042) + dark charcoal-indigo land
-        // ZERO daytime beige Sahara! Glistening organic golden NASA Black Marble city lights!
-        const dr = dayPx[idx] / 255;
-        const dg = dayPx[idx + 1] / 255;
-        const db = dayPx[idx + 2] / 255;
-        const luma = dr * 0.299 + dg * 0.587 + db * 0.114;
-
-        const ocDepth = clamp(db * 0.65 + luma * 0.25, 0, 1);
+        // Derived directly from water + topography (ZERO blue-marble dependency!)
+        const ocDepth = clamp(0.22 + (1 - wVal) * 0.45 + elev * 0.35 + (1 - latNorm) * 0.14, 0, 1);
         const ocR = 4 + ocDepth * 7;
         const ocG = 13 + ocDepth * 19;
         const ocB = 32 + ocDepth * 34;
@@ -346,9 +369,10 @@ function buildGradedPlate(
 
   outCtx.putImageData(outImg, 0, 0);
 
-  // Subtle swirling NASA cloud veil over Cosmos (18%) and Orbit (42%) plates
+  // Screen-blend single-channel grayscale earth-clouds.webp over Cosmos (18%) and Orbit (42%) plates
   if (bundle.clouds && style !== 'atelier') {
     outCtx.save();
+    outCtx.globalCompositeOperation = 'screen';
     outCtx.globalAlpha = style === 'orbit' ? 0.42 : 0.16;
     outCtx.drawImage(bundle.clouds, 0, 0, W, H);
     outCtx.restore();
@@ -582,7 +606,7 @@ export function Atlas2DCanvas({
   const [hoveredLineId, setHoveredLineId] = useState<string | null>(null);
   const [hoverCard, setHoverCard] = useState<HoverCard | null>(null);
 
-  const camRef = useRef<Camera2D>({ centerLon: 8, centerLat: 16, zoom: 1.05 });
+  const camRef = useRef<Camera2D>({ centerLon: 8, centerLat: 12, zoom: 1.18 });
   const animRef = useRef<Anim2D | null>(null);
   const bloomRef = useRef<ReticleBloom2D | null>(null);
   const dragRef = useRef<{
@@ -608,13 +632,13 @@ export function Atlas2DCanvas({
 
   useEffect(() => {
     let mounted = true;
-    getSharedTextures().then((b) => {
+    getSharedTextures(resolvedStyle === 'orbit').then((b) => {
       if (mounted) setBundle(b);
     });
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [resolvedStyle]);
 
   const plateCanvas = useMemo(() => {
     if (!bundle) return null;
@@ -640,28 +664,33 @@ export function Atlas2DCanvas({
     bloomRef.current = null;
   }, [selectedCity?.id, clickedPin?.lat, clickedPin?.lon]);
 
+  // Guarantees worldH >= size.h and clamps centerLat so mapTop <= 0 && mapBottom >= size.h
+  // ALWAYS — eliminating any top/bottom beige or dark void cutoff seam behind the HUD!
   const getMetrics = useCallback(
     (cam: Camera2D) => {
       const usableW = Math.max(240, size.w - (mode === 'studio' ? rightInsetPx : 0));
-      const baseWorldW = Math.max(usableW * 0.96, size.h * 1.9);
-      const worldW = baseWorldW * cam.zoom;
+      const effectiveZoom = Math.max(1.0, cam.zoom);
+      const baseWorldW = Math.max(usableW * 1.02, size.h * 2.04);
+      const worldW = baseWorldW * effectiveZoom;
       const worldH = worldW * 0.5;
       const originX =
         mode === 'arrival' && size.w >= 1024
           ? size.w * 0.62
           : usableW * 0.5;
       const originY = size.h * 0.5;
-      return { worldW, worldH, originX, originY, usableW };
+      const maxCenterLat = Math.max(0, 90 - 90 * (size.h / Math.max(worldH, size.h)));
+      const clampedCenterLat = clamp(cam.centerLat, -maxCenterLat, maxCenterLat);
+      return { worldW, worldH, originX, originY, usableW, clampedCenterLat, maxCenterLat };
     },
     [size.w, size.h, rightInsetPx, mode],
   );
 
   const project2D = useCallback(
     (lon: number, lat: number, cam: Camera2D, wrapOffset = 0): { x: number; y: number } => {
-      const { worldW, worldH, originX, originY } = getMetrics(cam);
+      const { worldW, worldH, originX, originY, clampedCenterLat } = getMetrics(cam);
       const dLon = lon - cam.centerLon + wrapOffset * 360;
       const x = originX + (dLon / 360) * worldW;
-      const y = originY - ((lat - cam.centerLat) / 180) * worldH;
+      const y = originY - ((lat - clampedCenterLat) / 180) * worldH;
       return { x, y };
     },
     [getMetrics],
@@ -669,9 +698,9 @@ export function Atlas2DCanvas({
 
   const unproject2D = useCallback(
     (px: number, py: number, cam: Camera2D): { lat: number; lon: number } | null => {
-      const { worldW, worldH, originX, originY } = getMetrics(cam);
+      const { worldW, worldH, originX, originY, clampedCenterLat } = getMetrics(cam);
       const lon = wrapLon(cam.centerLon + ((px - originX) / worldW) * 360);
-      const lat = cam.centerLat - ((py - originY) / worldH) * 180;
+      const lat = clampedCenterLat - ((py - originY) / worldH) * 180;
       if (lat < -89 || lat > 89) return null;
       return { lat, lon };
     },
@@ -682,11 +711,11 @@ export function Atlas2DCanvas({
     if (!focusCommand || focusCommand.nonce === lastFocusNonceRef.current) return;
     lastFocusNonceRef.current = focusCommand.nonce;
     const from = { ...camRef.current };
-    let to: Camera2D = { centerLon: 8, centerLat: 16, zoom: 1.05 };
+    let to: Camera2D = { centerLon: 8, centerLat: 12, zoom: 1.18 };
 
     if (focusCommand.kind === 'point' && focusCommand.lat != null && focusCommand.lon != null) {
       const targetZoom = focusCommand.zoom
-        ? clamp(0.85 + focusCommand.zoom * 0.42, 1.2, 4.2)
+        ? clamp(0.85 + focusCommand.zoom * 0.42, 1.25, 4.2)
         : Math.max(camRef.current.zoom, 2.0);
       to = {
         centerLon: wrapLon(focusCommand.lon),
@@ -706,9 +735,12 @@ export function Atlas2DCanvas({
       to = {
         centerLon: midLon,
         centerLat: midLat,
-        zoom: clamp(230 / span, 1.05, 3.6),
+        zoom: clamp(230 / span, 1.12, 3.6),
       };
     }
+
+    const { maxCenterLat } = getMetrics(to);
+    to.centerLat = clamp(to.centerLat, -maxCenterLat, maxCenterLat);
 
     if (prefersReducedMotion()) {
       camRef.current = to;
@@ -721,7 +753,7 @@ export function Atlas2DCanvas({
         to,
       };
     }
-  }, [focusCommand]);
+  }, [focusCommand, getMetrics]);
 
   useEffect(() => {
     if (spinNonce === lastSpinNonceRef.current || !spinTarget) return;
@@ -732,6 +764,8 @@ export function Atlas2DCanvas({
       centerLat: clamp(spinTarget.lat, -65, 65),
       zoom: 2.25,
     };
+    const { maxCenterLat } = getMetrics(to);
+    to.centerLat = clamp(to.centerLat, -maxCenterLat, maxCenterLat);
     if (prefersReducedMotion()) {
       camRef.current = to;
       animRef.current = null;
@@ -857,17 +891,22 @@ export function Atlas2DCanvas({
       const cam = camRef.current;
       const styleAtelier = p.resolvedStyle === 'atelier';
       const styleCosmos = p.resolvedStyle === 'cosmos';
-      const { worldW, worldH, originX, originY, usableW } = getMetrics(cam);
+      const { worldW, worldH, originX, originY, usableW, clampedCenterLat } = getMetrics(cam);
 
-      // 1. Backdrop fill
-      ctx.fillStyle = styleAtelier ? '#EFE6D7' : '#040916';
+      // Keep camera ref cleanly synced with clamped vertical bounds
+      if (Math.abs(cam.centerLat - clampedCenterLat) > 1e-4) {
+        cam.centerLat = clampedCenterLat;
+      }
+
+      // 1. Seamless full-bleed backdrop fill (matching ocean polar edge)
+      ctx.fillStyle = styleAtelier ? '#E2D6BF' : '#040916';
       ctx.fillRect(0, 0, size.w, size.h);
 
-      const mapTop = originY - ((90 - cam.centerLat) / 180) * worldH;
+      const mapTop = originY - ((90 - clampedCenterLat) / 180) * worldH;
       const mapLeftCenter = originX - ((cam.centerLon + 180) / 360) * worldW;
       const wraps = [-2, -1, 0, 1, 2];
 
-      // 2. Art-directed 3-style World Atlas Plate
+      // 2. Art-directed 3-style World Atlas Plate (full-bleed: mapTop <= 0 && mapTop + worldH >= size.h)
       if (p.plateCanvas) {
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
@@ -888,18 +927,13 @@ export function Atlas2DCanvas({
           grad.addColorStop(1, '#040D20');
         }
         ctx.fillStyle = grad;
-        ctx.fillRect(0, Math.max(0, mapTop), size.w, Math.min(size.h, worldH));
+        ctx.fillRect(0, 0, size.w, size.h);
       }
 
       // 3. Crisp Vector Natural Earth Coastlines & Subtle Graticule
       ctx.save();
       ctx.beginPath();
-      ctx.rect(
-        0,
-        Math.max(0, mapTop),
-        size.w,
-        Math.min(size.h, mapTop + worldH) - Math.max(0, mapTop),
-      );
+      ctx.rect(0, 0, size.w, size.h);
       ctx.clip();
 
       // Vector coastlines: razor-sharp sepia in Atelier, whisper-delicate indigo-slate in Cosmos
@@ -935,7 +969,7 @@ export function Atlas2DCanvas({
       // Subtle 15°/30° graticule
       const latStep = styleAtelier ? 15 : 30;
       for (let lat = -75; lat <= 75; lat += latStep) {
-        const py = originY - ((lat - cam.centerLat) / 180) * worldH;
+        const py = originY - ((lat - clampedCenterLat) / 180) * worldH;
         if (py < -2 || py > size.h + 2) continue;
         ctx.beginPath();
         ctx.moveTo(0, py);
@@ -952,7 +986,7 @@ export function Atlas2DCanvas({
         ctx.stroke();
       }
       for (const tropic of [-23.436, 23.436]) {
-        const py = originY - ((tropic - cam.centerLat) / 180) * worldH;
+        const py = originY - ((tropic - clampedCenterLat) / 180) * worldH;
         ctx.beginPath();
         ctx.setLineDash([4, 5]);
         ctx.moveTo(0, py);
@@ -1088,7 +1122,7 @@ export function Atlas2DCanvas({
 
       // 6. Paran Latitude Band
       if (p.showParans && p.selectedCity) {
-        const py = originY - ((p.selectedCity.lat - cam.centerLat) / 180) * worldH;
+        const py = originY - ((p.selectedCity.lat - clampedCenterLat) / 180) * worldH;
         ctx.save();
         ctx.strokeStyle = styleAtelier
           ? 'rgba(156, 107, 20, 0.48)'
@@ -1583,7 +1617,7 @@ export function Atlas2DCanvas({
         if (drawnLineLabels.size >= maxLineBadges && line.id !== focusId) break;
         if (drawnLineLabels.has(line.id)) continue;
 
-        const glyph = PLANET_GLYPHS[line.planet];
+        const glyph = getPlanetGlyphSafe(line.planet);
         const angleText = line.angle;
         ctx.font = '600 11px "Hanken Grotesk", system-ui, sans-serif';
         const gw = ctx.measureText(glyph).width;
@@ -1855,24 +1889,24 @@ export function Atlas2DCanvas({
       const py = e.clientY - rect.top;
       const before = unproject2D(px, py, camRef.current);
       const factor = Math.exp(-e.deltaY * 0.0014);
-      const nextZoom = clamp(camRef.current.zoom * factor, 0.9, 5.5);
-      camRef.current = { ...camRef.current, zoom: nextZoom };
+      const nextZoom = clamp(camRef.current.zoom * factor, 1.0, 5.5);
+      const nextCam: Camera2D = { ...camRef.current, zoom: nextZoom };
       if (before) {
-        const after = unproject2D(px, py, camRef.current);
+        const after = unproject2D(px, py, nextCam);
         if (after) {
-          camRef.current = {
-            ...camRef.current,
-            centerLon: wrapLon(camRef.current.centerLon + (before.lon - after.lon)),
-            centerLat: clamp(camRef.current.centerLat + (before.lat - after.lat), -65, 65),
-          };
+          nextCam.centerLon = wrapLon(nextCam.centerLon + (before.lon - after.lon));
+          nextCam.centerLat = nextCam.centerLat + (before.lat - after.lat);
         }
       }
+      const { maxCenterLat } = getMetrics(nextCam);
+      nextCam.centerLat = clamp(nextCam.centerLat, -maxCenterLat, maxCenterLat);
+      camRef.current = nextCam;
       drawScene(performance.now());
     };
 
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [active, unproject2D, drawScene]);
+  }, [active, getMetrics, unproject2D, drawScene]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
@@ -1903,11 +1937,15 @@ export function Atlas2DCanvas({
       dragRef.current.lastY = e.clientY;
       dragRef.current.moved += Math.hypot(dx, dy);
 
-      const { worldW, worldH } = getMetrics(camRef.current);
+      const { worldW, worldH, maxCenterLat } = getMetrics(camRef.current);
       camRef.current = {
         ...camRef.current,
         centerLon: wrapLon(camRef.current.centerLon - (dx / worldW) * 360),
-        centerLat: clamp(camRef.current.centerLat + (dy / worldH) * 180, -68, 68),
+        centerLat: clamp(
+          camRef.current.centerLat + (dy / worldH) * 180,
+          -maxCenterLat,
+          maxCenterLat,
+        ),
       };
       setHoverCard(null);
       drawScene(performance.now());
@@ -1942,7 +1980,7 @@ export function Atlas2DCanvas({
       setHoverCard({
         x: px,
         y: py,
-        title: `${PLANET_GLYPHS[hit.line.planet]} ${hit.line.planet} · ${hit.line.angle}`,
+        title: `${getPlanetGlyphSafe(hit.line.planet)} ${hit.line.planet} · ${hit.line.angle}`,
         subtitle: interp.theme,
         hint: 'Click to read',
         accent: getSilkPlanetColor(hit.line.planet, resolvedStyle),

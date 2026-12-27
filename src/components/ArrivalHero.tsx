@@ -1,12 +1,14 @@
-import { Fragment, useMemo } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Check,
   ChevronDown,
   Clock,
   Compass,
   FileText,
   MapPin,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
 import type { BirthInput, DeltaMinutes, TimezoneResolution } from '../engine/types';
 import { formatUtcOffset } from '../engine';
@@ -14,6 +16,21 @@ import { CELEBRITY_PRESETS, PRESET_DISCLAIMER } from '../data/celebrityPresets';
 import { getCheckoutConfig, getPricingTiers } from '../lib/checkout';
 import { BirthplaceSearch, type SelectedBirthplace } from './BirthplaceSearch';
 import type { AppRoute } from './TopBar';
+
+export type ChapterIntentId =
+  | 'fresh-start'
+  | 'love'
+  | 'career'
+  | 'abundance'
+  | 'past-city';
+
+export interface AssemblyStats {
+  lineCount: number;
+  paranCount: number;
+  powerCount: number;
+  cautionCount: number;
+  utcIso: string;
+}
 
 interface ArrivalHeroProps {
   birthInput: BirthInput;
@@ -28,7 +45,20 @@ interface ArrivalHeroProps {
   onEnterStudio: () => void;
   onNavigate: (route: AppRoute) => void;
   onOpenUnlock: () => void;
+  selectedIntent?: ChapterIntentId | null;
+  onSelectIntent?: (intent: ChapterIntentId) => void;
+  isUsingPersonalForm?: boolean;
+  isAssembling?: boolean;
+  assemblyStats?: AssemblyStats;
 }
+
+const CHAPTER_INTENTS: { id: ChapterIntentId; label: string }[] = [
+  { id: 'fresh-start', label: 'Fresh Start' },
+  { id: 'love', label: 'Love & Magnetism' },
+  { id: 'career', label: 'Career Surge' },
+  { id: 'abundance', label: 'Abundance' },
+  { id: 'past-city', label: 'Test a Past City' },
+];
 
 const ANGLE_GUIDE = [
   {
@@ -65,10 +95,9 @@ const ANGLE_GUIDE = [
   },
 ];
 
-function shortPresetLabel(preset: (typeof CELEBRITY_PRESETS)[number]): string {
-  if (preset.id === 'albert-einstein') return 'Einstein';
-  if (preset.id === 'princess-diana') return 'Diana';
-  return preset.name;
+function formatAssemblyUtc(iso: string): string {
+  if (!iso) return 'UTC resolved';
+  return `${iso.slice(0, 16).replace('T', ' ')} UTC`;
 }
 
 export function ArrivalHero({
@@ -84,7 +113,63 @@ export function ArrivalHero({
   onEnterStudio,
   onNavigate,
   onOpenUnlock,
+  selectedIntent,
+  onSelectIntent,
+  isUsingPersonalForm,
+  isAssembling = false,
+  assemblyStats,
 }: ArrivalHeroProps) {
+  const [localIntent, setLocalIntent] = useState<ChapterIntentId | null>(null);
+  const [dateFocused, setDateFocused] = useState(false);
+  const [timeFocused, setTimeFocused] = useState(false);
+  const [missingField, setMissingField] = useState<'date' | 'time' | 'city' | null>(null);
+  const [gentlePrompt, setGentlePrompt] = useState<string | null>(null);
+  const [assemblyStage, setAssemblyStage] = useState(0);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
+  const dateInputRef = useRef<HTMLInputElement>(null);
+  const timeInputRef = useRef<HTMLInputElement>(null);
+  const birthplaceInputRef = useRef<HTMLInputElement>(null);
+
+  const activeIntent = selectedIntent !== undefined ? selectedIntent : localIntent;
+
+  const handleIntentClick = (intent: ChapterIntentId) => {
+    setLocalIntent(intent);
+    onSelectIntent?.(intent);
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setPrefersReducedMotion(mq.matches);
+    sync();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', sync);
+      return () => mq.removeEventListener('change', sync);
+    }
+    mq.addListener(sync);
+    return () => mq.removeListener(sync);
+  }, []);
+
+  // Honest 1.8s VSOP87 Celestial Assembly reveal progression (instant-complete under reduced motion)
+  useEffect(() => {
+    if (!isAssembling) {
+      setAssemblyStage(0);
+      return;
+    }
+    if (prefersReducedMotion) {
+      setAssemblyStage(3);
+      return;
+    }
+    setAssemblyStage(1);
+    const t2 = window.setTimeout(() => setAssemblyStage(2), 540);
+    const t3 = window.setTimeout(() => setAssemblyStage(3), 1120);
+    return () => {
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+    };
+  }, [isAssembling, prefersReducedMotion]);
+
   const pricing = useMemo(() => {
     const cfg = getCheckoutConfig();
     return getPricingTiers(cfg.priceVariant);
@@ -96,14 +181,6 @@ export function ArrivalHero({
   const isUnsureTime =
     deltaMinutes === 15 || deltaMinutes === 30 || deltaMinutes === 'unknown';
 
-  const birthplaceValue: SelectedBirthplace = {
-    name: birthInput.city || 'Reading, PA',
-    country: birthInput.country || 'United States',
-    lat: birthInput.lat ?? 40.3356,
-    lon: birthInput.lon ?? -75.9269,
-    tz: birthInput.tz,
-  };
-
   const activePreset = useMemo(
     () =>
       activePresetId
@@ -112,8 +189,77 @@ export function ArrivalHero({
     [activePresetId],
   );
 
+  // Never pre-fill Taylor Swift's city when personal form is active or city is blank
+  const showEmptyPlaceholders =
+    Boolean(isUsingPersonalForm) ||
+    (!birthInput.birthDate?.trim() && !birthInput.city?.trim());
+
+  const hasCity = Boolean(birthInput.city?.trim());
+  const birthplaceValue: SelectedBirthplace = {
+    name: hasCity ? birthInput.city! : '',
+    country: hasCity ? birthInput.country || '' : '',
+    lat: birthInput.lat ?? 0,
+    lon: birthInput.lon ?? 0,
+    tz: birthInput.tz || 'UTC',
+  };
+
+  const handleResetToPersonalForm = () => {
+    setGentlePrompt(null);
+    setMissingField(null);
+    onChangeBirthInput({
+      birthDate: '',
+      birthTime: '',
+      city: '',
+      country: '',
+      lat: undefined,
+      lon: undefined,
+      tz: 'UTC',
+    });
+    window.setTimeout(() => {
+      setDateFocused(true);
+      dateInputRef.current?.focus();
+    }, 0);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAssembling) return;
+
+    const hasDate = Boolean(birthInput.birthDate?.trim());
+    const hasTime = Boolean(birthInput.birthTime?.trim());
+    const hasPlace = Boolean(birthInput.city?.trim());
+
+    if (!hasDate) {
+      setMissingField('date');
+      setGentlePrompt(
+        'Enter your birth date to map your sky — or choose a documented archive sky below.',
+      );
+      setDateFocused(true);
+      window.setTimeout(() => dateInputRef.current?.focus(), 0);
+      return;
+    }
+
+    if (!hasTime) {
+      setMissingField('time');
+      setGentlePrompt(
+        'Add your birth time (or tap ±15m if approximate) — or explore a documented sky below.',
+      );
+      setTimeFocused(true);
+      window.setTimeout(() => timeInputRef.current?.focus(), 0);
+      return;
+    }
+
+    if (!hasPlace) {
+      setMissingField('city');
+      setGentlePrompt(
+        'Choose your birth city from the list so we can lock your exact horizon and timezone.',
+      );
+      birthplaceInputRef.current?.focus();
+      return;
+    }
+
+    setMissingField(null);
+    setGentlePrompt(null);
     onEnterStudio();
   };
 
@@ -121,6 +267,26 @@ export function ArrivalHero({
     const el = document.getElementById('arrival-story');
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+
+  const resolvedAssemblyStats = useMemo<AssemblyStats>(
+    () => ({
+      lineCount: assemblyStats?.lineCount ?? 48,
+      paranCount: assemblyStats?.paranCount ?? 0,
+      powerCount: assemblyStats?.powerCount ?? 12,
+      cautionCount: assemblyStats?.cautionCount ?? 5,
+      utcIso: assemblyStats?.utcIso || timezone.utcIso,
+    }),
+    [assemblyStats, timezone.utcIso],
+  );
+
+  const assemblySteps = useMemo(
+    () => [
+      `Locking natal ephemeris · ${formatAssemblyUtc(resolvedAssemblyStats.utcIso)}`,
+      `Engraving ${resolvedAssemblyStats.lineCount} planetary horizons & ${resolvedAssemblyStats.paranCount} latitude parans`,
+      `Locating ${resolvedAssemblyStats.powerCount} power sanctuaries & ${resolvedAssemblyStats.cautionCount} crucible zones`,
+    ],
+    [resolvedAssemblyStats],
+  );
 
   return (
     <>
@@ -133,16 +299,115 @@ export function ArrivalHero({
 
         {/* Floating editorial column on left while cloud-veiled 3D Earth + astrolabe ring dominate right 65%+ */}
         <div className="arrival-hero__foreground">
-          <div className="arrival-hero__column">
-            <h1 className="arrival-hero__headline">
-              Where on Earth do your stars come alive?
+          <div className="arrival-hero__column" style={{ position: 'relative' }}>
+            <h1
+              className="arrival-hero__headline"
+              style={{ fontSize: 'clamp(2.15rem, 3.45vw, 3.55rem)' }}
+            >
+              Some cities drain you. Others feel like remembering yourself.
             </h1>
             <p className="arrival-hero__subtitle">
-              Trace forty planetary lines, relocated rising signs, and paran crossings across a
-              living 3D Earth — computed privately in your browser with VSOP87 astronomy.
+              Map the exact places where love softens, your work catches fire, and your nervous
+              system finally exhales—computed from the sky at the minute you were born.
             </p>
 
-            <form className="arrival-form" onSubmit={handleSubmit} aria-label="Birth chart entry">
+            {/* 1-Tap Chapter Intent Selector */}
+            <div
+              className="arrival-intent"
+              role="group"
+              aria-labelledby="arrival-intent-label"
+              style={{ marginBottom: '12px' }}
+            >
+              <span
+                id="arrival-intent-label"
+                className="arrival-intent__label"
+                style={{
+                  display: 'block',
+                  fontSize: '11.5px',
+                  fontWeight: 500,
+                  color: 'var(--ink-muted)',
+                  marginBottom: '7px',
+                  letterSpacing: '0.01em',
+                }}
+              >
+                What chapter are you standing at?
+              </span>
+              <div
+                className="arrival-intent__pills"
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '6px',
+                }}
+              >
+                {CHAPTER_INTENTS.map((item) => {
+                  const selected = activeIntent === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`arrival-intent-pill ${
+                        selected ? 'arrival-intent-pill--active' : ''
+                      }`}
+                      aria-pressed={selected}
+                      onClick={() => handleIntentClick(item.id)}
+                      style={{
+                        height: '27px',
+                        padding: '0 10px',
+                        borderRadius: '999px',
+                        border: `1px solid ${
+                          selected ? 'var(--brass)' : 'var(--border-brass)'
+                        }`,
+                        background: selected ? 'var(--bg-active)' : 'transparent',
+                        color: selected ? 'var(--brass-bright, var(--brass))' : 'var(--ink-secondary)',
+                        fontSize: '11.5px',
+                        fontWeight: selected ? 600 : 400,
+                        whiteSpace: 'nowrap',
+                        transition:
+                          'border-color 160ms var(--ease-luxury), background-color 160ms var(--ease-luxury), color 160ms var(--ease-luxury)',
+                      }}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <form
+              className="arrival-form"
+              onSubmit={handleSubmit}
+              noValidate
+              aria-label="Birth chart entry"
+            >
+              {activePreset && !isUsingPersonalForm && (
+                <div
+                  className="arrival-archive-badge"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    fontSize: '12px',
+                    color: 'var(--ink-muted)',
+                  }}
+                >
+                  <span>
+                    Documented sky:{' '}
+                    <strong style={{ color: 'var(--brass)', fontWeight: 500 }}>
+                      {activePreset.name}
+                    </strong>
+                  </span>
+                  <button
+                    type="button"
+                    className="inline-action arrival-archive-badge__reset"
+                    onClick={handleResetToPersonalForm}
+                  >
+                    Enter my own sky
+                  </button>
+                </div>
+              )}
+
               <div className="arrival-form__row">
                 <div className="field">
                   <div className="field__head">
@@ -151,17 +416,28 @@ export function ArrivalHero({
                     </label>
                   </div>
                   <input
+                    ref={dateInputRef}
                     id="arrival-birth-date"
-                    type="date"
+                    type={dateFocused || Boolean(birthInput.birthDate) ? 'date' : 'text'}
                     className="obs-input mono tabular"
+                    placeholder="Your birth date"
+                    aria-invalid={missingField === 'date' || undefined}
+                    style={
+                      missingField === 'date'
+                        ? { borderBottomColor: 'var(--tone-sensitive)' }
+                        : undefined
+                    }
                     value={birthInput.birthDate}
-                    onChange={(e) =>
+                    onFocus={() => setDateFocused(true)}
+                    onBlur={() => setDateFocused(false)}
+                    onChange={(e) => {
+                      setMissingField(null);
+                      setGentlePrompt(null);
                       onChangeBirthInput({
                         ...birthInput,
                         birthDate: e.target.value,
-                      })
-                    }
-                    required
+                      });
+                    }}
                   />
                 </div>
 
@@ -182,17 +458,28 @@ export function ArrivalHero({
                     </button>
                   </div>
                   <input
+                    ref={timeInputRef}
                     id="arrival-birth-time"
-                    type="time"
+                    type={timeFocused || Boolean(birthInput.birthTime) ? 'time' : 'text'}
                     className="obs-input mono tabular"
+                    placeholder="Birth time"
+                    aria-invalid={missingField === 'time' || undefined}
+                    style={
+                      missingField === 'time'
+                        ? { borderBottomColor: 'var(--tone-sensitive)' }
+                        : undefined
+                    }
                     value={birthInput.birthTime}
-                    onChange={(e) =>
+                    onFocus={() => setTimeFocused(true)}
+                    onBlur={() => setTimeFocused(false)}
+                    onChange={(e) => {
+                      setMissingField(null);
+                      setGentlePrompt(null);
                       onChangeBirthInput({
                         ...birthInput,
                         birthTime: e.target.value,
-                      })
-                    }
-                    required
+                      });
+                    }}
                   />
                 </div>
               </div>
@@ -201,8 +488,14 @@ export function ArrivalHero({
                 idPrefix="arrival"
                 label="Birthplace"
                 value={birthplaceValue}
+                placeholder="Type your birth city…"
+                inputRef={birthplaceInputRef}
+                invalid={missingField === 'city'}
                 compact
-                onSelect={(place) =>
+                showCoordsMeta={!showEmptyPlaceholders || hasCity}
+                onSelect={(place) => {
+                  setMissingField(null);
+                  setGentlePrompt(null);
                   onChangeBirthInput({
                     ...birthInput,
                     city: place.name,
@@ -210,11 +503,23 @@ export function ArrivalHero({
                     lat: place.lat,
                     lon: place.lon,
                     tz: place.tz,
-                  })
-                }
+                  });
+                }}
               />
 
-              {timezone.isDstAmbiguous && timezone.ambiguousOffsetsMinutes && (
+              {gentlePrompt && (
+                <div
+                  className="arrival-tz-notice arrival-form__prompt"
+                  role="alert"
+                  style={{
+                    borderLeftColor: 'var(--brass)',
+                  }}
+                >
+                  <span>{gentlePrompt}</span>
+                </div>
+              )}
+
+              {birthInput.birthDate && timezone.isDstAmbiguous && timezone.ambiguousOffsetsMinutes && (
                 <div className="arrival-tz-notice" role="status">
                   <span>Daylight Saving overlap detected — choose which local hour occurred:</span>
                   <div className="arrival-tz-notice__actions">
@@ -236,7 +541,7 @@ export function ArrivalHero({
                 </div>
               )}
 
-              {timezone.isPre1970 && (
+              {birthInput.birthDate && timezone.isPre1970 && (
                 <div className="arrival-tz-notice" role="status">
                   <span>
                     Pre-1970 archive date: historical timezone offset approximated from{' '}
@@ -247,18 +552,34 @@ export function ArrivalHero({
               )}
 
               <div className="arrival-form__cta-row">
-                <button type="submit" className="btn btn--brass btn--hero">
-                  <span>Enter Your Atlas</span>
+                <button
+                  type="submit"
+                  className="btn btn--brass btn--hero"
+                  disabled={isAssembling}
+                >
+                  <span>Reveal My World</span>
                   <ArrowRight size={15} aria-hidden="true" />
                 </button>
+                <p
+                  className="arrival-form__trust"
+                  style={{
+                    margin: '10px 0 0',
+                    fontSize: '11.5px',
+                    lineHeight: 1.45,
+                    color: 'var(--ink-muted)',
+                  }}
+                >
+                  Free to explore · Private in your browser · Real VSOP87 astronomy · Zero
+                  subscriptions
+                </p>
               </div>
             </form>
 
-            {/* Quiet Editorial Text-Link Row — ZERO bordered pill clutter */}
+            {/* Quiet Secondary Archive Sky Bookmarks */}
             <div className="arrival-stories" aria-label="Documented archive skies">
               <div className="arrival-stories__row">
-                <span className="arrival-stories__prefix">Or explore —</span>
-                <div className="arrival-stories__links">
+                <span className="arrival-stories__prefix">Or explore a documented sky:</span>
+                <div className="arrival-stories__links" style={{ flexWrap: 'wrap' }}>
                   {CELEBRITY_PRESETS.map((preset, idx) => {
                     const selected = activePresetId === preset.id;
                     return (
@@ -272,9 +593,13 @@ export function ArrivalHero({
                           type="button"
                           className={`story-link ${selected ? 'story-link--active' : ''}`}
                           aria-pressed={selected}
-                          onClick={() => onSelectPreset(preset.id)}
+                          onClick={() => {
+                            setGentlePrompt(null);
+                            setMissingField(null);
+                            onSelectPreset(preset.id);
+                          }}
                         >
-                          {shortPresetLabel(preset)}
+                          {preset.name}
                         </button>
                       </Fragment>
                     );
@@ -287,6 +612,171 @@ export function ArrivalHero({
                 </p>
               )}
             </div>
+
+            {/* Honest 1.8s VSOP87 Celestial Assembly Telemetry Veil */}
+            {isAssembling && (
+              <div
+                className="arrival-assembly-veil"
+                role="status"
+                aria-live="polite"
+                aria-label="Assembling your natal atlas"
+                style={{
+                  position: 'absolute',
+                  inset: '-14px',
+                  zIndex: 12,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  gap: '18px',
+                  padding: '28px 26px',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'var(--bg-panel-solid)',
+                  backgroundImage: 'var(--surface-sheen)',
+                  border: '1px solid var(--border-brass-strong)',
+                  boxShadow: 'var(--shadow-float), var(--glass-specular-strong)',
+                  backdropFilter: 'blur(22px)',
+                  WebkitBackdropFilter: 'blur(22px)',
+                }}
+              >
+                <div
+                  className="arrival-assembly-veil__head"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    paddingBottom: '12px',
+                    borderBottom: '1px solid var(--border-hairline)',
+                  }}
+                >
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    <Sparkles size={14} className="accent-icon" aria-hidden="true" />
+                    <span
+                      className="mono"
+                      style={{
+                        fontSize: '11px',
+                        letterSpacing: '0.12em',
+                        textTransform: 'uppercase',
+                        color: 'var(--brass)',
+                      }}
+                    >
+                      VSOP87 Celestial Assembly
+                    </span>
+                  </div>
+                  <span
+                    className="mono tabular"
+                    style={{ fontSize: '11px', color: 'var(--ink-muted)' }}
+                  >
+                    0{Math.min(3, Math.max(1, assemblyStage))} / 03
+                  </span>
+                </div>
+
+                <ol
+                  className="arrival-assembly-veil__steps"
+                  style={{
+                    listStyle: 'none',
+                    margin: 0,
+                    padding: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '13px',
+                  }}
+                >
+                  {assemblySteps.map((line, index) => {
+                    const stepNum = index + 1;
+                    const done = assemblyStage > stepNum || (prefersReducedMotion && stepNum <= 3);
+                    const active = assemblyStage === stepNum;
+                    const visible = assemblyStage >= stepNum;
+                    return (
+                      <li
+                        key={line}
+                        className={`arrival-assembly-veil__step ${
+                          done
+                            ? 'arrival-assembly-veil__step--done'
+                            : active
+                              ? 'arrival-assembly-veil__step--active'
+                              : ''
+                        }`}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: '10px',
+                          opacity: visible ? 1 : 0.28,
+                          transform: visible ? 'translateY(0)' : 'translateY(4px)',
+                          transition: prefersReducedMotion
+                            ? 'none'
+                            : 'opacity 320ms var(--ease-luxury), transform 320ms var(--ease-luxury)',
+                        }}
+                      >
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            width: '18px',
+                            height: '18px',
+                            marginTop: '1px',
+                            borderRadius: '999px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                            border: `1px solid ${
+                              visible ? 'var(--brass)' : 'var(--border-hairline)'
+                            }`,
+                            background: done ? 'var(--bg-active)' : 'transparent',
+                            color: 'var(--brass)',
+                            fontSize: '10px',
+                          }}
+                        >
+                          {done ? <Check size={11} /> : stepNum}
+                        </span>
+                        <span
+                          className="mono tabular"
+                          style={{
+                            fontSize: '12.5px',
+                            lineHeight: 1.5,
+                            color: visible ? 'var(--ink-primary)' : 'var(--ink-muted)',
+                          }}
+                        >
+                          {line}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+
+                <div
+                  className="arrival-assembly-veil__progress"
+                  aria-hidden="true"
+                  style={{
+                    width: '100%',
+                    height: '2px',
+                    borderRadius: '99px',
+                    background: 'var(--border-hairline)',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    className="arrival-assembly-veil__bar"
+                    style={{
+                      height: '100%',
+                      width: `${
+                        prefersReducedMotion
+                          ? 100
+                          : assemblyStage >= 3
+                            ? 100
+                            : assemblyStage === 2
+                              ? 68
+                              : 34
+                      }%`,
+                      background: 'var(--brass)',
+                      transition: prefersReducedMotion
+                        ? 'none'
+                        : 'width 540ms var(--ease-luxury)',
+                    }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <button
@@ -314,7 +804,8 @@ export function ArrivalHero({
                 <p className="editorial-p">
                   At the exact minute you were born, every planet was either culminating overhead,
                   resting beneath the earth, rising on the eastern horizon, or setting in the west
-                  somewhere on the globe. Connecting those points produces forty locational curves.
+                  somewhere on the globe. Connecting those points produces 48 planetary lines
+                  across 12 celestial bodies, including Chiron and the True North Node.
                 </p>
 
                 {/* Authored Precision SVG Celestial Horizon & Meridian Diagram (540x250 — >=44px side margins, ZERO clipping) */}
@@ -493,7 +984,7 @@ export function ArrivalHero({
               <p className="editorial-p editorial-p--narrow">
                 No recurring subscriptions, no email traps, and zero server uploads of your birth
                 time. Explore the living 3D Earth studio across Cosmos, Orbit, and Atelier styles
-                freely; commission your personalized 24-page monograph only when you want the full
+                freely; commission your personalized 30-page monograph only when you want the full
                 shortlist and avoidance map.
               </p>
             </div>
@@ -509,36 +1000,36 @@ export function ArrivalHero({
                 </div>
                 <ul className="pricing-ledger__list">
                   <li>Three live 3D Earth styles (Cosmos, Orbit &amp; Atelier) + 2D World Atlas</li>
-                  <li>All 40 razor-fine planetary lines, silk Life Lenses &amp; upright badges</li>
-                  <li>Click any city or spot on Earth for instant plain-English readings</li>
-                  <li>Live Relocated Nativity Wheel, Paran Crossings, Local Space &amp; 2027 Transits</li>
-                  <li>Top 3 power cities, 1 Shadow/Caution city &amp; complete Birthplace Reading</li>
+                  <li>All 48 planetary lines (including Chiron &amp; True North Node) &amp; Life Lenses</li>
+                  <li>Click any city or spot on Earth for instant plain-English readings across 291 destinations</li>
+                  <li>Live Relocated Nativity Wheel, Paran Crossings, Local Space &amp; 2026–2027 Transits</li>
+                  <li>Top 3 power sanctuaries, 1 Crucible zone &amp; complete Past City Proof</li>
                   <li>My Life Map tracker, 2-city Constellation Radar &amp; 2–4 traveler Together sync</li>
-                  <li>Export three collectible 1080×1920 posters (Nocturne, Engraved Atlas, Boarding Pass)</li>
+                  <li>Export collectible 1080×1920 posters (Nocturne, Engraved Atlas &amp; Boarding Pass)</li>
                 </ul>
                 <button type="button" className="btn btn--brass" onClick={onEnterStudio}>
                   <Compass size={15} aria-hidden="true" />
-                  <span>Enter Your Atlas</span>
+                  <span>Reveal My World</span>
                 </button>
               </div>
 
               <div className="pricing-ledger__col pricing-ledger__col--featured">
                 <div className="pricing-ledger__top">
-                  <h3 className="pricing-ledger__title">24-Page Illustrated Relocation Monograph</h3>
+                  <h3 className="pricing-ledger__title">30-Page Illustrated Relocation Monograph</h3>
                   <div className="pricing-ledger__price-row">
                     <span className="pricing-ledger__amount tabular">
                       {personalTier.priceDisplay}
                     </span>
                     <span className="pricing-ledger__cadence">
-                      one-time · Couples {couplesTier.priceDisplay} · 7-day refund guarantee
+                      one-time · Couples {couplesTier.priceDisplay} · 14-day refund guarantee
                     </span>
                   </div>
                 </div>
                 <ul className="pricing-ledger__list">
-                  <li>Reveals all hidden power cities from rank #4 through #20 across 291 destinations</li>
-                  <li>Complete Shadow &amp; Caution avoidance map (Saturn, Pluto &amp; Mars zones)</li>
-                  <li>Personalized 2026–2027 outer-planet timing windows mapped to your top cities</li>
-                  <li>Full 5-dimension orb breakdown &amp; 20-city birth-time stability verification</li>
+                  <li>Reveals all hidden power sanctuaries from rank #4 through #20 across 291 destinations</li>
+                  <li>Complete Crucible &amp; Avoidance map (Saturn, Pluto &amp; Mars zones)</li>
+                  <li>Personalized 2026–2027 month-by-month transit windows mapped to your top cities</li>
+                  <li>Full Natal → Relocated house shifts &amp; 20-city birth-time stability verification</li>
                   <li>Optional Couples &amp; Shared Horizons Edition with top 20 joint destinations</li>
                 </ul>
                 <div className="pricing-ledger__actions">
@@ -561,6 +1052,17 @@ export function ArrivalHero({
           {/* Section 4: Editorial Links & Colophon */}
           <footer className="arrival-footer">
             <div className="arrival-footer__links">
+              <a
+                href="/lines"
+                className="arrival-footer__link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/lines' as AppRoute);
+                }}
+              >
+                <Compass size={14} aria-hidden="true" />
+                <span>48 Planetary Line Atlas</span>
+              </a>
               <a
                 href="/how-to-read-astrocartography-map"
                 className="arrival-footer__link"

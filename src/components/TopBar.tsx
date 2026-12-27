@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarClock,
   Download,
@@ -9,19 +9,31 @@ import {
   X,
 } from 'lucide-react';
 import type { BirthInput } from '../engine/types';
+import { CELEBRITY_PRESETS } from '../data/celebrityPresets';
 
 export type AppRoute =
   | '/'
+  | '/lines'
+  | `/lines/${string}`
+  | '/celebrities'
+  | `/celebrities/${string}`
+  | '/relocation-chart-calculator'
+  | '/birthday-solar-return-map'
+  | '/astrocartography-for-love'
+  | '/couples-astrocartography'
+  | '/best-places-to-live-astrology'
   | '/how-to-read-astrocartography-map'
   | '/sample-report'
   | '/methodology';
+
+export type NavRoute = AppRoute;
 
 export type StudioTheme = 'nocturne' | 'parchment';
 export type GlobeStyle = 'cosmos' | 'orbit' | 'atelier';
 export type AtlasMode = 'arrival' | 'studio';
 
 interface TopBarProps {
-  currentRoute: AppRoute;
+  currentRoute: AppRoute | '/lines' | (string & {});
   atlasMode: AtlasMode;
   onNavigate: (route: AppRoute) => void;
   onReturnToArrival: () => void;
@@ -38,7 +50,9 @@ interface TopBarProps {
   onToggleEditPopover: () => void;
 }
 
-const NAV_ITEMS: { route: AppRoute; label: string }[] = [
+const NAV_ITEMS: { route: NavRoute; label: string }[] = [
+  { route: '/lines', label: 'Lines' },
+  { route: '/celebrities', label: 'Archive' },
   { route: '/how-to-read-astrocartography-map', label: 'Guide' },
   { route: '/sample-report', label: 'Sample' },
   { route: '/methodology', label: 'Method' },
@@ -56,12 +70,20 @@ const MONTHS_SHORT = [
 ];
 
 function formatEditorialDate(isoDate: string): string {
+  if (!isoDate) return '';
   const parts = isoDate.split('-').map(Number);
   if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return isoDate;
   const [y, m, d] = parts;
   const mon = MONTHS_SHORT[m - 1];
   if (!mon) return isoDate;
   return `${mon} ${d}, ${y}`;
+}
+
+function isRouteActive(currentRoute: string, itemRoute: NavRoute): boolean {
+  if (currentRoute === itemRoute) return true;
+  if (itemRoute === '/lines' && currentRoute.startsWith('/lines/')) return true;
+  if (itemRoute === '/celebrities' && currentRoute.startsWith('/celebrities/')) return true;
+  return false;
 }
 
 export function TopBar({
@@ -82,10 +104,26 @@ export function TopBar({
   onToggleEditPopover,
 }: TopBarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isCompactViewport, setIsCompactViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false,
+  );
   const menuRef = useRef<HTMLDivElement>(null);
 
   const effectiveStyle: GlobeStyle =
     globeStyle ?? (theme === 'parchment' ? 'atelier' : 'cosmos');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const sync = () => setIsCompactViewport(mq.matches);
+    sync();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', sync);
+      return () => mq.removeEventListener('change', sync);
+    }
+    mq.addListener(sync);
+    return () => mq.removeListener(sync);
+  }, []);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -105,11 +143,11 @@ export function TopBar({
     };
   }, [mobileMenuOpen]);
 
-  const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>, route: AppRoute) => {
+  const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>, route: NavRoute) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
     setMobileMenuOpen(false);
-    onNavigate(route);
+    onNavigate(route as AppRoute);
   };
 
   const handleBrandClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -129,6 +167,19 @@ export function TopBar({
   const isArrivalOverlay = currentRoute === '/' && atlasMode === 'arrival';
   const formattedDate = formatEditorialDate(birthInput.birthDate);
 
+  // Clear chart identity badge: "Your Sky · {City}" for personal charts or "{Preset Name}" for documented skies
+  const identityLabel = useMemo(() => {
+    const trimmed = activeChartLabel.trim();
+    const isPreset = CELEBRITY_PRESETS.some(
+      (preset) => preset.name.toLowerCase() === trimmed.toLowerCase(),
+    );
+    if (isPreset) return trimmed;
+    if (trimmed.toLowerCase().startsWith('your sky')) return trimmed;
+    const cityShort = (birthInput.city || '').split(',')[0].trim();
+    if (cityShort) return `Your Sky · ${cityShort}`;
+    return trimmed || 'Your Sky';
+  }, [activeChartLabel, birthInput.city]);
+
   return (
     <header
       ref={menuRef}
@@ -136,7 +187,10 @@ export function TopBar({
         isArrivalOverlay ? 'topbar--arrival' : ''
       }`}
     >
-      <div className="topbar__left">
+      <div
+        className="topbar__left"
+        style={isCompactViewport ? { gap: '8px' } : undefined}
+      >
         <a
           href="/"
           className="brand-mark"
@@ -164,7 +218,16 @@ export function TopBar({
             <path d="M14 1.8v4.2M14 22v4.2M1.8 14h4.2M22 14h4.2" />
             <circle cx="14" cy="14" r="2" fill="currentColor" stroke="none" />
           </svg>
-          <span className="brand-mark__name">MapYourStars</span>
+          <span
+            className="brand-mark__name"
+            style={
+              isCompactViewport && isStudioFloating
+                ? { fontSize: '15.5px', letterSpacing: '-0.025em' }
+                : undefined
+            }
+          >
+            MapYourStars
+          </span>
         </a>
 
         {isStudioFloating && (
@@ -172,44 +235,89 @@ export function TopBar({
             <span className="topbar__divider" aria-hidden="true" />
             <button
               type="button"
-              className={`birth-signature ${editPopoverOpen ? 'birth-signature--open' : ''}`}
+              className={`birth-signature birth-signature--mobile-visible ${
+                editPopoverOpen ? 'birth-signature--open' : ''
+              }`}
+              style={
+                isCompactViewport
+                  ? {
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      height: '28px',
+                      maxWidth: '124px',
+                      padding: '0 8px',
+                      border: '1px solid var(--border-brass)',
+                      borderRadius: '999px',
+                      background: 'var(--bg-surface)',
+                      color: 'var(--ink-primary)',
+                      minWidth: 0,
+                    }
+                  : undefined
+              }
               onClick={onToggleEditPopover}
               aria-expanded={editPopoverOpen}
-              aria-label="Edit active birth record"
+              aria-label={`Edit active chart: ${identityLabel}`}
               title="Edit birth date, time, or birthplace"
             >
-              <span className="birth-signature__name">{activeChartLabel}</span>
-              <span className="birth-signature__sep" aria-hidden="true">·</span>
-              <span className="birth-signature__date">{formattedDate}</span>
+              <span
+                className="birth-signature__name"
+                style={
+                  isCompactViewport
+                    ? { fontSize: '12px', fontFamily: 'var(--font-sans)', fontWeight: 500 }
+                    : undefined
+                }
+              >
+                {identityLabel}
+              </span>
+              {!isCompactViewport && formattedDate && (
+                <>
+                  <span className="birth-signature__sep" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="birth-signature__date">{formattedDate}</span>
+                </>
+              )}
             </button>
           </>
         )}
       </div>
 
-      <div className="topbar__right">
+      <div
+        className="topbar__right"
+        style={isCompactViewport ? { gap: '8px' } : undefined}
+      >
         <nav className="topbar__nav" aria-label="Primary">
-          {NAV_ITEMS.map((item) => (
-            <a
-              key={item.route}
-              href={item.route}
-              className={`topbar__link ${currentRoute === item.route ? 'topbar__link--active' : ''}`}
-              aria-current={currentRoute === item.route ? 'page' : undefined}
-              onClick={(e) => handleLinkClick(e, item.route)}
-            >
-              {item.label}
-            </a>
-          ))}
+          {NAV_ITEMS.map((item) => {
+            const active = isRouteActive(currentRoute, item.route);
+            return (
+              <a
+                key={item.route}
+                href={item.route}
+                className={`topbar__link ${active ? 'topbar__link--active' : ''}`}
+                aria-current={active ? 'page' : undefined}
+                onClick={(e) => handleLinkClick(e, item.route)}
+              >
+                {item.label}
+              </a>
+            );
+          })}
         </nav>
 
         <button
           type="button"
-          className={`topbar__icon-btn topbar__audio-btn ${audioEnabled ? 'topbar__icon-btn--active' : ''}`}
+          className={`topbar__icon-btn topbar__audio-btn ${
+            audioEnabled ? 'topbar__icon-btn--active' : ''
+          }`}
           onClick={onToggleAudio}
           aria-pressed={audioEnabled}
           aria-label={audioEnabled ? 'Mute observatory chimes' : 'Enable subtle observatory chimes'}
           title={audioEnabled ? 'Chimes on' : 'Chimes muted'}
         >
-          {audioEnabled ? <Volume2 size={14} aria-hidden="true" /> : <VolumeX size={14} aria-hidden="true" />}
+          {audioEnabled ? (
+            <Volume2 size={14} aria-hidden="true" />
+          ) : (
+            <VolumeX size={14} aria-hidden="true" />
+          )}
         </button>
 
         {currentRoute === '/' ? (
@@ -252,22 +360,26 @@ export function TopBar({
             >
               <CalendarClock size={15} aria-hidden="true" />
               <span>
-                {activeChartLabel} · {formattedDate}
+                {identityLabel}
+                {formattedDate ? ` · ${formattedDate}` : ''}
               </span>
             </button>
           )}
 
-          {NAV_ITEMS.map((item) => (
-            <a
-              key={item.route}
-              href={item.route}
-              className={`topbar__link ${currentRoute === item.route ? 'topbar__link--active' : ''}`}
-              aria-current={currentRoute === item.route ? 'page' : undefined}
-              onClick={(e) => handleLinkClick(e, item.route)}
-            >
-              {item.label}
-            </a>
-          ))}
+          {NAV_ITEMS.map((item) => {
+            const active = isRouteActive(currentRoute, item.route);
+            return (
+              <a
+                key={item.route}
+                href={item.route}
+                className={`topbar__link ${active ? 'topbar__link--active' : ''}`}
+                aria-current={active ? 'page' : undefined}
+                onClick={(e) => handleLinkClick(e, item.route)}
+              >
+                {item.label}
+              </a>
+            );
+          })}
 
           {onChangeGlobeStyle ? (
             <div className="mobile-nav-drawer__styles" role="group" aria-label="Globe style">
@@ -312,7 +424,11 @@ export function TopBar({
             onClick={onToggleAudio}
             aria-pressed={audioEnabled}
           >
-            {audioEnabled ? <Volume2 size={15} aria-hidden="true" /> : <VolumeX size={15} aria-hidden="true" />}
+            {audioEnabled ? (
+              <Volume2 size={15} aria-hidden="true" />
+            ) : (
+              <VolumeX size={15} aria-hidden="true" />
+            )}
             <span>Observatory chimes: {audioEnabled ? 'On' : 'Muted'}</span>
           </button>
 

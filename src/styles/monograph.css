@@ -1,0 +1,1664 @@
+/* ============================================================================
+   MapYourStars V5 — Taschen / Kinfolk Heirloom Monograph & Print-PDF Stylesheet
+   Imported exclusively by MonographReader.tsx and SampleReportPage.tsx
+   ============================================================================ */
+
+/* ---------- Full-Screen Editorial Reader Shell (Screen Mode) ---------- */
+.monograph-backdrop {
+  --mg-desk: #040812;
+  --mg-desk-radial: radial-gradient(
+    ellipse 80% 55% at 50% 0%,
+    rgba(224, 190, 120, 0.08) 0%,
+    rgba(6, 11, 24, 0.96) 54%,
+    #040812 100%
+  );
+  --mg-toolbar-bg: rgba(7, 12, 24, 0.92);
+  --mg-toolbar-ink: #f4eee2;
+  --mg-toolbar-muted: #9aa8be;
+  --mg-toolbar-border: rgba(224, 190, 120, 0.22);
+
+  /* Archival Cotton Vellum Interior Folio Tokens */
+  --mg-paper: #faf6ee;
+  --mg-paper-elevated: #fffdf8;
+  --mg-paper-tint: #f2eadc;
+  --mg-paper-subtle: rgba(122, 88, 42, 0.055);
+  --mg-ink: #1a1510;
+  --mg-ink-soft: #31281f;
+  --mg-muted: #625444;
+  --mg-bronze: #7d5824;
+  --mg-bronze-bright: #9c7234;
+  --mg-bronze-foil: #e0be78;
+  --mg-rule: rgba(125, 88, 36, 0.24);
+  --mg-rule-strong: rgba(125, 88, 36, 0.48);
+  --mg-rule-faint: rgba(125, 88, 36, 0.12);
+  --mg-positive: #21614b;
+  --mg-positive-bg: rgba(33, 97, 75, 0.1);
+  --mg-medium: #7d5824;
+  --mg-medium-bg: rgba(125, 88, 36, 0.12);
+  --mg-caution: #9a3726;
+  --mg-caution-bg: rgba(154, 55, 38, 0.09);
+  --mg-caution-border: rgba(154, 55, 38, 0.3);
+  --mg-accent-b: #286573;
+  --mg-shadow-folio: 0 28px 72px rgba(0, 0, 0, 0.56), 0 4px 16px rgba(0, 0, 0, 0.32);
+
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  background: var(--mg-desk-radial);
+  color: var(--mg-ink);
+  font-family: var(--font-serif, 'EB Garamond', Georgia, 'Times New Roman', serif);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Standalone sample-report host shares the exact same monograph tokens */
+.monograph-standalone {
+  --mg-desk: #050914;
+  --mg-desk-radial: radial-gradient(
+    ellipse 85% 48% at 50% 0%,
+    rgba(224, 190, 120, 0.085) 0%,
+    rgba(6, 11, 24, 0.96) 52%,
+    #050914 100%
+  );
+  --mg-toolbar-bg: rgba(8, 14, 28, 0.92);
+  --mg-toolbar-ink: #f4eee2;
+  --mg-toolbar-muted: #9aa8be;
+  --mg-toolbar-border: rgba(224, 190, 120, 0.24);
+  --mg-paper: #faf6ee;
+  --mg-paper-elevated: #fffdf8;
+  --mg-paper-tint: #f2eadc;
+  --mg-paper-subtle: rgba(122, 88, 42, 0.055);
+  --mg-ink: #1a1510;
+  --mg-ink-soft: #31281f;
+  --mg-muted: #625444;
+  --mg-bronze: #7d5824;
+  --mg-bronze-bright: #9c7234;
+  --mg-bronze-foil: #e0be78;
+  --mg-rule: rgba(125, 88, 36, 0.24);
+  --mg-rule-strong: rgba(125, 88, 36, 0.48);
+  --mg-rule-faint: rgba(125, 88, 36, 0.12);
+  --mg-positive: #21614b;
+  --mg-positive-bg: rgba(33, 97, 75, 0.1);
+  --mg-medium: #7d5824;
+  --mg-medium-bg: rgba(125, 88, 36, 0.12);
+  --mg-caution: #9a3726;
+  --mg-caution-bg: rgba(154, 55, 38, 0.09);
+  --mg-caution-border: rgba(154, 55, 38, 0.3);
+  --mg-accent-b: #286573;
+  --mg-shadow-folio: 0 24px 60px rgba(0, 0, 0, 0.42), 0 4px 16px rgba(0, 0, 0, 0.22);
+
+  min-height: 100vh;
+  background: var(--mg-desk-radial);
+  color: var(--mg-ink);
+  font-family: var(--font-serif, 'EB Garamond', Georgia, 'Times New Roman', serif);
+  padding-top: 0;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+[data-theme='parchment'] .monograph-standalone,
+.monograph-standalone[data-theme='parchment'] {
+  --mg-desk: #e9dfd0;
+  --mg-desk-radial: linear-gradient(180deg, #ede4d5 0%, #e4d8c6 100%);
+  --mg-toolbar-bg: rgba(250, 245, 236, 0.94);
+  --mg-toolbar-ink: #1b1611;
+  --mg-toolbar-muted: #5d4f41;
+  --mg-toolbar-border: rgba(122, 88, 46, 0.25);
+  --mg-shadow-folio: 0 20px 52px rgba(48, 35, 20, 0.14), 0 4px 12px rgba(48, 35, 20, 0.07);
+}
+
+.monograph-backdrop *,
+.monograph-standalone * {
+  box-sizing: border-box;
+}
+
+/* ---------- Sleek Top Reader Bar & TOC ---------- */
+.monograph-toolbar {
+  flex-shrink: 0;
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 22px;
+  background: var(--mg-toolbar-bg);
+  border-bottom: 1px solid var(--mg-toolbar-border);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: var(--mg-toolbar-ink);
+  font-family: var(--font-sans, 'Hanken Grotesk', system-ui, sans-serif);
+}
+
+.monograph-toolbar__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.monograph-toolbar__title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.monograph-toolbar__title {
+  font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
+  font-size: 1.02rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--mg-toolbar-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.monograph-edition-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(224, 190, 120, 0.34);
+  background: rgba(224, 190, 120, 0.1);
+  color: #e6c786;
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+[data-theme='parchment'] .monograph-standalone .monograph-edition-stamp {
+  border-color: rgba(125, 88, 36, 0.35);
+  background: rgba(125, 88, 36, 0.09);
+  color: #7d5824;
+}
+
+.monograph-toolbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* Luxury Pill Action Buttons (Zero boxy 0px borders!) */
+.monograph-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-family: var(--font-sans, 'Hanken Grotesk', system-ui, sans-serif);
+  font-size: 0.83rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 0.16s ease, box-shadow 0.18s ease, background 0.18s ease,
+    border-color 0.18s ease, color 0.18s ease;
+}
+
+.monograph-btn--gold {
+  background: linear-gradient(180deg, #e9ca88 0%, #d4ae64 100%);
+  color: #090d16;
+  border: 1px solid rgba(244, 220, 166, 0.52);
+  box-shadow: 0 6px 20px rgba(212, 174, 100, 0.22), inset 0 1px 0 rgba(255, 250, 236, 0.55);
+}
+
+.monograph-btn--gold:hover {
+  background: linear-gradient(180deg, #f2d79c 0%, #dfb970 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 26px rgba(212, 174, 100, 0.32), inset 0 1px 0 rgba(255, 250, 236, 0.72);
+}
+
+.monograph-btn--bronze {
+  background: linear-gradient(180deg, #8b6226 0%, #6d4a18 100%);
+  color: #fbf7ef;
+  border: 1px solid rgba(139, 98, 38, 0.55);
+  box-shadow: 0 6px 18px rgba(74, 50, 18, 0.22), inset 0 1px 0 rgba(255, 248, 234, 0.22);
+}
+
+.monograph-btn--bronze:hover {
+  background: linear-gradient(180deg, #9a6e2d 0%, #7a541d 100%);
+  transform: translateY(-1px);
+}
+
+.monograph-btn--ghost {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--mg-toolbar-ink);
+  border: 1px solid var(--mg-toolbar-border);
+}
+
+.monograph-btn--ghost:hover {
+  background: rgba(224, 190, 120, 0.12);
+  border-color: rgba(224, 190, 120, 0.54);
+}
+
+.monograph-btn--lg {
+  height: 44px;
+  padding: 0 26px;
+  font-size: 0.92rem;
+}
+
+.monograph-btn:focus-visible,
+.monograph-toc__link:focus-visible,
+.monograph-sample-tab:focus-visible {
+  outline: 2px solid #e0be78;
+  outline-offset: 2px;
+}
+
+/* TOC Navigation Rail */
+.monograph-toc {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 20px;
+  background: rgba(6, 10, 21, 0.86);
+  border-bottom: 1px solid rgba(224, 190, 120, 0.14);
+  overflow-x: auto;
+  scrollbar-width: none;
+  font-family: var(--font-sans, 'Hanken Grotesk', system-ui, sans-serif);
+}
+
+.monograph-toc::-webkit-scrollbar {
+  display: none;
+}
+
+.monograph-toc__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #a9b6cb;
+  font-size: 0.76rem;
+  font-weight: 500;
+  letter-spacing: 0.015em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.monograph-toc__link:hover {
+  color: #f4eee2;
+  background: rgba(224, 190, 120, 0.1);
+  border-color: rgba(224, 190, 120, 0.25);
+}
+
+.monograph-toc__link--locked {
+  opacity: 0.62;
+}
+
+.monograph-toc__num {
+  font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
+  font-size: 0.82rem;
+  color: #e0be78;
+}
+
+/* ---------- Scroll Canvas & Book Column ---------- */
+.monograph-scroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 36px 20px 84px;
+  scroll-behavior: smooth;
+}
+
+.monograph-book {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 34px;
+}
+
+/* ---------- Plate 0: Midnight Obsidian Linen Heirloom Cover ---------- */
+.monograph-cover-plate {
+  position: relative;
+  background:
+    radial-gradient(circle at 50% 24%, rgba(224, 190, 120, 0.11) 0%, transparent 56%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 250, 238, 0.015) 0px,
+      rgba(255, 250, 238, 0.015) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    linear-gradient(160deg, #10192f 0%, #070d1c 54%, #050812 100%);
+  color: #f5efe3;
+  border-radius: 6px;
+  padding: 22px;
+  box-shadow: var(--mg-shadow-folio);
+  overflow: hidden;
+}
+
+.monograph-cover-frame {
+  position: relative;
+  border: 1px solid rgba(224, 190, 120, 0.56);
+  padding: 6px;
+}
+
+.monograph-cover-frame-inner {
+  border: 0.75px solid rgba(224, 190, 120, 0.26);
+  padding: 48px 44px 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.monograph-cover-kicker {
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.72rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #dfc07f;
+  margin-bottom: 24px;
+}
+
+.monograph-cover-crest {
+  margin-bottom: 24px;
+  color: #e4c583;
+  filter: drop-shadow(0 0 18px rgba(224, 190, 120, 0.22));
+}
+
+.monograph-cover-inscription {
+  font-family: var(--font-serif, 'EB Garamond', Georgia, serif);
+  font-style: italic;
+  font-size: 1.18rem;
+  color: #cbbda6;
+  margin: 0 0 10px;
+}
+
+.monograph-cover-title {
+  font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
+  font-size: clamp(2.15rem, 4.4vw, 3.35rem);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: #fbf6ec;
+  margin: 0 0 14px;
+  text-wrap: balance;
+}
+
+.monograph-cover-subtitle {
+  font-family: var(--font-serif, 'EB Garamond', Georgia, serif);
+  font-size: 1.12rem;
+  line-height: 1.55;
+  color: #c2cad9;
+  max-width: 48ch;
+  margin: 0 0 30px;
+}
+
+.monograph-cover-rule {
+  width: 120px;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(224, 190, 120, 0.75) 50%,
+    transparent 100%
+  );
+  margin: 0 auto 28px;
+}
+
+.monograph-cover-meta {
+  width: 100%;
+  max-width: 620px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px 18px;
+  padding: 18px 0;
+  border-top: 1px solid rgba(224, 190, 120, 0.22);
+  border-bottom: 1px solid rgba(224, 190, 120, 0.22);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.monograph-cover-meta-label {
+  font-family: var(--font-sans, 'Hanken Grotesk', system-ui, sans-serif);
+  font-size: 0.67rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #9ba8be;
+  margin-bottom: 4px;
+}
+
+.monograph-cover-meta-val {
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.77rem;
+  color: #f4eee2;
+  line-height: 1.38;
+  word-break: break-word;
+}
+
+.monograph-cover-serial {
+  margin-top: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.67rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(224, 190, 120, 0.84);
+}
+
+/* ---------- Interior Archival Vellum Chapter Plates ---------- */
+.monograph-chapter {
+  position: relative;
+  background: linear-gradient(180deg, #fffdf8 0%, var(--mg-paper) 100%);
+  color: var(--mg-ink);
+  border-radius: 5px;
+  border: 1px solid rgba(125, 88, 36, 0.22);
+  padding: 46px 50px 44px;
+  box-shadow: var(--mg-shadow-folio);
+}
+
+.monograph-chapter__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  padding-bottom: 22px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--mg-rule-strong);
+}
+
+.monograph-chapter__numeral {
+  font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
+  font-size: 2.75rem;
+  font-weight: 500;
+  line-height: 0.92;
+  color: var(--mg-bronze);
+  min-width: 54px;
+  padding-right: 16px;
+  border-right: 1px solid var(--mg-rule);
+  text-align: center;
+}
+
+.monograph-chapter__eyebrow {
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mg-bronze);
+  margin-bottom: 5px;
+}
+
+.monograph-chapter__title {
+  font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
+  font-size: clamp(1.55rem, 3vw, 2.12rem);
+  font-weight: 500;
+  line-height: 1.14;
+  letter-spacing: -0.02em;
+  color: var(--mg-ink);
+  margin: 0 0 8px;
+  text-wrap: balance;
+}
+
+.monograph-chapter__intro {
+  font-family: var(--font-serif, 'EB Garamond', Georgia, serif);
+  font-size: 1.07rem;
+  line-height: 1.6;
+  color: var(--mg-muted);
+  max-width: 60ch;
+  margin: 0;
+}
+
+/* ---------- Editorial Prose & Pull Quotes ---------- */
+.monograph-prose {
+  font-family: var(--font-serif, 'EB Garamond', Georgia, serif);
+  font-size: 1.08rem;
+  line-height: 1.66;
+  color: var(--mg-ink-soft);
+  max-width: 60ch;
+  margin: 0 0 16px;
+}
+
+.monograph-mirror-box {
+  background: var(--mg-paper-tint);
+  border: 1px solid var(--mg-rule);
+  border-left: 3px solid var(--mg-bronze);
+  padding: 22px 26px;
+  margin-bottom: 28px;
+  break-inside: avoid;
+}
+
+.monograph-mirror-box__kicker {
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--mg-bronze);
+  margin-bottom: 8px;
+}
+
+.monograph-mirror-box__headline {
+  font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
+  font-size: clamp(1.38rem, 2.5vw, 1.75rem);
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--mg-ink);
+  margin: 0 0 10px;
+}
+
+.monograph-mirror-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--mg-rule);
+  font-variant-numeric: tabular-nums;
+}
+
+.monograph-stat-label {
+  font-family: var(--font-sans, 'Hanken Grotesk', system-ui, sans-serif);
+  font-size: 0.69rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--mg-muted);
+  margin-bottom: 3px;
+}
+
+.monograph-stat-val {
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--mg-ink);
+}
+
+/* ---------- Engraved SVG Regional Star-Map Plate ---------- */
+.monograph-map-plate {
+  margin: 24px 0 28px;
+  padding: 16px;
+  background: #f5eee2;
+  border: 1px solid var(--mg-rule-strong);
+  break-inside: avoid;
+}
+
+.monograph-map-plate__frame {
+  border: 0.75px solid rgba(125, 88, 36, 0.34);
+  background: #faf5eb;
+  overflow: hidden;
+}
+
+.monograph-map-plate__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.monograph-map-plate__caption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--mg-rule-faint);
+  font-family: var(--font-serif, 'EB Garamond', Georgia, serif);
+  font-style: italic;
+  font-size: 0.94rem;
+  color: var(--mg-muted);
+}
+
+.monograph-map-plate__legend {
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-style: normal;
+  font-size: 0.69rem;
+  color: var(--mg-muted);
+  letter-spacing: 0.03em;
+}
+
+/* ---------- City Folio Header (Fixes V4 Score-Orphan Bug!) ---------- */
+.monograph-city-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px 20px;
+  align-items: start;
+  margin-bottom: 14px;
+}
+
+.monograph-city-rank {
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.72rem;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--mg-bronze);
+  margin-bottom: 4px;
+}
+
+.monograph-city-name {
+  font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
+  font-size: 1.55rem;
+  font-weight: 500;
+  line-height: 1.12;
+  color: var(--mg-ink);
+  margin: 0 0 5px;
+}
+
+.monograph-city-name span {
+  color: var(--mg-muted);
+  font-weight: 400;
+}
+
+.monograph-city-coords {
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.76rem;
+  color: var(--mg-muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+
+.monograph-score-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 8px 14px;
+  border: 1px solid var(--mg-rule-strong);
+  background: var(--mg-paper-tint);
+  min-width: 72px;
+  flex-shrink: 0;
+}
+
+.monograph-score-badge__num {
+  font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
+  font-size: 2.05rem;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--mg-bronze);
+  font-variant-numeric: tabular-nums;
+}
+
+.monograph-score-badge__label {
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--mg-muted);
+  margin-top: 3px;
+}
+
+.monograph-score-badge--caution {
+  border-color: var(--mg-caution-border);
+  background: var(--mg-caution-bg);
+}
+
+.monograph-score-badge--caution .monograph-score-badge__num {
+  color: var(--mg-caution);
+}
+
+/* ---------- Lifestyle Tags & Line Pills ---------- */
+.monograph-tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 14px;
+}
+
+.monograph-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--mg-rule);
+  background: var(--mg-paper-elevated);
+  font-family: var(--font-sans, 'Hanken Grotesk', system-ui, sans-serif);
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--mg-ink-soft);
+  white-space: nowrap;
+}
+
+.monograph-tag--bronze {
+  border-color: var(--mg-rule-strong);
+  background: var(--mg-paper-tint);
+  color: var(--mg-bronze);
+}
+
+.monograph-tag--mono {
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.monograph-tag--caution {
+  border-color: var(--mg-caution-border);
+  background: var(--mg-caution-bg);
+  color: var(--mg-caution);
+}
+
+.monograph-tag--stable {
+  border-color: rgba(33, 97, 75, 0.34);
+  background: var(--mg-positive-bg);
+  color: var(--mg-positive);
+}
+
+.monograph-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* ---------- 5-Axis Bar Ledger ---------- */
+.monograph-axes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px 14px;
+  padding: 13px 16px;
+  background: var(--mg-paper-tint);
+  border-top: 1px solid var(--mg-rule);
+  border-bottom: 1px solid var(--mg-rule);
+  margin: 14px 0 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.monograph-axis-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 5px;
+  gap: 4px;
+}
+
+.monograph-axis-name {
+  font-family: var(--font-sans, 'Hanken Grotesk', system-ui, sans-serif);
+  font-size: 0.72rem;
+  color: var(--mg-muted);
+}
+
+.monograph-axis-val {
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--mg-ink);
+}
+
+.monograph-axis-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(125, 88, 36, 0.16);
+  overflow: hidden;
+}
+
+.monograph-axis-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #a67c3b 0%, #7d5824 100%);
+}
+
+/* ---------- Hold Gently Reflection Block ---------- */
+.monograph-hold-gently {
+  margin-top: 14px;
+  padding: 13px 16px;
+  background: var(--mg-paper-subtle);
+  border-left: 2px solid var(--mg-bronze);
+  font-family: var(--font-serif, 'EB Garamond', Georgia, serif);
+  font-size: 0.99rem;
+  line-height: 1.56;
+  color: var(--mg-ink-soft);
+}
+
+.monograph-hold-gently strong {
+  font-family: var(--font-sans, 'Hanken Grotesk', system-ui, sans-serif);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mg-bronze);
+  margin-right: 6px;
+}
+
+/* ---------- Relocated Wheel + Alter-Ego Spread ---------- */
+.monograph-wheel-spread {
+  display: grid;
+  grid-template-columns: 310px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+  margin: 26px 0;
+  padding: 24px 22px;
+  background: var(--mg-paper-tint);
+  border: 1px solid var(--mg-rule);
+  break-inside: avoid;
+}
+
+.monograph-shift-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.monograph-shift-item {
+  padding-top: 9px;
+  border-top: 1px solid var(--mg-rule-faint);
+  font-family: var(--font-serif, 'EB Garamond', Georgia, serif);
+  font-size: 0.98rem;
+  line-height: 1.5;
+  color: var(--mg-ink-soft);
+}
+
+.monograph-shift-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(33, 97, 75, 0.34);
+  background: var(--mg-positive-bg);
+  color: var(--mg-positive);
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+/* ---------- Subsections & Parans ---------- */
+.monograph-subhead {
+  font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
+  font-size: 1.24rem;
+  font-weight: 500;
+  color: var(--mg-ink);
+  margin: 26px 0 10px;
+}
+
+.monograph-paran-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.monograph-paran-card {
+  padding: 14px 16px;
+  background: var(--mg-paper-elevated);
+  border: 1px solid var(--mg-rule);
+  break-inside: avoid;
+}
+
+.monograph-paran-card__title {
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--mg-bronze);
+  margin-bottom: 5px;
+}
+
+.monograph-paran-card__body {
+  font-family: var(--font-serif, 'EB Garamond', Georgia, serif);
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--mg-ink-soft);
+  margin: 0;
+}
+
+/* ---------- Compendium City Card (Chapter II) ---------- */
+.monograph-city-card {
+  padding: 24px 0;
+  border-top: 1px solid var(--mg-rule);
+  break-inside: avoid;
+}
+
+.monograph-city-card:first-of-type {
+  border-top: none;
+  padding-top: 6px;
+}
+
+/* ---------- Crucible Avoidance Card (Chapter III) ---------- */
+.monograph-caution-card {
+  padding: 22px 24px;
+  margin-bottom: 16px;
+  background: var(--mg-paper-elevated);
+  border: 1px solid var(--mg-caution-border);
+  border-left: 3px solid var(--mg-caution);
+  break-inside: avoid;
+}
+
+.monograph-caution-card__headline {
+  font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
+  font-size: 1.2rem;
+  font-weight: 500;
+  color: var(--mg-caution);
+  margin: 8px 0 8px;
+}
+
+.monograph-caution-strategy {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--mg-rule-faint);
+  font-family: var(--font-sans, 'Hanken Grotesk', system-ui, sans-serif);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--mg-muted);
+}
+
+.monograph-caution-strategy strong {
+  color: var(--mg-ink);
+  font-weight: 600;
+}
+
+/* ---------- Transit Calendar Cards (Chapter IV) ---------- */
+.monograph-transit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.monograph-transit-card {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 18px;
+  padding: 18px 20px;
+  background: var(--mg-paper-elevated);
+  border: 1px solid var(--mg-rule);
+  break-inside: avoid;
+}
+
+.monograph-transit-date {
+  border-right: 1px solid var(--mg-rule-faint);
+  padding-right: 14px;
+}
+
+.monograph-transit-month {
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--mg-bronze);
+  margin-bottom: 6px;
+}
+
+.monograph-transit-orb {
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.72rem;
+  color: var(--mg-muted);
+}
+
+.monograph-transit-headline {
+  font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
+  font-size: 1.14rem;
+  font-weight: 500;
+  color: var(--mg-ink);
+  margin: 0 0 6px;
+}
+
+/* ---------- Archival Tables (Chapters II, V, VII) ---------- */
+.monograph-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 18px 0 8px;
+}
+
+.monograph-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-sans, 'Hanken Grotesk', system-ui, sans-serif);
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.monograph-table th {
+  text-align: left;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mg-bronze);
+  border-bottom: 1px solid var(--mg-rule-strong);
+  padding: 10px 10px 10px 0;
+  white-space: nowrap;
+}
+
+.monograph-table td {
+  padding: 10px 10px 10px 0;
+  border-bottom: 1px solid var(--mg-rule-faint);
+  color: var(--mg-ink);
+  vertical-align: middle;
+}
+
+.monograph-table tr {
+  break-inside: avoid;
+}
+
+.monograph-table th.num,
+.monograph-table td.num {
+  text-align: right;
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.79rem;
+  padding-left: 8px;
+  padding-right: 12px;
+  white-space: nowrap;
+}
+
+.monograph-table th.num:last-child,
+.monograph-table td.num:last-child {
+  padding-right: 0;
+}
+
+.monograph-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.69rem;
+  font-weight: 600;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.monograph-pill--high {
+  color: var(--mg-positive);
+  background: var(--mg-positive-bg);
+}
+
+.monograph-pill--medium {
+  color: var(--mg-medium);
+  background: var(--mg-medium-bg);
+}
+
+.monograph-pill--sensitive {
+  color: var(--mg-caution);
+  background: var(--mg-caution-bg);
+}
+
+/* ---------- Solar Return Birthday Cards (Chapter VI) ---------- */
+.monograph-solar-banner {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 18px;
+  padding: 18px 20px;
+  background: var(--mg-paper-tint);
+  border: 1px solid var(--mg-rule-strong);
+  margin-bottom: 22px;
+  break-inside: avoid;
+}
+
+.monograph-birthday-card {
+  padding: 18px 20px;
+  margin-bottom: 14px;
+  background: var(--mg-paper-elevated);
+  border: 1px solid var(--mg-rule);
+  break-inside: avoid;
+}
+
+/* ---------- Couples Top-3 Grid (Chapter VII) ---------- */
+.monograph-couples-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0 24px;
+}
+
+.monograph-couple-card {
+  padding: 16px;
+  background: var(--mg-paper-elevated);
+  border: 1px solid var(--mg-rule);
+  break-inside: avoid;
+}
+
+/* ---------- Flighty "Chapter 1 Free" Archival Lock Veil ---------- */
+.monograph-veil {
+  position: relative;
+  border-radius: 6px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 90% 60% at 50% 0%, rgba(224, 190, 120, 0.12) 0%, transparent 60%),
+    linear-gradient(170deg, #10192e 0%, #080e1d 60%, #050914 100%);
+  color: #f4eee2;
+  border: 1px solid rgba(224, 190, 120, 0.36);
+  padding: 42px 44px;
+  box-shadow: var(--mg-shadow-folio);
+}
+
+.monograph-veil__kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono, 'Azeret Mono', monospace);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #e2c280;
+  margin-bottom: 12px;
+}
+
+.monograph-veil__title {
+  font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
+  font-size: clamp(1.7rem, 3.2vw, 2.35rem);
+  font-weight: 500;
+  line-height: 1.14;
+  color: #fbf6ec;
+  margin: 0 0 12px;
+  max-width: 24ch;
+}
+
+.monograph-veil__lead {
+  font-family: var(--font-serif, 'EB Garamond', Georgia, serif);
+  font-size: 1.1rem;
+  line-height: 1.6;
+  color: #c2cad9;
+  max-width: 58ch;
+  margin: 0 0 26px;
+}
+
+.monograph-veil__chapters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 20px;
+  margin-bottom: 28px;
+  padding: 20px 0;
+  border-top: 1px solid rgba(224, 190, 120, 0.2);
+  border-bottom: 1px solid rgba(224, 190, 120, 0.2);
+}
+
+.monograph-veil__item {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.monograph-veil__num {
+  font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
+  font-size: 1.15rem;
+  color: #e0be78;
+  min-width: 28px;
+}
+
+.monograph-veil__item-title {
+  font-family: var(--font-sans, 'Hanken Grotesk', system-ui, sans-serif);
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #f7f1e6;
+  margin-bottom: 2px;
+}
+
+.monograph-veil__item-desc {
+  font-family: var(--font-serif, 'EB Garamond', Georgia, serif);
+  font-size: 0.94rem;
+  line-height: 1.44;
+  color: #a4b2c8;
+}
+
+.monograph-veil__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px 18px;
+}
+
+.monograph-veil__trust {
+  margin-top: 16px;
+  font-family: var(--font-sans, 'Hanken Grotesk', system-ui, sans-serif);
+  font-size: 0.78rem;
+  color: #9ba8be;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+/* ---------- Colophon Footer ---------- */
+.monograph-colophon {
+  margin-top: 28px;
+  padding: 24px 26px;
+  background: var(--mg-paper-tint);
+  border: 1px solid var(--mg-rule);
+  font-family: var(--font-serif, 'EB Garamond', Georgia, serif);
+  font-size: 0.97rem;
+  line-height: 1.6;
+  color: var(--mg-muted);
+  break-inside: avoid;
+}
+
+.monograph-colophon h3 {
+  font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
+  font-size: 1.16rem;
+  font-weight: 500;
+  color: var(--mg-ink);
+  margin: 0 0 10px;
+}
+
+/* ---------- Sample Report Archive Switcher & Footer ---------- */
+.monograph-sample-bar {
+  max-width: 820px;
+  margin: 0 auto 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 999px;
+  background: var(--mg-toolbar-bg);
+  border: 1px solid var(--mg-toolbar-border);
+  backdrop-filter: blur(14px);
+  font-family: var(--font-sans, 'Hanken Grotesk', system-ui, sans-serif);
+}
+
+.monograph-sample-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.monograph-sample-tab {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--mg-toolbar-muted);
+  font-family: var(--font-sans, 'Hanken Grotesk', system-ui, sans-serif);
+  font-size: 0.81rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.monograph-sample-tab:hover {
+  color: var(--mg-toolbar-ink);
+  background: rgba(224, 190, 120, 0.1);
+}
+
+.monograph-sample-tab--active {
+  background: rgba(224, 190, 120, 0.18);
+  border-color: rgba(224, 190, 120, 0.48);
+  color: #f4dca6;
+  font-weight: 600;
+}
+
+[data-theme='parchment'] .monograph-standalone .monograph-sample-tab--active {
+  background: rgba(125, 88, 36, 0.14);
+  border-color: rgba(125, 88, 36, 0.45);
+  color: #5c3e15;
+}
+
+.monograph-sample-cta {
+  padding: 34px 36px;
+  border-radius: 6px;
+  background: linear-gradient(155deg, #10192f 0%, #080e1d 100%);
+  border: 1px solid rgba(224, 190, 120, 0.34);
+  color: #f4eee2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  box-shadow: var(--mg-shadow-folio);
+}
+
+.monograph-sample-cta h2 {
+  font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
+  font-size: 1.55rem;
+  font-weight: 500;
+  color: #fbf6ec;
+  margin: 0 0 6px;
+}
+
+.monograph-sample-cta p {
+  font-family: var(--font-serif, 'EB Garamond', Georgia, serif);
+  font-size: 1.04rem;
+  color: #b7c2d6;
+  margin: 0;
+  max-width: 48ch;
+}
+
+.monograph-sample-footer {
+  max-width: 820px;
+  margin: 34px auto 0;
+  padding: 20px 4px 56px;
+  border-top: 1px solid rgba(224, 190, 120, 0.18);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font-family: var(--font-sans, 'Hanken Grotesk', system-ui, sans-serif);
+  font-size: 0.83rem;
+  color: var(--mg-toolbar-muted);
+}
+
+.monograph-sample-footer a {
+  color: var(--mg-toolbar-muted);
+  text-decoration: none;
+}
+
+.monograph-sample-footer a:hover {
+  color: #e0be78;
+}
+
+/* ---------- Responsive Refinements ---------- */
+@media (max-width: 780px) {
+  .monograph-toolbar {
+    padding: 10px 14px;
+  }
+  .monograph-edition-stamp {
+    display: none;
+  }
+  .monograph-scroll {
+    padding: 18px 10px 64px;
+  }
+  .monograph-cover-plate {
+    padding: 14px;
+  }
+  .monograph-cover-frame-inner {
+    padding: 32px 20px 28px;
+  }
+  .monograph-cover-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .monograph-chapter {
+    padding: 28px 20px 30px;
+  }
+  .monograph-chapter__head {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .monograph-chapter__numeral {
+    border-right: none;
+    border-bottom: 1px solid var(--mg-rule);
+    padding-right: 0;
+    padding-bottom: 8px;
+    text-align: left;
+    font-size: 2.1rem;
+  }
+  .monograph-mirror-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .monograph-axes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .monograph-wheel-spread {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+  .monograph-paran-grid,
+  .monograph-veil__chapters,
+  .monograph-solar-banner,
+  .monograph-couples-grid {
+    grid-template-columns: 1fr;
+  }
+  .monograph-transit-card {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .monograph-transit-date {
+    border-right: none;
+    border-bottom: 1px solid var(--mg-rule-faint);
+    padding-right: 0;
+    padding-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .monograph-veil {
+    padding: 28px 20px;
+  }
+  .monograph-sample-bar {
+    border-radius: 16px;
+    justify-content: center;
+  }
+}
+
+/* ============================================================================
+   @media print — Crisp Archival A4 / Letter PDF Pagination
+   ============================================================================ */
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm 15mm;
+  }
+
+  html,
+  body,
+  #root,
+  .app-shell,
+  .editorial-page-wrap {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #1a1510 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Hide all interactive site chrome, 3D globe canvas, studio HUD & reader controls */
+  .site-header,
+  .topbar,
+  .globe-persistent-stage,
+  .studio-overlay,
+  .arrival-page,
+  .birth-popover,
+  .mobile-nav-drawer,
+  .monograph-toolbar,
+  .monograph-toc,
+  .monograph-sample-bar,
+  .monograph-sample-cta,
+  .monograph-sample-footer,
+  .monograph-no-print,
+  .no-print {
+    display: none !important;
+  }
+
+  /* Release fixed scroll modal into linear multi-page document flow */
+  .monograph-backdrop,
+  .monograph-standalone {
+    position: static !important;
+    inset: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    color: #1a1510 !important;
+  }
+
+  .monograph-scroll {
+    position: static !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  .monograph-book {
+    max-width: 100% !important;
+    gap: 0 !important;
+    display: block !important;
+  }
+
+  /* Cover Plate: Crisp archival ivory with antique bronze double frame for zero black-ink flood */
+  .monograph-cover-plate {
+    background: #fbf8f2 !important;
+    color: #17120d !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 10mm !important;
+    page-break-after: always;
+    break-after: page;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .monograph-cover-frame {
+    border-color: #7d5824 !important;
+  }
+
+  .monograph-cover-frame-inner {
+    border-color: rgba(125, 88, 36, 0.42) !important;
+    padding: 26mm 14mm 20mm !important;
+  }
+
+  .monograph-cover-kicker,
+  .monograph-cover-crest,
+  .monograph-cover-serial {
+    color: #7d5824 !important;
+    filter: none !important;
+  }
+
+  .monograph-cover-inscription,
+  .monograph-cover-subtitle,
+  .monograph-cover-meta-label {
+    color: #55483a !important;
+  }
+
+  .monograph-cover-title,
+  .monograph-cover-meta-val {
+    color: #14100b !important;
+  }
+
+  .monograph-cover-meta {
+    border-color: #b79b6f !important;
+  }
+
+  /* Chapter Plates: Clean page breaks, zero shadow boxes, razor typography */
+  .monograph-chapter {
+    background: #ffffff !important;
+    color: #1a1510 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 0 8mm !important;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .monograph-chapter:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .monograph-chapter__head {
+    border-bottom-color: #7d5824 !important;
+    padding-bottom: 14px !important;
+    margin-bottom: 18px !important;
+    break-after: avoid;
+  }
+
+  .monograph-chapter__numeral {
+    color: #7d5824 !important;
+  }
+
+  .monograph-prose {
+    font-size: 10.5pt !important;
+    line-height: 1.54 !important;
+    color: #211b14 !important;
+  }
+
+  .monograph-city-card,
+  .monograph-map-plate,
+  .monograph-caution-card,
+  .monograph-transit-card,
+  .monograph-birthday-card,
+  .monograph-couple-card,
+  .monograph-wheel-spread,
+  .monograph-mirror-box,
+  .monograph-solar-banner,
+  .monograph-paran-card,
+  .monograph-colophon,
+  .monograph-table tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .monograph-map-plate {
+    background: #faf6ee !important;
+    border-color: #b79b6f !important;
+    margin: 12px 0 16px !important;
+    padding: 10px !important;
+  }
+
+  .monograph-axes,
+  .monograph-mirror-box,
+  .monograph-wheel-spread,
+  .monograph-score-badge,
+  .monograph-solar-banner,
+  .monograph-colophon {
+    background: #f8f4ec !important;
+    border-color: #c7b18e !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .monograph-axis-track,
+  .monograph-axis-fill,
+  .monograph-pill,
+  .monograph-tag,
+  .monograph-dot {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .monograph-veil {
+    background: #faf6ee !important;
+    color: #1a1510 !important;
+    border: 1px solid #7d5824 !important;
+    box-shadow: none !important;
+    padding: 18px !important;
+    break-inside: avoid !important;
+  }
+
+  .monograph-veil__title,
+  .monograph-veil__item-title {
+    color: #14100b !important;
+  }
+
+  .monograph-veil__lead,
+  .monograph-veil__item-desc,
+  .monograph-veil__trust {
+    color: #55483a !important;
+  }
+
+  .monograph-veil__kicker,
+  .monograph-veil__num {
+    color: #7d5824 !important;
+  }
+
+  .monograph-veil__actions {
+    display: none !important;
+  }
+
+  .monograph-table-wrap {
+    overflow: visible !important;
+  }
+
+  .monograph-table th {
+    color: #7d5824 !important;
+    border-bottom-color: #7d5824 !important;
+  }
+
+  .monograph-table td {
+    border-bottom-color: #ddd3c2 !important;
+  }
+}

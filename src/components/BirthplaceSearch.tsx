@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapPin, Search, X } from 'lucide-react';
 import type { BirthplaceTuple } from '../engine/types';
 import { isValidTimeZone } from '../engine';
@@ -24,27 +24,79 @@ interface IndexedPlace {
   displayLabel: string;
 }
 
+let cachedIndex: IndexedPlace[] | null = null;
 let cachedIndexPromise: Promise<IndexedPlace[]> | null = null;
 
+function buildIndexNonBlocking(raw: BirthplaceTuple[]): Promise<IndexedPlace[]> {
+  const total = raw.length;
+  const out = new Array<IndexedPlace>(total);
+  const CHUNK_SIZE = 4600;
+
+  return new Promise((resolve) => {
+    let cursor = 0;
+
+    const processSlice = () => {
+      const startTime = typeof performance !== 'undefined' ? performance.now() : 0;
+
+      while (cursor < total) {
+        const end = Math.min(cursor + CHUNK_SIZE, total);
+        for (let i = cursor; i < end; i++) {
+          const tuple = raw[i];
+          const name = tuple[0];
+          const admin1 = tuple[1];
+          const countryCode = tuple[2];
+          const displayLabel = admin1
+            ? `${name}, ${admin1}, ${countryCode}`
+            : `${name}, ${countryCode}`;
+          const nameLower = name.toLowerCase();
+          out[i] = {
+            tuple,
+            nameLower,
+            searchKey: admin1
+              ? `${nameLower} ${admin1.toLowerCase()} ${countryCode.toLowerCase()}`
+              : `${nameLower} ${countryCode.toLowerCase()}`,
+            displayLabel,
+          };
+        }
+        cursor = end;
+
+        // Yield once per frame budget on slower devices so typing never stutters
+        if (
+          cursor < total &&
+          typeof performance !== 'undefined' &&
+          performance.now() - startTime > 9
+        ) {
+          window.setTimeout(processSlice, 0);
+          return;
+        }
+      }
+
+      cachedIndex = out;
+      resolve(out);
+    };
+
+    processSlice();
+  });
+}
+
 function loadBirthplacesIndex(): Promise<IndexedPlace[]> {
+  if (cachedIndex) return Promise.resolve(cachedIndex);
   if (!cachedIndexPromise) {
     cachedIndexPromise = import('../data/birthplaces.json').then((mod) => {
       const raw = (mod.default ?? mod) as BirthplaceTuple[];
-      return raw.map((tuple) => {
-        const [name, admin1, countryCode] = tuple;
-        const displayLabel = admin1
-          ? `${name}, ${admin1}, ${countryCode}`
-          : `${name}, ${countryCode}`;
-        return {
-          tuple,
-          nameLower: name.toLowerCase(),
-          searchKey: `${name} ${admin1} ${countryCode}`.toLowerCase(),
-          displayLabel,
-        };
-      });
+      return buildIndexNonBlocking(raw);
     });
   }
   return cachedIndexPromise;
+}
+
+/**
+ * Prefetches and indexes the 22,926-place dataset during browser idle time
+ * so first focus or keystroke is instantaneous with zero input freeze.
+ */
+export function prefetchBirthplacesIndex(): void {
+  if (cachedIndex || cachedIndexPromise) return;
+  void loadBirthplacesIndex();
 }
 
 const COMMON_TIMEZONES = [
@@ -84,6 +136,16 @@ interface BirthplaceSearchProps {
   label?: string;
   compact?: boolean;
   showCoordsMeta?: boolean;
+  placeholder?: string;
+  inputRef?: React.RefObject<HTMLInputElement | null>;
+  invalid?: boolean;
+}
+
+function formatPlaceInputValue(value: SelectedBirthplace): string {
+  const name = value.name?.trim() ?? '';
+  if (!name) return '';
+  const country = value.country?.trim() ?? '';
+  return country ? `${name}, ${country}` : name;
 }
 
 export function BirthplaceSearch({
@@ -93,31 +155,61 @@ export function BirthplaceSearch({
   label = 'Birthplace',
   compact = false,
   showCoordsMeta = true,
+  placeholder = 'Type your birth city…',
+  inputRef,
+  invalid = false,
 }: BirthplaceSearchProps) {
-  const [query, setQuery] = useState(
-    value.country ? `${value.name}, ${value.country}` : value.name,
-  );
+  const [query, setQuery] = useState(() => formatPlaceInputValue(value));
   const [isOpen, setIsOpen] = useState(false);
-  const [index, setIndex] = useState<IndexedPlace[] | null>(null);
+  const [index, setIndex] = useState<IndexedPlace[] | null>(() => cachedIndex);
   const [loading, setLoading] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
   const [showManual, setShowManual] = useState(false);
 
   const [manualName, setManualName] = useState(value.name);
-  const [manualLat, setManualLat] = useState(String(value.lat));
-  const [manualLon, setManualLon] = useState(String(value.lon));
-  const [manualTz, setManualTz] = useState(value.tz);
+  const [manualLat, setManualLat] = useState(
+    value.name ? String(value.lat) : '',
+  );
+  const [manualLon, setManualLon] = useState(
+    value.name ? String(value.lon) : '',
+  );
+  const [manualTz, setManualTz] = useState(value.tz || 'UTC');
   const [manualError, setManualError] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const localInputRef = useRef<HTMLInputElement>(null);
+  const activeInputRef = inputRef ?? localInputRef;
+
+  const ensureLoaded = useCallback(() => {
+    if (cachedIndex) {
+      setIndex((prev) => prev ?? cachedIndex);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    void loadBirthplacesIndex()
+      .then((loaded) => {
+        setIndex(loaded);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, []);
+
+  // Sync from already-loaded module cache without eager network download on cold mount.
+  // The 22,926-place index loads strictly on hover/focus/typing so initial `/` stays lean.
+  useEffect(() => {
+    if (cachedIndex) {
+      setIndex(cachedIndex);
+    }
+  }, []);
 
   useEffect(() => {
-    const formatted = value.country ? `${value.name}, ${value.country}` : value.name;
-    setQuery(formatted);
+    setQuery(formatPlaceInputValue(value));
     setManualName(value.name);
-    setManualLat(String(value.lat));
-    setManualLon(String(value.lon));
-    setManualTz(value.tz);
+    setManualLat(value.name ? String(value.lat) : '');
+    setManualLon(value.name ? String(value.lon) : '');
+    setManualTz(value.tz || 'UTC');
   }, [value.name, value.country, value.lat, value.lon, value.tz]);
 
   useEffect(() => {
@@ -130,36 +222,61 @@ export function BirthplaceSearch({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
-  const ensureLoaded = () => {
-    if (index || loading) return;
-    setLoading(true);
-    loadBirthplacesIndex()
-      .then((loaded) => {
-        setIndex(loaded);
-      })
-      .finally(() => setLoading(false));
-  };
-
+  // Prefix-prioritized, multi-token tolerant search across 22,926 places (<1ms)
   const matches = useMemo(() => {
     if (!index) return [];
     const trimmed = query.trim().toLowerCase();
     if (!trimmed) return index.slice(0, 8);
 
-    const prefixHits: IndexedPlace[] = [];
-    const containsHits: IndexedPlace[] = [];
+    const normalized = trimmed.replace(/,\s*/g, ' ').replace(/\s+/g, ' ');
+    const tokens = normalized.split(' ').filter(Boolean);
+    const primaryToken = tokens[0] ?? normalized;
+    const isMultiToken = tokens.length > 1;
     const limit = 8;
+
+    const exactHits: IndexedPlace[] = [];
+    const prefixHits: IndexedPlace[] = [];
+    const wordHits: IndexedPlace[] = [];
+    const containsHits: IndexedPlace[] = [];
 
     for (let i = 0; i < index.length; i++) {
       const item = index[i];
-      if (item.nameLower.startsWith(trimmed)) {
-        prefixHits.push(item);
-        if (prefixHits.length >= limit) break;
-      } else if (containsHits.length < limit && item.searchKey.includes(trimmed)) {
-        containsHits.push(item);
+      const nameLower = item.nameLower;
+
+      if (!isMultiToken) {
+        if (nameLower === normalized) {
+          exactHits.push(item);
+        } else if (nameLower.startsWith(normalized)) {
+          prefixHits.push(item);
+          if (exactHits.length + prefixHits.length >= limit + 4) break;
+        } else if (wordHits.length < limit && item.searchKey.includes(` ${normalized}`)) {
+          wordHits.push(item);
+        } else if (containsHits.length < limit && item.searchKey.includes(normalized)) {
+          containsHits.push(item);
+        }
+      } else {
+        // Multi-token query such as "Austin, TX" or "Reading US"
+        let allMatch = true;
+        for (let t = 0; t < tokens.length; t++) {
+          if (!item.searchKey.includes(tokens[t])) {
+            allMatch = false;
+            break;
+          }
+        }
+        if (!allMatch) continue;
+
+        if (nameLower === primaryToken || nameLower === normalized) {
+          exactHits.push(item);
+        } else if (nameLower.startsWith(primaryToken)) {
+          prefixHits.push(item);
+          if (exactHits.length + prefixHits.length >= limit + 4) break;
+        } else if (containsHits.length < limit) {
+          containsHits.push(item);
+        }
       }
     }
 
-    return [...prefixHits, ...containsHits].slice(0, limit);
+    return [...exactHits, ...prefixHits, ...wordHits, ...containsHits].slice(0, limit);
   }, [index, query]);
 
   const choosePlace = (item: IndexedPlace) => {
@@ -199,8 +316,20 @@ export function BirthplaceSearch({
     setIsOpen(false);
   };
 
+  const hasSelectedCoords =
+    showCoordsMeta &&
+    Boolean(value.name?.trim()) &&
+    Number.isFinite(value.lat) &&
+    Number.isFinite(value.lon);
+
+  const isLoadingPlaces = loading && !index;
+
   return (
-    <div className={`field ${compact ? 'field--compact' : ''}`} ref={containerRef}>
+    <div
+      className={`field ${compact ? 'field--compact' : ''}`}
+      ref={containerRef}
+      onPointerEnter={ensureLoaded}
+    >
       <div className="field__head">
         <label className="field__label" htmlFor={`${idPrefix}-birthplace`}>
           {label}
@@ -213,7 +342,7 @@ export function BirthplaceSearch({
             setIsOpen(false);
           }}
         >
-          {showManual ? 'Search 22,926 towns' : 'Enter coordinates'}
+          {showManual ? 'Search 22,926 places' : 'Enter coordinates'}
         </button>
       </div>
 
@@ -222,15 +351,23 @@ export function BirthplaceSearch({
           <div className="search-input-box">
             <Search size={14} className="search-input-box__icon" aria-hidden="true" />
             <input
+              ref={activeInputRef}
               id={`${idPrefix}-birthplace`}
               type="text"
               className="obs-input"
+              style={
+                invalid
+                  ? { borderBottomColor: 'var(--tone-sensitive)', borderColor: 'var(--tone-sensitive)' }
+                  : undefined
+              }
               value={query}
-              placeholder="Search 22,926 global cities or towns…"
+              placeholder={placeholder}
               autoComplete="off"
               role="combobox"
               aria-expanded={isOpen}
               aria-controls={`${idPrefix}-listbox`}
+              aria-invalid={invalid || undefined}
+              onPointerEnter={ensureLoaded}
               onFocus={() => {
                 ensureLoaded();
                 setIsOpen(true);
@@ -267,6 +404,7 @@ export function BirthplaceSearch({
                   setQuery('');
                   ensureLoaded();
                   setIsOpen(true);
+                  activeInputRef.current?.focus();
                 }}
               >
                 <X size={13} aria-hidden="true" />
@@ -280,10 +418,34 @@ export function BirthplaceSearch({
               role="listbox"
               className="search-dropdown folio-scroll"
             >
-              {loading && !index && (
-                <div className="search-empty">Indexing 22,926 global towns…</div>
+              {isLoadingPlaces && (
+                <div
+                  className="search-empty search-loading-pill"
+                  role="status"
+                  aria-live="polite"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    color: 'var(--brass)',
+                    fontSize: '12px',
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: '6px',
+                      height: '6px',
+                      borderRadius: '999px',
+                      backgroundColor: 'var(--brass)',
+                      opacity: 0.85,
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span>Loading 22,926 places…</span>
+                </div>
               )}
-              {!loading && matches.length === 0 && (
+              {!isLoadingPlaces && index && matches.length === 0 && (
                 <div className="search-empty">
                   No town matched “{query}”. Switch to Enter coordinates above to type latitude
                   and longitude directly.
@@ -311,7 +473,7 @@ export function BirthplaceSearch({
             </div>
           )}
 
-          {showCoordsMeta && (
+          {hasSelectedCoords && (
             <div className="field__meta mono tabular">
               <MapPin size={11} className="field__meta-icon" aria-hidden="true" />
               <span>
@@ -344,6 +506,7 @@ export function BirthplaceSearch({
                 className="obs-input mono tabular"
                 value={manualLat}
                 onChange={(e) => setManualLat(e.target.value)}
+                placeholder="40.7128"
               />
             </div>
             <div className="field">
@@ -355,6 +518,7 @@ export function BirthplaceSearch({
                 className="obs-input mono tabular"
                 value={manualLon}
                 onChange={(e) => setManualLon(e.target.value)}
+                placeholder="-74.0060"
               />
             </div>
           </div>

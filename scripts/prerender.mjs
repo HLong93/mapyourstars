@@ -1,0 +1,298 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const ROOT_DIR = path.resolve(import.meta.dirname, '..');
+const DIST_DIR = path.join(ROOT_DIR, 'dist');
+const SSR_DIR = path.join(ROOT_DIR, 'dist-ssr');
+const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
+
+const BANNED_COMPLIANCE_TERMS = [
+  'Paddle',
+  'Lemon Squeezy',
+  'AstroClick',
+  'ASTRO*CARTO*GRAPHY',
+  'Swiss Ephemeris',
+  'psychic',
+  'fortune-telling',
+];
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function escapeAttr(value) {
+  return escapeHtml(value).replace(/"/g, '&quot;');
+}
+
+function safeJsonLd(obj) {
+  return JSON.stringify(obj).replace(/<\/script/gi, '<\\/script');
+}
+
+function injectHeadMeta(templateHtml, meta) {
+  let out = templateHtml;
+
+  // Replace <title>
+  out = out.replace(
+    /<title>[\s\S]*?<\/title>/i,
+    () => `<title>${escapeHtml(meta.title)}</title>`,
+  );
+
+  // Replace <meta name="description" ...>
+  out = out.replace(
+    /<meta\s+name="description"[\s\S]*?\/?>/i,
+    () => `<meta name="description" content="${escapeAttr(meta.description)}" />`,
+  );
+
+  // Replace <link rel="canonical" ...>
+  out = out.replace(
+    /<link\s+rel="canonical"[\s\S]*?\/?>/i,
+    () => `<link rel="canonical" href="${escapeAttr(meta.canonical)}" />`,
+  );
+
+  // Replace Open Graph tags
+  out = out.replace(
+    /<meta\s+property="og:type"[\s\S]*?\/?>/i,
+    () => `<meta property="og:type" content="${escapeAttr(meta.ogType)}" />`,
+  );
+  out = out.replace(
+    /<meta\s+property="og:url"[\s\S]*?\/?>/i,
+    () => `<meta property="og:url" content="${escapeAttr(meta.canonical)}" />`,
+  );
+  out = out.replace(
+    /<meta\s+property="og:title"[\s\S]*?\/?>/i,
+    () => `<meta property="og:title" content="${escapeAttr(meta.title)}" />`,
+  );
+  out = out.replace(
+    /<meta\s+property="og:description"[\s\S]*?\/?>/i,
+    () => `<meta property="og:description" content="${escapeAttr(meta.description)}" />`,
+  );
+
+  // Replace Twitter tags
+  out = out.replace(
+    /<meta\s+name="twitter:title"[\s\S]*?\/?>/i,
+    () => `<meta name="twitter:title" content="${escapeAttr(meta.title)}" />`,
+  );
+  out = out.replace(
+    /<meta\s+name="twitter:description"[\s\S]*?\/?>/i,
+    () => `<meta name="twitter:description" content="${escapeAttr(meta.description)}" />`,
+  );
+
+  // Strip existing JSON-LD scripts and inject route-specific JSON-LD scripts before </head>
+  out = out.replace(
+    /\s*<!--\s*Structured Data:[\s\S]*?-->\s*/gi,
+    '\n',
+  );
+  out = out.replace(
+    /\s*<script\s+type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>\s*/gi,
+    '\n',
+  );
+
+  const jsonLdScripts = (meta.jsonLd ?? [])
+    .map((schema) => `    <script type="application/ld+json">${safeJsonLd(schema)}</script>`)
+    .join('\n');
+
+  out = out.replace(
+    /<\/head>/i,
+    () => `${jsonLdScripts}\n  </head>`,
+  );
+
+  return out;
+}
+
+function injectRootHtml(templateHtml, appHtml) {
+  const rootRe = /<div\s+id="root"\s*>[\s\S]*?<\/div>/i;
+  if (!rootRe.test(templateHtml)) {
+    throw new Error('Template HTML is missing <div id="root"></div>');
+  }
+  return templateHtml.replace(rootRe, () => `<div id="root">${appHtml}</div>`);
+}
+
+function buildSitemapXml(routes) {
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+  ];
+  for (const route of routes) {
+    lines.push('  <url>');
+    lines.push(`    <loc>${escapeHtml(route.canonical)}</loc>`);
+    lines.push(`    <lastmod>${escapeHtml(route.lastmod)}</lastmod>`);
+    lines.push(`    <changefreq>${escapeHtml(route.changefreq)}</changefreq>`);
+    lines.push(`    <priority>${escapeHtml(route.priority)}</priority>`);
+    lines.push('  </url>');
+  }
+  lines.push('</urlset>');
+  lines.push('');
+  return lines.join('\n');
+}
+
+function scanDistForForbiddenFiles(dir) {
+  const forbidden = [];
+  const stack = [dir];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    const entries = fs.readdirSync(current, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = path.join(current, entry.name);
+      if (entry.isSymbolicLink()) {
+        forbidden.push(`symlink: ${fullPath}`);
+        continue;
+      }
+      if (entry.isDirectory()) {
+        stack.push(fullPath);
+        continue;
+      }
+      if (
+        entry.name.endsWith('.map') ||
+        entry.name === '_worker.js' ||
+        entry.name.startsWith('.env') ||
+        entry.name.endsWith('.pem') ||
+        entry.name.endsWith('.key')
+      ) {
+        forbidden.push(`forbidden file: ${fullPath}`);
+      }
+    }
+  }
+  return forbidden;
+}
+
+async function main() {
+  const templatePath = path.join(DIST_DIR, 'index.html');
+  if (!fs.existsSync(templatePath)) {
+    throw new Error(`Missing client build template at ${templatePath}`);
+  }
+
+  const ssrEntryPath = path.join(SSR_DIR, 'entry-server.js');
+  if (!fs.existsSync(ssrEntryPath)) {
+    throw new Error(`Missing SSR bundle at ${ssrEntryPath}`);
+  }
+
+  const templateHtml = fs.readFileSync(templatePath, 'utf8');
+  const mainAssetMatch = templateHtml.match(/\/assets\/index-[^"]+\.js/);
+  if (!mainAssetMatch) {
+    throw new Error('Client dist/index.html is missing /assets/index-*.js script tag');
+  }
+
+  const ssrModule = await import(pathToFileURL(ssrEntryPath).href);
+  const { renderRoute, ROUTES_MANIFEST } = ssrModule;
+  if (typeof renderRoute !== 'function' || !Array.isArray(ROUTES_MANIFEST)) {
+    throw new Error('dist-ssr/entry-server.js must export renderRoute and ROUTES_MANIFEST');
+  }
+
+  const rows = [];
+  const errors = [];
+
+  for (const route of ROUTES_MANIFEST) {
+    const { html, meta } = renderRoute(route.path);
+    const withHead = injectHeadMeta(templateHtml, meta);
+    const finalHtml = injectRootHtml(withHead, html);
+
+    const outPath =
+      route.path === '/'
+        ? path.join(DIST_DIR, 'index.html')
+        : path.join(DIST_DIR, route.path.replace(/^\/+/, ''), 'index.html');
+
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(outPath, finalHtml, 'utf8');
+
+    // Per-route strict checks
+    const hasH1 = /<h1[\s>][\s\S]*?<\/h1>/i.test(finalHtml);
+    const hasTitle = finalHtml.includes(`<title>${escapeHtml(meta.title)}</title>`);
+    const hasCanonical = finalHtml.includes(`rel="canonical" href="${escapeAttr(meta.canonical)}"`);
+    const schemaCount = (finalHtml.match(/type="application\/ld\+json"/gi) ?? []).length;
+    const hasBrand = finalHtml.includes('MapYourStars');
+    const hasViteMainJs = /\/assets\/index-[^"]+\.js/.test(finalHtml);
+    const pullsThreeVendor = /three-vendor/i.test(finalHtml);
+
+    if (!hasH1) errors.push(`${route.path}: missing <h1>`);
+    if (!hasTitle) errors.push(`${route.path}: missing expected <title>`);
+    if (!hasCanonical) errors.push(`${route.path}: missing canonical ${meta.canonical}`);
+    if (schemaCount < 1) errors.push(`${route.path}: missing application/ld+json`);
+    if (!hasBrand) errors.push(`${route.path}: missing MapYourStars brand string`);
+    if (!hasViteMainJs) errors.push(`${route.path}: missing /assets/index-*.js tag`);
+    if (route.path !== '/' && pullsThreeVendor) {
+      errors.push(`${route.path}: SEO page HTML references three-vendor`);
+    }
+
+    const lowerHtml = finalHtml.toLowerCase();
+    for (const term of BANNED_COMPLIANCE_TERMS) {
+      if (lowerHtml.includes(term.toLowerCase())) {
+        errors.push(`${route.path}: banned compliance term detected (${term})`);
+      }
+    }
+
+    const bytes = Buffer.byteLength(finalHtml, 'utf8');
+    rows.push({
+      route: route.path,
+      file: path.relative(ROOT_DIR, outPath).replace(/\\/g, '/'),
+      sizeKb: (bytes / 1024).toFixed(1),
+      h1: hasH1 ? 'OK' : 'FAIL',
+      schemas: schemaCount,
+    });
+  }
+
+  // Generate identical sitemap.xml in both dist/ and public/
+  const sitemapXml = buildSitemapXml(ROUTES_MANIFEST);
+  fs.writeFileSync(path.join(DIST_DIR, 'sitemap.xml'), sitemapXml, 'utf8');
+  fs.writeFileSync(path.join(PUBLIC_DIR, 'sitemap.xml'), sitemapXml, 'utf8');
+
+  // Remove dist-ssr cleanly
+  fs.rmSync(SSR_DIR, { recursive: true, force: true });
+  if (fs.existsSync(SSR_DIR)) {
+    errors.push('Failed to delete dist-ssr/');
+  }
+
+  // Verify required Cloudflare Pages public artifacts remain intact
+  for (const requiredFile of ['index.html', '_redirects', '_headers', 'robots.txt', 'sitemap.xml']) {
+    const full = path.join(DIST_DIR, requiredFile);
+    if (!fs.existsSync(full) || fs.statSync(full).size === 0) {
+      errors.push(`Missing or empty required dist file: dist/${requiredFile}`);
+    }
+  }
+
+  // Verify sitemap contains root and every route
+  for (const route of ROUTES_MANIFEST) {
+    if (!sitemapXml.includes(`<loc>${route.canonical}</loc>`)) {
+      errors.push(`sitemap.xml missing route ${route.canonical}`);
+    }
+  }
+
+  // Verify zero forbidden files or symlinks inside dist/
+  const forbidden = scanDistForForbiddenFiles(DIST_DIR);
+  for (const item of forbidden) {
+    errors.push(item);
+  }
+
+  // Print concise verification table
+  console.log(`\nMapYourStars Static Prerender Complete (${rows.length} routes)\n`);
+  const colRoute = Math.max(...rows.map((r) => r.route.length), 10);
+  const colFile = Math.max(...rows.map((r) => r.file.length), 10);
+  console.log(
+    `${'ROUTE'.padEnd(colRoute)}  ${'OUTPUT FILE'.padEnd(colFile)}  ${'SIZE'.padStart(8)}  H1  JSON-LD`,
+  );
+  console.log('-'.repeat(colRoute + colFile + 26));
+  for (const row of rows) {
+    console.log(
+      `${row.route.padEnd(colRoute)}  ${row.file.padEnd(colFile)}  ${(row.sizeKb + ' KB').padStart(8)}  ${row.h1}  ${String(row.schemas).padStart(7)}`,
+    );
+  }
+  console.log(`\nVite entry script preserved: ${mainAssetMatch[0]}`);
+  console.log(`Updated: dist/sitemap.xml & public/sitemap.xml (${ROUTES_MANIFEST.length} URLs)`);
+  console.log(`Cleaned up: dist-ssr/\n`);
+
+  if (errors.length > 0) {
+    console.error('Prerender verification FAILED:');
+    for (const err of errors) {
+      console.error(`  - ${err}`);
+    }
+    process.exit(1);
+  }
+}
+
+main().catch((err) => {
+  console.error('Prerender error:', err);
+  process.exit(1);
+});

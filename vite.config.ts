@@ -9,10 +9,28 @@ export default defineConfig({
     target: 'es2022',
     rollupOptions: {
       output: {
-        manualChunks: {
-          'maplibre': ['maplibre-gl'],
-          'astronomy': ['astronomy-engine'],
-          'react-vendor': ['react', 'react-dom'],
+        manualChunks(id) {
+          const normalizedId = id.replace(/\\/g, '/');
+          if (
+            normalizedId.includes('node_modules/react-dom') ||
+            normalizedId.includes('node_modules/react/') ||
+            normalizedId.includes('node_modules/scheduler')
+          ) {
+            return 'react-vendor';
+          }
+          if (normalizedId.includes('node_modules/three/')) {
+            return 'three-vendor';
+          }
+          if (normalizedId.includes('node_modules/astronomy-engine')) {
+            return 'astronomy';
+          }
+          if (normalizedId.includes('src/data/birthplaces.json')) {
+            return 'birthplaces';
+          }
+          if (normalizedId.includes('src/data/worldLand.json')) {
+            return 'world-land';
+          }
+          return undefined;
         },
       },
     },
