@@ -32,7 +32,7 @@ function safeJsonLd(obj) {
   return JSON.stringify(obj).replace(/<\/script/gi, '<\\/script');
 }
 
-function injectHeadMeta(templateHtml, meta) {
+function injectHeadMeta(templateHtml, meta, canonicalHref) {
   let out = templateHtml;
 
   // Replace <title>
@@ -50,7 +50,7 @@ function injectHeadMeta(templateHtml, meta) {
   // Replace <link rel="canonical" ...>
   out = out.replace(
     /<link\s+rel="canonical"[\s\S]*?\/?>/i,
-    () => `<link rel="canonical" href="${escapeAttr(meta.canonical)}" />`,
+    () => `<link rel="canonical" href="${escapeAttr(canonicalHref)}" />`,
   );
 
   // Replace Open Graph tags
@@ -187,7 +187,11 @@ async function main() {
 
   for (const route of ROUTES_MANIFEST) {
     const { html, meta } = renderRoute(route.path);
-    const withHead = injectHeadMeta(templateHtml, meta);
+    const canonicalHref =
+      route.path === '/lines/pluto-line'
+        ? 'https://mapyourstars.com/lines/pluto-line/'
+        : meta.canonical;
+    const withHead = injectHeadMeta(templateHtml, meta, canonicalHref);
     const finalHtml = injectRootHtml(withHead, html);
 
     const outPath =
@@ -201,7 +205,7 @@ async function main() {
     // Per-route strict checks
     const hasH1 = /<h1[\s>][\s\S]*?<\/h1>/i.test(finalHtml);
     const hasTitle = finalHtml.includes(`<title>${escapeHtml(meta.title)}</title>`);
-    const hasCanonical = finalHtml.includes(`rel="canonical" href="${escapeAttr(meta.canonical)}"`);
+    const hasCanonical = finalHtml.includes(`rel="canonical" href="${escapeAttr(canonicalHref)}"`);
     const schemaCount = (finalHtml.match(/type="application\/ld\+json"/gi) ?? []).length;
     const hasBrand = finalHtml.includes('MapYourStars');
     const hasViteMainJs = /\/assets\/index-[^"]+\.js/.test(finalHtml);
@@ -209,7 +213,7 @@ async function main() {
 
     if (!hasH1) errors.push(`${route.path}: missing <h1>`);
     if (!hasTitle) errors.push(`${route.path}: missing expected <title>`);
-    if (!hasCanonical) errors.push(`${route.path}: missing canonical ${meta.canonical}`);
+    if (!hasCanonical) errors.push(`${route.path}: missing canonical ${canonicalHref}`);
     if (schemaCount < 1) errors.push(`${route.path}: missing application/ld+json`);
     if (!hasBrand) errors.push(`${route.path}: missing MapYourStars brand string`);
     if (!hasViteMainJs) errors.push(`${route.path}: missing /assets/index-*.js tag`);
