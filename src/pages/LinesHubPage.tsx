@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Compass, Sparkles } from 'lucide-react';
 import type { Angle, Dimension, Planet } from '../engine/types';
 import {
@@ -8,7 +8,7 @@ import {
   PLANET_COLORS,
   PLANET_ORDER,
 } from '../data/interpretations';
-import { planetToRoute } from '../seo/routesManifest';
+import { getRouteMeta, planetToRoute } from '../seo/routesManifest';
 import { EDITORIAL_THEME_CSS, type SeoPageProps } from './HowToReadPage';
 
 type BodyGroup = 'all' | 'personal' | 'outer' | 'modern';
@@ -211,6 +211,18 @@ export function LinesHubPage(props: SeoPageProps = {}) {
   const { theme } = props;
   const [focusDim, setFocusDim] = useState<'All' | Dimension>('All');
   const [bodyGroup, setBodyGroup] = useState<BodyGroup>('all');
+
+  useEffect(() => {
+    const canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    const meta = getRouteMeta('/lines');
+    if (!canonical || !meta || canonical.href === meta.canonical) return;
+
+    const previousHref = canonical.href;
+    canonical.href = meta.canonical;
+    return () => {
+      canonical.href = previousHref;
+    };
+  }, []);
 
   const planetEntries = useMemo(() => {
     return PLANET_ORDER.map((planet) => {
