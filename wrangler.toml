@@ -4,3 +4,18 @@ pages_build_output_dir = "dist"
 
 [vars]
 PUBLIC_SITE_URL = "https://mapyourstars.com"
+
+# Shipsite resolves the production database ID in the owner's account.
+[[d1_databases]]
+binding = "DB"
+database_name = "mapyourstars-events"
+database_id = "4971d56f-ead6-4c2a-afd2-22e28592b860"
+
+# Preview must never inherit the production event database.
+[env.preview.vars]
+PUBLIC_SITE_URL = "https://mapyourstars.com"
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "ss-0bd0974f2dcabb76-41852eba6310-shipsite-preview"
+database_id = "6088dff4-9074-4684-84be-69cec81ba2db"
