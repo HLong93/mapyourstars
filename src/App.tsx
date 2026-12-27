@@ -1,3 +1,4 @@
+import {useBilling} from './billing';
 import {
   lazy,
   Suspense,
@@ -475,6 +476,14 @@ export function App() {
   const [hasBirthdayAddon, setHasBirthdayAddon] = useState<boolean>(
     () => initialSavedUnlock?.birthdayAddon ?? false,
   );
+  const billing = useBilling();
+  useEffect(()=>{
+    if(!billing.ready && !billing.grants.length)return;
+    const paid = (['circle','couples','personal'] as const).find(t=>billing.grants.includes(t)||billing.grants.includes(t+'_birthday'));
+    setIsDemoUnlocked(Boolean(paid));
+    setUnlockedTier(paid || null);
+    setHasBirthdayAddon(billing.grants.some(g=>g.endsWith('_birthday')));
+  },[billing]);
   const [monographOpen, setMonographOpen] = useState(false);
   const [monographInitialChapter, setMonographInitialChapter] = useState<number>(1);
   const [birthdayPanelOpen, setBirthdayPanelOpen] = useState(false);

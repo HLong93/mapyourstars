@@ -1,3 +1,4 @@
+import {useBilling, checkout} from '../billing';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   CalendarClock,
@@ -741,6 +742,7 @@ export function UnlockModal({
     return () => document.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
+  const billing = useBilling();
   const config = useMemo(() => getCheckoutConfig(), [open]);
   const tiers = useMemo(() => getPricingTiers(config.priceVariant), [config.priceVariant]);
 
@@ -749,7 +751,9 @@ export function UnlockModal({
   const activeTier = tiers.find((t) => t.id === selectedTier) ?? tiers[0];
   const totalCents = activeTier.priceCents + (includeBirthdayAddon ? BIRTHDAY_ADDON.priceCents : 0);
   const totalDisplay = formatPriceCents(totalCents);
-  const liveOffer = config.isLiveConfigured && config.urls[selectedTier] ? selectedTier : undefined;
+  const paymentSku = selectedTier + (includeBirthdayAddon ? '_birthday' : '');
+  const canPay = billing.products.includes(paymentSku) && (selectedTier !== 'personal' || activeTier.priceCents===1900);
+  const liveOffer = canPay ? selectedTier : undefined;
 
   const ownerTitle = chartLabel || birthCity || 'Your Birth Sky';
   const powerCount = chartSignature?.powerCityCount ?? 12;
@@ -782,6 +786,7 @@ export function UnlockModal({
   };
 
   const handleCommissionClick = () => {
+    if(canPay){void checkout(paymentSku);return;}
     const res = startCheckout(selectedTier, {
       birthDate,
       birthCity,
@@ -805,7 +810,7 @@ export function UnlockModal({
         : `Commission Circle 5-Pack — ${totalDisplay}`;
 
   const showArchivalPreviewPanel =
-    !config.isLiveConfigured || checkoutFeedback?.mode === 'preview';
+    !billing.ready && (!config.isLiveConfigured || checkoutFeedback?.mode === 'preview');
 
   return (
     <div
@@ -1085,10 +1090,10 @@ export function UnlockModal({
               data-shipsite-cta={liveOffer ? '' : undefined}
               data-shipsite-moment={liveOffer ? 'result' : undefined}
               data-shipsite-offer={liveOffer}
-              onClick={handleCommissionClick}
+              disabled={billing.ready && !canPay} onClick={handleCommissionClick}
             >
               <span>
-                {config.isLiveConfigured
+                {canPay ? ctaLabel + ' via Waffo' : billing.ready ? 'Unavailable for this selection' : config.isLiveConfigured
                   ? `${ctaLabel} via ${config.providerLabel}`
                   : ctaLabel}
               </span>
@@ -1103,7 +1108,7 @@ export function UnlockModal({
             <span className="mys-unlock-trust__status">
               <ShieldCheck size={13} aria-hidden="true" />
               <span>
-                {config.isLiveConfigured
+                {canPay ? 'Secure checkout via Waffo' : config.isLiveConfigured
                   ? `Encrypted ${config.providerLabel} checkout`
                   : 'Private local VSOP87 computation'}
               </span>
