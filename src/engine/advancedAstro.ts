@@ -228,14 +228,37 @@ export function computeSolarTerminator(utcDate: Date): SolarTerminatorResult {
   };
 }
 
-interface SegBBox {
-  va: Vec3;
-  vb: Vec3;
-  n: Vec3;
+interface Bounds {
   minLon: number;
   maxLon: number;
   minLat: number;
   maxLat: number;
+}
+
+interface SegBBox extends Bounds {
+  va: Vec3;
+  vb: Vec3;
+  n: Vec3;
+}
+
+// Reject whole runs of neighboring segments before testing individual arcs.
+// Never reorder candidates: the first hit wins when two crossings are close.
+function indexSegments(line: PlanetaryLine) {
+  const boxes = flattenSegmentsWithBBox(line);
+  const runs: (Bounds & { start: number; end: number })[] = [];
+  for (let start = 0; start < boxes.length; start += 16) {
+    const end = Math.min(start + 16, boxes.length);
+    let { minLon, maxLon, minLat, maxLat } = boxes[start];
+    for (let i = start + 1; i < end; i++) {
+      const box = boxes[i];
+      minLon = Math.min(minLon, box.minLon);
+      maxLon = Math.max(maxLon, box.maxLon);
+      minLat = Math.min(minLat, box.minLat);
+      maxLat = Math.max(maxLat, box.maxLat);
+    }
+    runs.push({ start, end, minLon, maxLon, minLat, maxLat });
+  }
+  return { line, boxes, runs };
 }
 
 function flattenSegmentsWithBBox(line: PlanetaryLine): SegBBox[] {
@@ -266,18 +289,18 @@ function isOnMinorArc(c: Vec3, va: Vec3, vb: Vec3, n: Vec3, eps: number): boolea
   return dot(cross(va, c), n) >= -eps && dot(cross(c, vb), n) >= -eps;
 }
 
-/**
- * Computes exact spherical intersection of two minor great-circle arcs (matches distanceToLineKm).
- */
-function intersectSegments(s1: SegBBox, s2: SegBBox): LngLat | null {
-  if (
+function disjoint(s1: Bounds, s2: Bounds): boolean {
+  return (
     s1.maxLon < s2.minLon - 1e-6 ||
     s2.maxLon < s1.minLon - 1e-6 ||
     s1.maxLat < s2.minLat - 1e-6 ||
     s2.maxLat < s1.minLat - 1e-6
-  ) {
-    return null;
-  }
+  );
+}
+
+/** Exact spherical intersection of two minor great-circle arcs. */
+function intersectSegments(s1: SegBBox, s2: SegBBox): LngLat | null {
+  if (disjoint(s1, s2)) return null;
 
   const axis = cross(s1.n, s2.n);
   const axisLen = Math.sqrt(dot(axis, axis));
@@ -304,10 +327,7 @@ function intersectSegments(s1: SegBBox, s2: SegBBox): LngLat | null {
  * deterministically ordered.
  */
 export function computeParanCrossings(lines: PlanetaryLine[]): ParanCrossing[] {
-  const indexed = lines.map((line) => ({
-    line,
-    boxes: flattenSegmentsWithBBox(line),
-  }));
+  const indexed = lines.map(indexSegments);
 
   const crossings: ParanCrossing[] = [];
 
@@ -323,18 +343,26 @@ export function computeParanCrossings(lines: PlanetaryLine[]): ParanCrossing[] {
       const lineB = swap ? first.line : second.line;
 
       const pairHits: LngLat[] = [];
-      for (const b1 of first.boxes) {
-        for (const b2 of second.boxes) {
-          const hit = intersectSegments(b1, b2);
-          if (!hit) continue;
+      for (const runA of first.runs) {
+        const nearby = second.runs.filter((runB) => !disjoint(runA, runB));
+        if (!nearby.length) continue;
+        for (let a = runA.start; a < runA.end; a++) {
+          const b1 = first.boxes[a];
+          for (const runB of nearby) {
+            if (disjoint(b1, runB)) continue;
+            for (let b = runB.start; b < runB.end; b++) {
+              const hit = intersectSegments(b1, second.boxes[b]);
+              if (!hit) continue;
 
-          const isDup = pairHits.some(
-            (existing) =>
-              Math.abs(existing[1] - hit[1]) < 0.5 &&
-              Math.abs(shortestDeltaLon(existing[0], hit[0])) < 0.5,
-          );
-          if (!isDup) {
-            pairHits.push(hit);
+              const isDup = pairHits.some(
+                (existing) =>
+                  Math.abs(existing[1] - hit[1]) < 0.5 &&
+                  Math.abs(shortestDeltaLon(existing[0], hit[0])) < 0.5,
+              );
+              if (!isDup) {
+                pairHits.push(hit);
+              }
+            }
           }
         }
       }

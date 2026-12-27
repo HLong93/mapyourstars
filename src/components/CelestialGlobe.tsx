@@ -16,10 +16,6 @@ import type {
   SolarTerminatorResult,
   TimeSensitivityResult,
 } from '../engine/types';
-import {
-  getLineInterpretation,
-  PLANET_GLYPHS,
-} from '../data/interpretations';
 import worldLabelsRaw from '../data/worldLabels.json';
 
 const LazyAtlas2DCanvas = lazy(() => import('./Atlas2DCanvas'));
@@ -107,6 +103,7 @@ export interface CelestialGlobeProps {
 
 import {
   ATELIER_PLANET_COLORS,
+  PLANET_GLYPHS,
   SILK_PLANET_COLORS,
 } from '../data/planetPalettes';
 
@@ -241,6 +238,7 @@ const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
 const MAX_POLE_LAT = 86.2;
 const UNIT_SPHERE = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 1.0);
+const ARRIVAL_FRAME_MS = 1000 / 30;
 const BEZEL_REDRAW_INTERVAL_MS = 66; // ~15 FPS throttled Arrival bezel rotation
 
 function rotateVecYOut(
@@ -305,19 +303,6 @@ function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
   try {
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  } catch {
-    return false;
-  }
-}
-
-function detectWebGL(): boolean {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
-  try {
-    const c = document.createElement('canvas');
-    const gl =
-      c.getContext('webgl2', { failIfMajorPerformanceCaveat: false }) ||
-      c.getContext('webgl', { failIfMajorPerformanceCaveat: false });
-    return Boolean(gl);
   } catch {
     return false;
   }
@@ -1621,10 +1606,22 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
   const webglHostRef = useRef<HTMLDivElement | null>(null);
   const labelCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const [webglFailed, setWebglFailed] = useState<boolean>(() => !detectWebGL());
+  // The real renderer handles failure below. A throwaway test context during
+  // render can synchronously start the GPU process and block the entire form.
+  const [webglFailed, setWebglFailed] = useState(false);
+  const arrivalCovered = useRef(false);
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 1280, h: 800 });
   const [hoveredLineId, setHoveredLineId] = useState<string | null>(null);
   const [hoverTooltip, setHoverTooltip] = useState<HoverTooltip | null>(null);
+  // Hover descriptions are only used in Studio. Keep the full reading library
+  // out of the landing globe's dependency graph.
+  const interpretations = useRef<typeof import('../data/interpretations') | null>(null);
+  useEffect(() => {
+    if (mode !== 'studio' || interpretations.current) return;
+    void import('../data/interpretations').then((data) => {
+      interpretations.current = data;
+    }).catch(() => { /* Keep the line name and angle available offline. */ });
+  }, [mode]);
 
   const use2D = webglFailed || projection === 'mercator';
 
@@ -1860,11 +1857,17 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('webgl2', {
         antialias: true,
         alpha: true,
         powerPreference: 'high-performance',
       });
+      if (!context) {
+        setWebglFailed(true);
+        return;
+      }
+      renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true });
     } catch {
       setWebglFailed(true);
       return;
@@ -2185,7 +2188,9 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
 
     let disposed = false;
     let rafId = 0;
+    let compiling = true;
     let lastNow = performance.now();
+    let nextArrivalFrame = 0;
 
     const loader = new THREE.TextureLoader();
     const loadTex = (url: string, anisotropy: number): Promise<THREE.Texture> =>
@@ -3095,7 +3100,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     };
 
     // ------------------------------------------------------------------
-    // 1h. Visibility-Aware, Dirty-Gated 60 FPS Loop (True Idle Sleep in Atelier!)
+    // 1h. Pause hidden maps and limit the landing animation to 30 FPS.
     // ------------------------------------------------------------------
     const advanceFade = (
       loaded: boolean,
@@ -3114,8 +3119,23 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       rafId = 0;
       if (disposed || document.hidden) return;
       const p = propsRef.current;
-      if (p.use2D) return;
+      if (p.use2D || (p.mode === 'arrival' && arrivalCovered.current)) return;
 
+      // Limit background painting on high-refresh displays. Dragging, flights
+      // and the interactive map still follow the display refresh rate.
+      const ambient = p.mode === 'arrival' && controls.autoRotate &&
+        !engine.isDragging && !engine.flight && !engine.offsetAnim && !engine.labelDirty;
+      if (ambient && now + 0.5 < nextArrivalFrame) {
+        rafId = requestAnimationFrame(animate);
+        return;
+      }
+      if (ambient) {
+        // Carry sub-frame timing error forward on 90/120/144 Hz displays.
+        nextArrivalFrame = (now - nextArrivalFrame >= ARRIVAL_FRAME_MS ? now : nextArrivalFrame)
+          + ARRIVAL_FRAME_MS;
+      } else {
+        nextArrivalFrame = 0;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001));
       lastNow = now;
 
@@ -3299,7 +3319,8 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
           needsNextFrame = true;
         }
       } else {
-        controls.update();
+        // OrbitControls otherwise assumes 60 Hz and changes speed with the FPS cap.
+        controls.update(dt);
       }
 
       const camMovedSq = camera.position.distanceToSquared(vPrevCamPos);
@@ -3420,14 +3441,17 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         drawLabelsOverlay(now);
       }
 
-      if (needsNextFrame && !disposed && !document.hidden && !p.use2D) {
+      // controls.update() can synchronously emit change and queue the next frame via wake().
+      if (needsNextFrame && rafId === 0 && !disposed && !document.hidden && !p.use2D) {
         rafId = requestAnimationFrame(animate);
       }
     };
 
     wakeFn = () => {
-      if (disposed || document.hidden || propsRef.current.use2D || rafId !== 0) return;
-      lastNow = performance.now();
+      if (disposed || compiling || document.hidden || propsRef.current.use2D || rafId !== 0) return;
+      // Reset the delta after sleeping, never during a running controls.update().
+      const now = performance.now();
+      if (now - lastNow > 100) lastNow = now;
       rafId = requestAnimationFrame(animate);
     };
     pauseFn = () => {
@@ -3437,7 +3461,18 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       }
     };
 
-    engine.wake();
+    // The remaining mount effects add line materials. Wait until they have
+    // run before warming the scene, and allow input during shader compilation.
+    queueMicrotask(async () => {
+      if (disposed) return;
+      try {
+        await renderer.compileAsync(scene, camera);
+      } catch {
+        // Fall through to the normal draw path on drivers without async support.
+      }
+      compiling = false;
+      if (!disposed) engine.wake();
+    });
 
     return () => {
       disposed = true;
@@ -3478,6 +3513,25 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       engineRef.current = null;
     };
   }, [webglFailed]);
+
+  // The canvas is fixed. Once the opaque story covers it, a canvas observer
+  // would still say it was visible, so observe the transparent hero instead.
+  useEffect(() => {
+    if (mode !== 'arrival' || use2D || typeof IntersectionObserver === 'undefined') return;
+    const hero = document.querySelector('.arrival-hero-stage');
+    if (!hero) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry) return;
+      arrivalCovered.current = !entry.isIntersecting;
+      if (arrivalCovered.current) engineRef.current?.pause();
+      else engineRef.current?.wake();
+    });
+    observer.observe(hero);
+    return () => {
+      observer.disconnect();
+      arrivalCovered.current = false;
+    };
+  }, [mode, use2D]);
 
   // Pause / resume WebGL rAF loop when toggling 3D Globe <-> 2D Mercator Atlas
   useEffect(() => {
@@ -4564,12 +4618,12 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       });
     } else if (hit?.kind === 'line') {
       if (hoveredLineId !== hit.line.id) setHoveredLineId(hit.line.id);
-      const interp = getLineInterpretation(hit.line.planet, hit.line.angle);
+      const interp = interpretations.current?.getLineInterpretation(hit.line.planet, hit.line.angle);
       setHoverTooltip({
         x: px,
         y: py,
         title: `${getPlanetGlyphSafe(hit.line.planet)} ${hit.line.planet} · ${hit.line.angle}`,
-        subtitle: interp.theme,
+        subtitle: interp?.theme ?? 'Planetary line',
         hint: 'Click to read',
         accent: getSilkPlanetColor(hit.line.planet, resolvedStyle),
       });

@@ -1,0 +1,100 @@
+"""After npm run build, run python tests/e2e_globe_frames.py [--channel msedge].
+
+Measure actual WebGL scene clears, not the display's refresh rate. No RAF
+throttling or synthetic clock is used. The old bug is stopped at 4 renders
+in a single frame so a regression cannot hang the test browser.
+"""
+import argparse
+import functools
+import http.server
+from pathlib import Path
+import threading
+
+from playwright.sync_api import sync_playwright
+
+
+METER = """
+(() => {
+  const state = window.frameMeter = {times: [], peak: 0, stopped: false};
+  const request = window.requestAnimationFrame.bind(window);
+  const proto = WebGL2RenderingContext.prototype;
+  const clear = proto.clear;
+  let frame, calls = 0, inside = false;
+  window.requestAnimationFrame = cb => request(t => {
+    if (state.stopped) return;
+    if (t !== frame) {
+      frame = t;
+      calls = 0;
+    }
+    inside = true;
+    try { cb(t); } finally { inside = false; }
+  });
+  proto.clear = function(mask) {
+    if (inside && (mask & this.COLOR_BUFFER_BIT) && this.canvas.isConnected) {
+      state.times.push(frame);
+      state.peak = Math.max(state.peak, ++calls);
+      if (calls >= 4) state.stopped = true;
+    }
+    return clear.call(this, mask);
+  };
+})();
+"""
+
+
+class Site(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def check(browser, url, width, height):
+    mobile = width < 768
+    ctx = browser.new_context(
+        viewport={"width": width, "height": height}, reduced_motion="no-preference",
+        is_mobile=mobile, has_touch=mobile, device_scale_factor=2 if mobile else 1,
+    )
+    try:
+        page = ctx.new_page()
+        page.add_init_script(METER)
+        # External fonts and telemetry are unrelated to the rendering loop.
+        page.route("https://**/*", lambda route: route.abort())
+        page.goto(url, wait_until="domcontentloaded")
+        page.wait_for_function("frameMeter.stopped || frameMeter.times.length >= 40", polling=80, timeout=20000)
+        meter = page.evaluate("frameMeter")
+        assert meter["peak"] == 1, f"Rendered {meter['peak']} times in a single display frame"
+        times = meter["times"][-30:]
+        rate = 1000 * (len(times) - 1) / (times[-1] - times[0])
+        assert rate <= 33, f"Idle globe rendered at {rate:.1f} FPS"
+        page.evaluate("window.scrollTo({top: document.body.scrollHeight, behavior:'instant'})")
+        page.wait_for_timeout(350)
+        count = page.evaluate("frameMeter.times.length")
+        page.wait_for_timeout(400)
+        assert page.evaluate("frameMeter.times.length") == count, "Covered globe still rendering"
+        page.evaluate("window.scrollTo({top:0, behavior:'instant'})")
+        page.wait_for_function("n => frameMeter.times.length > n + 5", arg=count, timeout=5000)
+        assert page.evaluate("frameMeter.peak") == 1
+        print(f"{width}x{height}: {rate:.1f} FPS, single render, pause/resume OK")
+    finally:
+        ctx.close()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--channel", help="Use a browser channel such as msedge or chrome")
+    parser.add_argument("--dist", type=Path, default=Path(__file__).resolve().parents[1] / "dist")
+    args = parser.parse_args()
+    if not (args.dist / "index.html").is_file():
+        parser.error("Missing dist/index.html. Run npm run build first.")
+    handler = functools.partial(Site, directory=str(args.dist.resolve()))
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as p:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        browser = p.chromium.launch(channel=args.channel)
+        try:
+            for width, height in [(1440, 900), (390, 844)]:
+                check(browser, f"http://127.0.0.1:{server.server_port}/", width, height)
+        finally:
+            browser.close()
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    main()

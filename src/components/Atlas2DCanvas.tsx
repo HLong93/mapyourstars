@@ -126,6 +126,8 @@ const gradedPlateCache = new Map<string, HTMLCanvasElement>();
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
+    // Match the homepage hints and the shared Three.js texture requests.
+    img.crossOrigin = 'anonymous';
     img.decoding = 'async';
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);

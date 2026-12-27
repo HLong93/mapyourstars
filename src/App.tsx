@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { preload } from 'react-dom';
 import { CalendarClock, Clock, RotateCcw, X } from 'lucide-react';
 import { finishAtlasTask, finishJob, pageView, startAtlasTask } from './lib/siteEvents';
 import type {
@@ -89,13 +90,29 @@ import {
   toggleAudio,
 } from './lib/observatoryAudio';
 
-const CelestialGlobe = lazy(() =>
-  import('./components/CelestialGlobe').then((m) => ({ default: m.CelestialGlobe })),
-);
+const CelestialGlobe = lazy(() => {
+  const globe = import('./components/CelestialGlobe');
+  // Start the maps alongside Three.js, after the form's critical resources.
+  // Match the anonymous requests made by Three's TextureLoader.
+  const clouds = window.innerWidth < 768 ? 'clouds-mobile' : 'clouds';
+  for (const name of ['water', 'night', 'topology', clouds]) {
+    preload('/textures/earth-' + name + '.webp', {
+      as: 'image', crossOrigin: 'anonymous', fetchPriority: 'low',
+    });
+  }
+  return globe.then((m) => ({ default: m.CelestialGlobe }));
+});
+
 function studioLoadFailed(error: unknown): never {
   finishAtlasTask('studio_load');
   throw error;
 }
+// Fetch results only after form interaction. The lazy components own error reporting.
+function prepareStudio() {
+  void import('./components/StudioHUD').catch(() => {});
+  void import('./components/PlaceDossier').catch(() => {});
+}
+
 const StudioHUD = lazy(() =>
   import('./components/StudioHUD').then((m) => ({ default: m.StudioHUD })).catch(studioLoadFailed),
 );
@@ -356,9 +373,7 @@ export function App() {
     country: '',
   }));
   const [selectedIntent, setSelectedIntent] = useState<ChapterIntentId | null>(null);
-  const [isAssembling, setIsAssembling] = useState(false);
   const [initialPastCityPrompt, setInitialPastCityPrompt] = useState(false);
-  const assemblyTimerRef = useRef<number | null>(null);
   const [preferEarlierDst, setPreferEarlierDst] = useState(true);
   const [editPopoverOpen, setEditPopoverOpen] = useState(false);
 
@@ -780,33 +795,36 @@ export function App() {
     preferEarlierDst,
   ]);
 
-  const liveUtcDate = useMemo(
-    () => new Date(baseTimezone.utcDate.getTime() + timeOffsetMinutes * 60_000),
-    [baseTimezone.utcDate, timeOffsetMinutes],
-  );
-
-  const liveLines = useMemo(() => computePlanetaryLines(liveUtcDate), [liveUtcDate]);
-
-  // 2. Solar Terminator (live with horological scrubber)
-  const solarTerminator = useMemo(
-    () => computeSolarTerminator(liveUtcDate),
-    [liveUtcDate],
-  );
-
-  // 3. DEBOUNCED lines (120ms settle) — ZERO dependency on live timeOffsetMinutes so
-  // dragging the brass scrubber triggers 0ms of 291-city scoring / parans / PlaceDossier work!
+  // The landing globe needs the sky and its three city pins, not a full report.
+  const inStudio = route === '/' && atlasMode === 'studio';
+  const needReport = inStudio || monographOpen || unlockModalOpen;
+  const needChart = route === '/' || needReport || posterModalOpen || groupTripModalOpen;
   const scoringUtcDate = useMemo(
     () => new Date(baseTimezone.utcDate.getTime() + settledTimeOffset * 60_000),
     [baseTimezone.utcDate, settledTimeOffset],
   );
-
   const scoringLines = useMemo(
-    () => computePlanetaryLines(scoringUtcDate),
-    [scoringUtcDate],
+    () => (needChart ? computePlanetaryLines(scoringUtcDate) : []),
+    [needChart, scoringUtcDate],
   );
-
-  // 4. Paran Crossings (deferred — powers ChartSignature, Place Story, and Globe Parans layer)
-  const parans = useMemo(() => computeParanCrossings(scoringLines), [scoringLines]);
+  const liveUtcDate = useMemo(
+    () => new Date(baseTimezone.utcDate.getTime() + timeOffsetMinutes * 60_000),
+    [baseTimezone.utcDate, timeOffsetMinutes],
+  );
+  const liveLines = useMemo(
+    () => (!needChart || liveUtcDate.getTime() === scoringUtcDate.getTime()
+      ? scoringLines
+      : computePlanetaryLines(liveUtcDate)),
+    [needChart, liveUtcDate, scoringUtcDate, scoringLines],
+  );
+  const solarTerminator = useMemo(
+    () => computeSolarTerminator(liveUtcDate),
+    [liveUtcDate],
+  );
+  const parans = useMemo(
+    () => (needReport ? computeParanCrossings(scoringLines) : []),
+    [needReport, scoringLines],
+  );
 
   // 5. Local Space Rays
   const localSpaceRays = useMemo(() => {
@@ -816,15 +834,17 @@ export function App() {
     return computeLocalSpaceLines(liveUtcDate, lat, lon);
   }, [showLocalSpace, liveUtcDate, activePlaceCity, effectiveBirthInput.lat, effectiveBirthInput.lon]);
 
-  // 6. 2027 Outer-Planet Transit Lines (date-constant — computed ONCE on mount!)
-  const transitLines = useMemo(() => computeTransitLines(TRANSIT_2027_DATE), []);
+  const transitLines = useMemo(
+    () => (needReport ? computeTransitLines(TRANSIT_2027_DATE) : []),
+    [needReport],
+  );
 
   // 7. Sensitivity Bands (also lazily computed when MonographReader opens for Chapter V audit table)
   const sensitivityResult = useMemo(() => {
-    if (!showSensitivityBands && !monographOpen) return null;
+    if (!(inStudio && showSensitivityBands) && !monographOpen) return null;
     const effectiveDelta: DeltaMinutes = deltaMinutes === 0 ? 15 : deltaMinutes;
     return computeTimeSensitivity(effectiveBirthInput, RELOCATION_CITIES, effectiveDelta);
-  }, [showSensitivityBands, monographOpen, effectiveBirthInput, deltaMinutes]);
+  }, [inStudio, showSensitivityBands, monographOpen, effectiveBirthInput, deltaMinutes]);
 
   // 7b. Relocated Solar Return ("Birthday Map") — computed lazily for BirthdayMapPanel, Monograph Ch VI, or globe overlay
   const solarReturn = useMemo(() => {
@@ -842,6 +862,7 @@ export function App() {
   }, [solarReturn, birthdayFocus]);
 
   const natalRisingSign = useMemo(() => {
+    if (!posterModalOpen) return undefined;
     if (effectiveBirthInput.lat === undefined || effectiveBirthInput.lon === undefined) {
       return undefined;
     }
@@ -854,12 +875,18 @@ export function App() {
     } catch {
       return undefined;
     }
-  }, [scoringUtcDate, effectiveBirthInput.lat, effectiveBirthInput.lon]);
+  }, [posterModalOpen, scoringUtcDate, effectiveBirthInput.lat, effectiveBirthInput.lon]);
 
   // 8. Score all 291 curated cities & apply Region + Focus filters (DEFERRED)
+  // Score the default preview after its renderer exists. A filled-in form,
+  // direct result link or modal must always have all scores synchronously.
+  const [previewReady, setPreviewReady] = useState(false);
+  const showPreviewPins = useCallback(() => setPreviewReady(true), []);
+  const needScores = needChart && (previewReady || hasPersonalBirthInput || needReport ||
+    posterModalOpen || groupTripModalOpen);
   const allRankedCities = useMemo(
-    () => scoreCities(scoringLines, RELOCATION_CITIES),
-    [scoringLines],
+    () => (needScores ? scoreCities(scoringLines, RELOCATION_CITIES) : []),
+    [needScores, scoringLines],
   );
 
   const filteredRankedCities = useMemo(() => {
@@ -889,26 +916,31 @@ export function App() {
   );
 
   const cautionCities = useMemo(
-    () => computeCautionCities(scoringLines, RELOCATION_CITIES, 10, top10CityIds),
-    [scoringLines, top10CityIds],
+    () => (needReport || posterModalOpen
+      ? computeCautionCities(scoringLines, RELOCATION_CITIES, 10, top10CityIds)
+      : []),
+    [needReport, posterModalOpen, scoringLines, top10CityIds],
   );
 
   const chartSignature = useMemo(
-    () => computeChartSignature(scoringLines, allRankedCities, parans),
-    [scoringLines, allRankedCities, parans],
+    () => (needReport ? computeChartSignature(scoringLines, allRankedCities, parans) : null),
+    [needReport, scoringLines, allRankedCities, parans],
   );
 
   const personalTransits = useMemo(
-    () => computePersonalTransits(effectiveBirthInput, allRankedCities.slice(0, 10), 2026, 2027),
-    [effectiveBirthInput, allRankedCities],
+    () => (inStudio || monographOpen
+      ? computePersonalTransits(effectiveBirthInput, allRankedCities.slice(0, 10), 2026, 2027)
+      : []),
+    [inStudio, monographOpen, effectiveBirthInput, allRankedCities],
   );
 
   const timingHighlights = useMemo(() => {
+    if (!needReport) return [];
     const eligible = isDemoUnlocked
       ? allRankedCities.slice(0, 10)
       : allRankedCities.slice(0, 3);
     return computeTimingHighlights(transitLines, eligible, effectiveBirthInput);
-  }, [transitLines, allRankedCities, isDemoUnlocked, effectiveBirthInput]);
+  }, [needReport, transitLines, allRankedCities, isDemoUnlocked, effectiveBirthInput]);
 
   // Only expose revealed caution city pin(s) on the globe so locked caution zones stay unspoiled
   const globeCautionPins = useMemo(() => {
@@ -940,16 +972,17 @@ export function App() {
   ]);
 
   const birthplaceScore = useMemo(
-    () => (birthplaceCity ? scoreCity(scoringLines, birthplaceCity) : null),
-    [scoringLines, birthplaceCity],
+    () => (inStudio && birthplaceCity ? scoreCity(scoringLines, birthplaceCity) : null),
+    [inStudio, scoringLines, birthplaceCity],
   );
 
   // 11. Active Place Story score & Natal -> Relocated Diff
   const activePlaceScore: CityScoreResult | null = useMemo(() => {
+    if (!inStudio) return null;
     const target = activePlaceCity ?? filteredRankedCities[0]?.city ?? allRankedCities[0]?.city;
     if (!target) return null;
     return scoreCity(scoringLines, target);
-  }, [activePlaceCity, filteredRankedCities, allRankedCities, scoringLines]);
+  }, [inStudio, activePlaceCity, filteredRankedCities, allRankedCities, scoringLines]);
 
   const activeRelocatedDiff = useMemo(() => {
     if (!activePlaceScore) return null;
@@ -982,12 +1015,12 @@ export function App() {
   }, [compareCityBId, filteredRankedCities, allRankedCities]);
 
   const comparison = useMemo(
-    () => compareCities(scoringLines, compareCityA, compareCityB),
-    [scoringLines, compareCityA, compareCityB],
+    () => (inStudio ? compareCities(scoringLines, compareCityA, compareCityB) : null),
+    [inStudio, scoringLines, compareCityA, compareCityB],
   );
 
   // 13. Together Mode — STRICTLY scoped to active Together tab so partner lines NEVER leak or lag!
-  const isTogetherTabActive = atlasMode === 'studio' && dossierTab === 'together';
+  const isTogetherTabActive = inStudio && dossierTab === 'together';
   const isTogetherOverlayActive = isTogetherTabActive && showTogetherLines;
 
   const companionCharts = useMemo(() => {
@@ -1191,6 +1224,7 @@ export function App() {
   // =========================================================================
 
   const handleSelectPreset = (presetId: string) => {
+    prepareStudio();
     const preset = CELEBRITY_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
     setActivePresetId(preset.id);
@@ -1268,8 +1302,15 @@ export function App() {
     }
   };
 
-  const finishEnterStudio = useCallback(() => {
-    setIsAssembling(false);
+  const handleEnterStudio = () => {
+    if (atlasMode === 'studio') return;
+    if (!activePresetId && hasPersonalBirthInput) {
+      startAtlasTask();
+      if (timezoneFallback) finishAtlasTask('timezone_error');
+      else if (!liveLines.length || !allRankedCities.length) finishAtlasTask('no_result');
+    }
+    if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'auto' });
+    prepareStudio();
     setAtlasMode('studio');
     setEditPopoverOpen(false);
     playRevealChord();
@@ -1288,41 +1329,6 @@ export function App() {
     } else {
       setDossierOpen(false);
     }
-  }, [filteredRankedCities, birthplaceCity]);
-
-  useEffect(() => {
-    return () => {
-      if (assemblyTimerRef.current !== null) {
-        window.clearTimeout(assemblyTimerRef.current);
-      }
-    };
-  }, []);
-
-  const handleEnterStudio = () => {
-    if (!activePresetId && hasPersonalBirthInput && atlasMode === 'arrival') {
-      startAtlasTask();
-      if (timezoneFallback) finishAtlasTask('timezone_error');
-      else if (!liveLines.length || !allRankedCities.length) finishAtlasTask('no_result');
-    }
-    if (typeof window !== 'undefined' && window.scrollY > 0) {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    }
-    const reduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
-      finishEnterStudio();
-      return;
-    }
-    if (assemblyTimerRef.current !== null) {
-      window.clearTimeout(assemblyTimerRef.current);
-    }
-    setIsAssembling(true);
-    assemblyTimerRef.current = window.setTimeout(() => {
-      assemblyTimerRef.current = null;
-      finishEnterStudio();
-    }, 1800);
   };
 
   const handleSelectLens = (lensId: LifeLensId) => {
@@ -1771,7 +1777,9 @@ export function App() {
   // Suspense commits this node only once the interactive result is available.
   // A restored chart or sample has no pending visitor-initiated task.
   const onStudioReady = useCallback((node: HTMLElement | null) => {
-    if (node) finishAtlasTask();
+    if (!node) return;
+    if (document.activeElement === document.body) node.focus({ preventScroll: true });
+    finishAtlasTask();
   }, []);
 
   return (
@@ -1979,6 +1987,7 @@ export function App() {
                 showSensitivityBands={atlasMode === 'studio' && showSensitivityBands}
                 visiblePlanets={visiblePlanets}
                 visibleAngles={visibleAngles}
+                onRendererModeChange={showPreviewPins}
                 topCities={mapTopCities}
                 cautionCities={globeCautionPins}
                 birthplace={birthplaceForMap}
@@ -2028,7 +2037,7 @@ export function App() {
               className={`arrival-page ${
                 atlasMode === 'studio' ? 'arrival-page--exiting' : ''
               }`}
-              aria-hidden={atlasMode === 'studio'}
+              inert={atlasMode === 'studio'}
             >
               <ArrivalHero
                 birthInput={birthInput}
@@ -2052,22 +2061,15 @@ export function App() {
                 selectedIntent={selectedIntent}
                 onSelectIntent={handleSelectIntent}
                 isUsingPersonalForm={!activePresetId}
-                isAssembling={isAssembling}
-                assemblyStats={{
-                  lineCount: liveLines.length,
-                  paranCount: parans.length,
-                  powerCount: chartSignature.powerCityCount,
-                  cautionCount: cautionCities.length,
-                  utcIso: baseTimezone.utcIso,
-                }}
+                onPrepareStudio={prepareStudio}
               />
             </main>
           )}
 
           {/* Stage B: Serene Studio HUD & Unified Right Folio (lazy-loaded on studio entry) */}
-          {atlasMode === 'studio' && (
-            <Suspense fallback={null}>
-              <main ref={onStudioReady} className="studio-overlay" aria-label="Interactive Celestial Studio">
+          {inStudio && chartSignature && comparison && (
+            <Suspense fallback={<div className="studio-loading" role="status">Opening your map…</div>}>
+              <main ref={onStudioReady} tabIndex={-1} className="studio-overlay" aria-label="Interactive Celestial Studio">
                 <StudioHUD
                 theme={theme}
                 globeStyle={globeStyle}
@@ -2416,7 +2418,7 @@ export function App() {
         </Suspense>
       )}
 
-      {unlockModalOpen && (
+      {unlockModalOpen && chartSignature && (
         <Suspense fallback={null}>
           <UnlockModal
             open={unlockModalOpen}

@@ -37,3 +37,22 @@ export const ATELIER_PLANET_COLORS: Record<Planet, string> = {
   Chiron: '#8A4535',
   NorthNode: '#256B62',
 };
+
+/**
+ * Standard astronomical glyphs for compact canvas labels and chart legends.
+ * Pair with accessible text labels in interactive controls.
+ */
+export const PLANET_GLYPHS: Record<Planet, string> = {
+  Sun: '☉',
+  Moon: '☽',
+  Mercury: '☿',
+  Venus: '♀',
+  Mars: '♂',
+  Jupiter: '♃',
+  Saturn: '♄',
+  Uranus: '♅',
+  Neptune: '♆',
+  Pluto: '♇',
+  Chiron: '⚷',
+  NorthNode: '☊',
+};

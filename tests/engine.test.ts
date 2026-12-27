@@ -559,6 +559,24 @@ describe('paran crossings (computeParanCrossings & findParansForLatitude)', () =
   const lines = computePlanetaryLines(new Date('1992-06-21T14:30:00.000Z'));
   const parans = computeParanCrossings(lines);
 
+  it('keeps a shared endpoint once across runs and a later crossing in a short final run', () => {
+    // There are 16 arcs before longitude zero and only three after it.
+    const equator = Array.from({ length: 20 }, (_, i): [number, number] => [i - 16, 0]);
+    const east = { ...lines[0], planet: 'Sun' as const, id: 'Sun-MC', segments: [equator] };
+    const north = {
+      ...lines[1], planet: 'Moon' as const, id: 'Moon-IC',
+      segments: [
+        [[0, -1], [0, 1]],
+        [[2.5, 1], [2.5, -1]],
+      ] as [number, number][][],
+    };
+    const crossings = computeParanCrossings([east, north]);
+    expect(crossings.map(({ id }) => id)).toEqual(['Moon-IC_x_Sun-MC-1', 'Moon-IC_x_Sun-MC-2']);
+    expect(crossings[0].lon).toBeCloseTo(0);
+    expect(crossings[1].lon).toBeCloseTo(2.5);
+    expect(computeParanCrossings([north, east])).toEqual(crossings);
+  });
+
   it('computes real deduplicated crossings between distinct planets only', () => {
     expect(parans.length).toBeGreaterThanOrEqual(50);
     const ids = new Set<string>();

@@ -1098,24 +1098,7 @@ export const PARCHMENT_PLANET_COLORS: Record<Planet, string> = {
   NorthNode: '#256B62',
 };
 
-/**
- * Standard astronomical glyphs for compact canvas labels and chart legends.
- * Pair with accessible text labels in interactive controls.
- */
-export const PLANET_GLYPHS: Record<Planet, string> = {
-  Sun: '☉',
-  Moon: '☽',
-  Mercury: '☿',
-  Venus: '♀',
-  Mars: '♂',
-  Jupiter: '♃',
-  Saturn: '♄',
-  Uranus: '♅',
-  Neptune: '♆',
-  Pluto: '♇',
-  Chiron: '⚷',
-  NorthNode: '☊',
-};
+export { PLANET_GLYPHS } from './planetPalettes';
 
 /**
  * Zodiac symbols pinned to monochrome text presentation (VS15 U+FE0E) so

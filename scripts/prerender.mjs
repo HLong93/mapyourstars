@@ -111,6 +111,20 @@ function injectRootHtml(templateHtml, appHtml) {
   return templateHtml.replace(rootRe, () => `<div id="root">${appHtml}</div>`);
 }
 
+// Start the two globe scripts at low priority on the home page only. Keep
+// image downloads behind the entry, React, astronomy and CSS on slow links.
+function preloadGlobe(html) {
+  const files = fs.readdirSync(path.join(DIST_DIR, 'assets'));
+  const hints = ['CelestialGlobe', 'three-vendor'].map((name) => {
+    const file = files.find((f) => f.startsWith(name + '-') && f.endsWith('.js'));
+    if (!file) throw new Error('Missing globe chunk: ' + name);
+    return '<link rel="modulepreload" crossorigin href="/assets/' + file + '" fetchpriority="low">';
+  });
+  return html
+    .replace('<script type="module" crossorigin', '<script type="module" fetchpriority="high" crossorigin')
+    .replace('</head>', () => hints.join('\n    ') + '\n  </head>');
+}
+
 function buildSitemapXml(routes) {
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -192,7 +206,7 @@ async function main() {
         ? 'https://mapyourstars.com/lines/pluto-line/'
         : meta.canonical;
     const withHead = injectHeadMeta(templateHtml, meta, canonicalHref);
-    const finalHtml = injectRootHtml(withHead, html);
+    const finalHtml = injectRootHtml(route.path === '/' ? preloadGlobe(withHead) : withHead, html);
 
     const outPath =
       route.path === '/'

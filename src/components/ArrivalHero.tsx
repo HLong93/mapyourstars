@@ -1,14 +1,12 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
-  Check,
   ChevronDown,
   Clock,
   Compass,
   FileText,
   MapPin,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 import type { BirthInput, DeltaMinutes, TimezoneResolution } from '../engine/types';
 import { formatUtcOffset } from '../engine';
@@ -23,14 +21,6 @@ export type ChapterIntentId =
   | 'career'
   | 'abundance'
   | 'past-city';
-
-export interface AssemblyStats {
-  lineCount: number;
-  paranCount: number;
-  powerCount: number;
-  cautionCount: number;
-  utcIso: string;
-}
 
 interface ArrivalHeroProps {
   birthInput: BirthInput;
@@ -48,8 +38,7 @@ interface ArrivalHeroProps {
   selectedIntent?: ChapterIntentId | null;
   onSelectIntent?: (intent: ChapterIntentId) => void;
   isUsingPersonalForm?: boolean;
-  isAssembling?: boolean;
-  assemblyStats?: AssemblyStats;
+  onPrepareStudio: () => void;
 }
 
 const CHAPTER_INTENTS: { id: ChapterIntentId; label: string }[] = [
@@ -95,11 +84,6 @@ const ANGLE_GUIDE = [
   },
 ];
 
-function formatAssemblyUtc(iso: string): string {
-  if (!iso) return 'UTC resolved';
-  return `${iso.slice(0, 16).replace('T', ' ')} UTC`;
-}
-
 export function ArrivalHero({
   birthInput,
   onChangeBirthInput,
@@ -116,17 +100,13 @@ export function ArrivalHero({
   selectedIntent,
   onSelectIntent,
   isUsingPersonalForm,
-  isAssembling = false,
-  assemblyStats,
+  onPrepareStudio,
 }: ArrivalHeroProps) {
   const [localIntent, setLocalIntent] = useState<ChapterIntentId | null>(null);
   const [dateFocused, setDateFocused] = useState(false);
   const [timeFocused, setTimeFocused] = useState(false);
   const [missingField, setMissingField] = useState<'date' | 'time' | 'city' | null>(null);
   const [gentlePrompt, setGentlePrompt] = useState<string | null>(null);
-  const [assemblyStage, setAssemblyStage] = useState(0);
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
-
   const dateInputRef = useRef<HTMLInputElement>(null);
   const timeInputRef = useRef<HTMLInputElement>(null);
   const birthplaceInputRef = useRef<HTMLInputElement>(null);
@@ -137,38 +117,6 @@ export function ArrivalHero({
     setLocalIntent(intent);
     onSelectIntent?.(intent);
   };
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => setPrefersReducedMotion(mq.matches);
-    sync();
-    if (typeof mq.addEventListener === 'function') {
-      mq.addEventListener('change', sync);
-      return () => mq.removeEventListener('change', sync);
-    }
-    mq.addListener(sync);
-    return () => mq.removeListener(sync);
-  }, []);
-
-  // Honest 1.8s VSOP87 Celestial Assembly reveal progression (instant-complete under reduced motion)
-  useEffect(() => {
-    if (!isAssembling) {
-      setAssemblyStage(0);
-      return;
-    }
-    if (prefersReducedMotion) {
-      setAssemblyStage(3);
-      return;
-    }
-    setAssemblyStage(1);
-    const t2 = window.setTimeout(() => setAssemblyStage(2), 540);
-    const t3 = window.setTimeout(() => setAssemblyStage(3), 1120);
-    return () => {
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
-    };
-  }, [isAssembling, prefersReducedMotion]);
 
   const pricing = useMemo(() => {
     const cfg = getCheckoutConfig();
@@ -223,7 +171,6 @@ export function ArrivalHero({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isAssembling) return;
 
     const hasDate = Boolean(birthInput.birthDate?.trim());
     const hasTime = Boolean(birthInput.birthTime?.trim());
@@ -267,26 +214,6 @@ export function ArrivalHero({
     const el = document.getElementById('arrival-story');
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
-
-  const resolvedAssemblyStats = useMemo<AssemblyStats>(
-    () => ({
-      lineCount: assemblyStats?.lineCount ?? 48,
-      paranCount: assemblyStats?.paranCount ?? 0,
-      powerCount: assemblyStats?.powerCount ?? 12,
-      cautionCount: assemblyStats?.cautionCount ?? 5,
-      utcIso: assemblyStats?.utcIso || timezone.utcIso,
-    }),
-    [assemblyStats, timezone.utcIso],
-  );
-
-  const assemblySteps = useMemo(
-    () => [
-      `Locking natal ephemeris · ${formatAssemblyUtc(resolvedAssemblyStats.utcIso)}`,
-      `Engraving ${resolvedAssemblyStats.lineCount} planetary horizons & ${resolvedAssemblyStats.paranCount} latitude parans`,
-      `Locating ${resolvedAssemblyStats.powerCount} power sanctuaries & ${resolvedAssemblyStats.cautionCount} crucible zones`,
-    ],
-    [resolvedAssemblyStats],
-  );
 
   return (
     <>
@@ -376,6 +303,7 @@ export function ArrivalHero({
 
             <form
               className="arrival-form"
+              onFocusCapture={onPrepareStudio}
               onSubmit={handleSubmit}
               noValidate
               aria-label="Birth chart entry"
@@ -555,7 +483,6 @@ export function ArrivalHero({
                 <button
                   type="submit"
                   className="btn btn--brass btn--hero"
-                  disabled={isAssembling}
                 >
                   <span>Reveal My World</span>
                   <ArrowRight size={15} aria-hidden="true" />
@@ -612,171 +539,6 @@ export function ArrivalHero({
                 </p>
               )}
             </div>
-
-            {/* Honest 1.8s VSOP87 Celestial Assembly Telemetry Veil */}
-            {isAssembling && (
-              <div
-                className="arrival-assembly-veil"
-                role="status"
-                aria-live="polite"
-                aria-label="Assembling your natal atlas"
-                style={{
-                  position: 'absolute',
-                  inset: '-14px',
-                  zIndex: 12,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'center',
-                  gap: '18px',
-                  padding: '28px 26px',
-                  borderRadius: 'var(--radius-md)',
-                  background: 'var(--bg-panel-solid)',
-                  backgroundImage: 'var(--surface-sheen)',
-                  border: '1px solid var(--border-brass-strong)',
-                  boxShadow: 'var(--shadow-float), var(--glass-specular-strong)',
-                  backdropFilter: 'blur(22px)',
-                  WebkitBackdropFilter: 'blur(22px)',
-                }}
-              >
-                <div
-                  className="arrival-assembly-veil__head"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    paddingBottom: '12px',
-                    borderBottom: '1px solid var(--border-hairline)',
-                  }}
-                >
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                    <Sparkles size={14} className="accent-icon" aria-hidden="true" />
-                    <span
-                      className="mono"
-                      style={{
-                        fontSize: '11px',
-                        letterSpacing: '0.12em',
-                        textTransform: 'uppercase',
-                        color: 'var(--brass)',
-                      }}
-                    >
-                      VSOP87 Celestial Assembly
-                    </span>
-                  </div>
-                  <span
-                    className="mono tabular"
-                    style={{ fontSize: '11px', color: 'var(--ink-muted)' }}
-                  >
-                    0{Math.min(3, Math.max(1, assemblyStage))} / 03
-                  </span>
-                </div>
-
-                <ol
-                  className="arrival-assembly-veil__steps"
-                  style={{
-                    listStyle: 'none',
-                    margin: 0,
-                    padding: 0,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '13px',
-                  }}
-                >
-                  {assemblySteps.map((line, index) => {
-                    const stepNum = index + 1;
-                    const done = assemblyStage > stepNum || (prefersReducedMotion && stepNum <= 3);
-                    const active = assemblyStage === stepNum;
-                    const visible = assemblyStage >= stepNum;
-                    return (
-                      <li
-                        key={line}
-                        className={`arrival-assembly-veil__step ${
-                          done
-                            ? 'arrival-assembly-veil__step--done'
-                            : active
-                              ? 'arrival-assembly-veil__step--active'
-                              : ''
-                        }`}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'flex-start',
-                          gap: '10px',
-                          opacity: visible ? 1 : 0.28,
-                          transform: visible ? 'translateY(0)' : 'translateY(4px)',
-                          transition: prefersReducedMotion
-                            ? 'none'
-                            : 'opacity 320ms var(--ease-luxury), transform 320ms var(--ease-luxury)',
-                        }}
-                      >
-                        <span
-                          aria-hidden="true"
-                          style={{
-                            width: '18px',
-                            height: '18px',
-                            marginTop: '1px',
-                            borderRadius: '999px',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            flexShrink: 0,
-                            border: `1px solid ${
-                              visible ? 'var(--brass)' : 'var(--border-hairline)'
-                            }`,
-                            background: done ? 'var(--bg-active)' : 'transparent',
-                            color: 'var(--brass)',
-                            fontSize: '10px',
-                          }}
-                        >
-                          {done ? <Check size={11} /> : stepNum}
-                        </span>
-                        <span
-                          className="mono tabular"
-                          style={{
-                            fontSize: '12.5px',
-                            lineHeight: 1.5,
-                            color: visible ? 'var(--ink-primary)' : 'var(--ink-muted)',
-                          }}
-                        >
-                          {line}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ol>
-
-                <div
-                  className="arrival-assembly-veil__progress"
-                  aria-hidden="true"
-                  style={{
-                    width: '100%',
-                    height: '2px',
-                    borderRadius: '99px',
-                    background: 'var(--border-hairline)',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <div
-                    className="arrival-assembly-veil__bar"
-                    style={{
-                      height: '100%',
-                      width: `${
-                        prefersReducedMotion
-                          ? 100
-                          : assemblyStage >= 3
-                            ? 100
-                            : assemblyStage === 2
-                              ? 68
-                              : 34
-                      }%`,
-                      background: 'var(--brass)',
-                      transition: prefersReducedMotion
-                        ? 'none'
-                        : 'width 540ms var(--ease-luxury)',
-                    }}
-                  />
-                </div>
-              </div>
-            )}
           </div>
 
           <button

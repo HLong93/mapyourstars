@@ -649,7 +649,7 @@ def run_audit() -> int:
             wait_settled(page, 600)
 
             # =================================================================
-            # GATE 3: CUSTOM BIRTH SUBMIT -> 1.8s ASSEMBLY -> STUDIO SPATIAL & SMOOTHNESS
+            # GATE 3: CUSTOM BIRTH SUBMIT -> IMMEDIATE TRANSITION -> STUDIO SPATIAL & SMOOTHNESS
             # =================================================================
             date_el = page.locator("#arrival-birth-date")
             date_el.click()
@@ -669,23 +669,24 @@ def run_audit() -> int:
             london_opt.click()
             page.wait_for_timeout(250)
 
-            # Submit custom birth form -> observe 1.8s assembly veil
+            # No artificial reveal timer. Check the start of the transition
+            # separately from fetching and mounting the Studio components.
+            page.evaluate("""() => {
+                document.addEventListener('submit', () => {
+                    const start = performance.now();
+                    const observer = new MutationObserver(() => {
+                        if (document.querySelector('.arrival-page--exiting, .studio-overlay')) {
+                            window.__studioTransitionMs = performance.now() - start;
+                            observer.disconnect();
+                        }
+                    });
+                    observer.observe(document.body, {childList: true, subtree: true, attributes: true});
+                }, {once: true, capture: true});
+            }""")
             page.locator(".arrival-form .btn--hero").click()
-            page.wait_for_timeout(450)
-            assembly_info = page.evaluate(
-                """() => {
-                    const veil = document.querySelector('.arrival-assembly-veil');
-                    return {
-                        visible: Boolean(veil),
-                        text: veil ? veil.textContent.trim().slice(0, 260) : null
-                    };
-                }"""
-            )
-            shot_assembly = save_shot(page, "v5_03_assembly_veil.png")
-            report["screenshots"]["assembly_veil"] = str(shot_assembly)
-
-            # Wait for 1.8s assembly + studio settle
-            page.wait_for_timeout(2400)
+            page.wait_for_selector(".studio-hud", state="attached", timeout=20000)
+            page.wait_for_selector(".arrival-page", state="detached", timeout=5000)
+            transition_ms = page.evaluate("window.__studioTransitionMs")
             post_assembly_dom = page.evaluate(
                 """() => ({
                     hasVeil: Boolean(document.querySelector('.arrival-assembly-veil')),
@@ -696,8 +697,7 @@ def run_audit() -> int:
                     bodyTextHead: (document.body?.innerText || '').slice(0, 220),
                 })"""
             )
-            print("[progress] post-assembly DOM:", post_assembly_dom, flush=True)
-            page.wait_for_selector(".studio-hud", state="attached", timeout=20000)
+            print("[progress] studio DOM:", post_assembly_dom, flush=True)
             wait_settled(page, 900)
 
             check_overflow(page, "studio_cosmos_1440", report)
@@ -910,7 +910,7 @@ def run_audit() -> int:
                 page.wait_for_timeout(300)
 
             report["gates"]["gate3_studio"] = {
-                "assembly_veil": assembly_info,
+                "transition_ms": transition_ms,
                 "hud_1440": hud_metrics,
                 "hud_1280_overlaps": hud_1280["overlaps"],
                 "layers_audit": layers_audit,
@@ -927,10 +927,8 @@ def run_audit() -> int:
                 },
             }
 
-            if not assembly_info["visible"]:
-                report["failures"].append("Gate 3: 1.8s VSOP87 Assembly veil did not render on submit")
-            if assembly_info.get("text") and "0 power sanctuaries" in assembly_info["text"].lower():
-                report["failures"].append(f"Gate 3: Assembly veil still shows '0 power sanctuaries': {assembly_info['text']}")
+            if transition_ms is None or transition_ms >= 1500 or post_assembly_dom["hasVeil"]:
+                report["failures"].append(f"Gate 3: Slow or missing Studio transition ({transition_ms} ms)")
             if hud_metrics["globeStageVisiblePct"] < 80.0:
                 report["failures"].append(f"Gate 3: Globe stage visibility < 80%: {hud_metrics['globeStageVisiblePct']}%")
             if hud_metrics["overlaps"]:
