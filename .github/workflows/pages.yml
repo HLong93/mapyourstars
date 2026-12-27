@@ -49,7 +49,10 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           name: site-${{ github.sha }}
-          path: dist/
+          path: |
+            dist/
+            functions/
+            wrangler.toml
           if-no-files-found: error
           retention-days: 7
 
@@ -71,7 +74,12 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: site-${{ github.sha }}
-          path: site
+          path: .
+      - name: Check Pages deployment inputs
+        run: |
+          test -s dist/index.html
+          test -s functions/api/_site/events.ts
+          test -s wrangler.toml
       - name: Install the Pages CLI
         run: npm install -g wrangler@4.177.0 --no-audit --no-fund
       - name: Confirm this is still the main branch head
@@ -101,18 +109,18 @@ jobs:
           console.log(p.production_branch);
           NODE
           )"
-          wrangler pages deploy site --project-name="$PAGES_PROJECT" --branch="$branch" --commit-hash="$GITHUB_SHA"
+          wrangler pages deploy dist --project-name="$PAGES_PROJECT" --branch="$branch" --commit-hash="$GITHUB_SHA"
       - name: Verify the release over HTTPS
         shell: bash
         run: |
           set -euo pipefail
-          asset=$(grep -oE '/assets/index-[^"]+\.js' site/index.html | sed -n '1p')
+          asset=$(grep -oE '/assets/index-[^"]+\.js' dist/index.html | sed -n '1p')
           test -n "$asset"
           for n in {1..18}; do
             if curl -fsS --max-time 12 "https://$PRODUCTION_DOMAIN/?release=$GITHUB_SHA" -o "$RUNNER_TEMP/live.html" &&
               grep -Fq "$asset" "$RUNNER_TEMP/live.html" &&
               curl -fsS --max-time 15 "https://$PRODUCTION_DOMAIN$asset" -o "$RUNNER_TEMP/live.js" &&
-              cmp -s "$RUNNER_TEMP/live.js" "site$asset"; then
+              cmp -s "$RUNNER_TEMP/live.js" "dist$asset"; then
               echo "Verified https://$PRODUCTION_DOMAIN/ for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
