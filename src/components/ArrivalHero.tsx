@@ -35,6 +35,7 @@ interface ArrivalHeroProps {
   onEnterStudio: () => void;
   onNavigate: (route: AppRoute) => void;
   onOpenUnlock: () => void;
+  hasPurchase?: boolean;
   selectedIntent?: ChapterIntentId | null;
   onSelectIntent?: (intent: ChapterIntentId) => void;
   isUsingPersonalForm?: boolean;
@@ -97,6 +98,7 @@ export function ArrivalHero({
   onEnterStudio,
   onNavigate,
   onOpenUnlock,
+  hasPurchase,
   selectedIntent,
   onSelectIntent,
   isUsingPersonalForm,
@@ -802,7 +804,7 @@ export function ArrivalHero({
                 </ul>
                 <div className="pricing-ledger__actions">
                   <button type="button" className="btn btn--brass" onClick={onOpenUnlock}>
-                    <span>Preview Monograph Edition</span>
+                    <span>{hasPurchase ? 'Read My Monograph' : 'Preview Monograph Edition'}</span>
                   </button>
                   <button
                     type="button"

@@ -752,6 +752,8 @@ export function UnlockModal({
   const totalCents = activeTier.priceCents + (includeBirthdayAddon ? BIRTHDAY_ADDON.priceCents : 0);
   const totalDisplay = formatPriceCents(totalCents);
   const paymentSku = selectedTier + (includeBirthdayAddon ? '_birthday' : '');
+  const alreadyOwned = billing.grants.includes(paymentSku) ||
+    (!includeBirthdayAddon && billing.grants.includes(selectedTier + '_birthday'));
   const canPay = billing.products.includes(paymentSku) && (selectedTier !== 'personal' || activeTier.priceCents===1900);
   const liveOffer = canPay ? selectedTier : undefined;
 
@@ -786,6 +788,7 @@ export function UnlockModal({
   };
 
   const handleCommissionClick = () => {
+    if (alreadyOwned) { handleOpenChapterOneFree(); return; }
     if(canPay){void checkout(paymentSku);return;}
     const res = startCheckout(selectedTier, {
       birthDate,
@@ -1090,10 +1093,10 @@ export function UnlockModal({
               data-shipsite-cta={liveOffer ? '' : undefined}
               data-shipsite-moment={liveOffer ? 'result' : undefined}
               data-shipsite-offer={liveOffer}
-              disabled={billing.ready && !canPay} onClick={handleCommissionClick}
+              disabled={billing.ready && !canPay && !alreadyOwned} onClick={handleCommissionClick}
             >
               <span>
-                {canPay ? ctaLabel + ' via Waffo' : billing.ready ? 'Unavailable for this selection' : config.isLiveConfigured
+                {alreadyOwned ? 'Read My Monograph' : canPay ? ctaLabel + ' via Waffo' : billing.ready ? 'Unavailable for this selection' : config.isLiveConfigured
                   ? `${ctaLabel} via ${config.providerLabel}`
                   : ctaLabel}
               </span>

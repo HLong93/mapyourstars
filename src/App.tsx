@@ -477,12 +477,19 @@ export function App() {
     () => initialSavedUnlock?.birthdayAddon ?? false,
   );
   const billing = useBilling();
+  const openedPurchase = useRef(false);
   useEffect(()=>{
     if(!billing.ready && !billing.grants.length)return;
     const paid = (['circle','couples','personal'] as const).find(t=>billing.grants.includes(t)||billing.grants.includes(t+'_birthday'));
     setIsDemoUnlocked(Boolean(paid));
     setUnlockedTier(paid || null);
     setHasBirthdayAddon(billing.grants.some(g=>g.endsWith('_birthday')));
+    if (paid && !openedPurchase.current && new URLSearchParams(location.search).get('waffo') === 'return') {
+      openedPurchase.current = true;
+      setUnlockModalOpen(false);
+      setMonographInitialChapter(1);
+      setMonographOpen(true);
+    }
   },[billing]);
   const [monographOpen, setMonographOpen] = useState(false);
   const [monographInitialChapter, setMonographInitialChapter] = useState<number>(1);
@@ -2066,7 +2073,8 @@ export function App() {
                 }}
                 onEnterStudio={handleEnterStudio}
                 onNavigate={navigate}
-                onOpenUnlock={handleOpenUnlock}
+                  hasPurchase={billing.grants.length > 0}
+                  onOpenUnlock={billing.grants.length ? () => handleOpenMonograph(1) : handleOpenUnlock}
                 selectedIntent={selectedIntent}
                 onSelectIntent={handleSelectIntent}
                 isUsingPersonalForm={!activePresetId}
