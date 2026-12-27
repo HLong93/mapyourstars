@@ -1,37 +1,6 @@
 name = "mapyourstars"
 compatibility_date = "2026-01-01"
-main = "worker.mjs"
-[assets]
-directory = "dist"
-binding = "ASSETS"
-run_worker_first = true
-not_found_handling = "404-page"
-html_handling = "force-trailing-slash"
+pages_build_output_dir = "dist"
 
 [vars]
 PUBLIC_SITE_URL = "https://mapyourstars.com"
-SHIPSITE_PROJECT_ID = "prj_5d8ead47-518"
-WAFFO_STORE_ID = "STO_55qchebRFTvnenUTArzrh9"
-[env.preview]
-name = "meridianmap-preview"
-[[env.preview.d1_databases]]
-binding = "DB"
-database_name = "meridianmap-preview"
-database_id = "a5bc363f-3de3-43b8-a8c4-5ced3c756862"
-[env.preview.vars]
-SHIPSITE_PROJECT_ID = "prj_5d8ead47-518"
-SHIPSITE_ENVIRONMENT = "preview"
-WAFFO_STORE_ID = "STO_55qchebRFTvnenUTArzrh9"
-PUBLIC_SITE_URL = "https://mapyourstars.com"
-[env.production]
-name = "meridianmap"
-[[env.production.d1_databases]]
-binding = "DB"
-database_name = "meridianmap-production"
-database_id = "57552300-38df-4a97-917e-f80155526f03"
-[env.production.vars]
-SHIPSITE_PROJECT_ID = "prj_5d8ead47-518"
-SHIPSITE_ENVIRONMENT = "production"
-WAFFO_STORE_ID = "STO_55qchebRFTvnenUTArzrh9"
-PUBLIC_SITE_URL = "https://mapyourstars.com"
-NEXT_PUBLIC_SITE_URL = "https://mapyourstars.com"

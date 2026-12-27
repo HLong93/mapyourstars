@@ -106,14 +106,14 @@ const UnlockModal = lazy(() =>
 const MonographReader = lazy(() => import('./components/MonographReader'));
 const BirthdayMapPanel = lazy(() => import('./components/BirthdayMapPanel'));
 const GroupTripModal = lazy(() => import('./components/GroupTripModal'));
-const HowToReadPage = lazy(() => import('./legacyViews/HowToReadPage'));
-const SampleReportPage = lazy(() => import('./legacyViews/SampleReportPage'));
-const MethodologyPage = lazy(() => import('./legacyViews/MethodologyPage'));
-const LinesHubPage = lazy(() => import('./legacyViews/LinesHubPage'));
-const PlanetLineGuidePage = lazy(() => import('./legacyViews/PlanetLineGuidePage'));
-const ToolLandingPage = lazy(() => import('./legacyViews/ToolLandingPage'));
-const CelebritiesHubPage = lazy(() => import('./legacyViews/CelebritiesHubPage'));
-const CelebrityStoryPage = lazy(() => import('./legacyViews/CelebrityStoryPage'));
+const HowToReadPage = lazy(() => import('./pages/HowToReadPage'));
+const SampleReportPage = lazy(() => import('./pages/SampleReportPage'));
+const MethodologyPage = lazy(() => import('./pages/MethodologyPage'));
+const LinesHubPage = lazy(() => import('./pages/LinesHubPage'));
+const PlanetLineGuidePage = lazy(() => import('./pages/PlanetLineGuidePage'));
+const ToolLandingPage = lazy(() => import('./pages/ToolLandingPage'));
+const CelebritiesHubPage = lazy(() => import('./pages/CelebritiesHubPage'));
+const CelebrityStoryPage = lazy(() => import('./pages/CelebrityStoryPage'));
 
 const RELOCATION_CITIES = relocationCitiesRaw as unknown as CityLocation[];
 const DEFAULT_PRESET = CELEBRITY_PRESETS[0]; // Taylor Swift (post-1970, clean first load)
