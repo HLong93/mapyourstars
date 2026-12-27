@@ -239,6 +239,7 @@ const RAD2DEG = 180 / Math.PI;
 const MAX_POLE_LAT = 86.2;
 const UNIT_SPHERE = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 1.0);
 const ARRIVAL_FRAME_MS = 1000 / 30;
+const INTERACTIVE_FRAME_MS = 1000 / 60;
 const BEZEL_REDRAW_INTERVAL_MS = 66; // ~15 FPS throttled Arrival bezel rotation
 
 function rotateVecYOut(
@@ -2190,7 +2191,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     let rafId = 0;
     let compiling = true;
     let lastNow = performance.now();
-    let nextArrivalFrame = 0;
+    let nextDrawTime = 0;
 
     const loader = new THREE.TextureLoader();
     const loadTex = (url: string, anisotropy: number): Promise<THREE.Texture> =>
@@ -3121,21 +3122,16 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       const p = propsRef.current;
       if (p.use2D || (p.mode === 'arrival' && arrivalCovered.current)) return;
 
-      // Limit background painting on high-refresh displays. Dragging, flights
-      // and the interactive map still follow the display refresh rate.
+      // Budget 30 FPS for the landing animation and up to 60 during interaction.
+      // Carry fractional time forward on high-refresh displays.
       const ambient = p.mode === 'arrival' && controls.autoRotate &&
         !engine.isDragging && !engine.flight && !engine.offsetAnim && !engine.labelDirty;
-      if (ambient && now + 0.5 < nextArrivalFrame) {
+      const interval = ambient ? ARRIVAL_FRAME_MS : INTERACTIVE_FRAME_MS;
+      if (now + 0.5 < nextDrawTime) {
         rafId = requestAnimationFrame(animate);
         return;
       }
-      if (ambient) {
-        // Carry sub-frame timing error forward on 90/120/144 Hz displays.
-        nextArrivalFrame = (now - nextArrivalFrame >= ARRIVAL_FRAME_MS ? now : nextArrivalFrame)
-          + ARRIVAL_FRAME_MS;
-      } else {
-        nextArrivalFrame = 0;
-      }
+      nextDrawTime = (now - nextDrawTime >= interval ? now : nextDrawTime) + interval;
       const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001));
       lastNow = now;
 

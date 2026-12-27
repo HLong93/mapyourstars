@@ -1,8 +1,19 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import places from './src/data/birthplaces.json';
+import destinations from './src/data/relocationCities.json';
+
+// Use the canonical tuples (including identically named towns in other
+// countries). Only the first 100 entries and atlas destinations go in the app.
+const priorityNames = new Set([
+  ...places.slice(0, 100).map(([name]) => name),
+  ...destinations.map(({ name }) => name),
+]);
+const priorityPlaces = places.filter(([name]) => priorityNames.has(name));
 
 export default defineConfig(({ isSsrBuild }) => ({
   plugins: [react()],
+  define: { __PRIORITY_PLACES__: JSON.stringify(priorityPlaces) },
   build: {
     outDir: 'dist',
     sourcemap: false,

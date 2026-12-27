@@ -86,10 +86,21 @@ def check(browser, url, width, height):
         assert page.evaluate("frameMeter.peak") == 1
         # Keep the city index off the landing page until a person starts their form.
         assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('/assets/birthplaces-'))")
+        city_requests = []
+        page.route("**/assets/birthplaces-*.js", lambda route: city_requests.append(route))
         with page.expect_request("**/assets/birthplaces-*.js", timeout=5000):
             page.locator("#arrival-birth-date").focus()
-        page.locator("#arrival-birthplace").fill("London")
-        page.locator("#arrival-listbox [role='option']").filter(has_text="London").first.wait_for()
+        search = page.locator("#arrival-birthplace")
+        search.fill("London")
+        options = page.locator("#arrival-listbox [role='option']")
+        options.filter(has_text="London, England, GB").first.wait_for(timeout=4000)
+        options.filter(has_text="London, Ontario, CA").first.wait_for(timeout=4000)
+        assert len(city_requests) == 1
+        search.fill("Coventry")
+        assert not options.filter(has_text="Coventry,").count()
+        city_requests.pop().continue_()
+        options.filter(has_text="Coventry,").first.wait_for(timeout=10000)
+        assert not city_requests
         print(f"{width}x{height}: {rate:.1f} FPS, single render, pause/resume and city lookup OK")
     finally:
         ctx.close()

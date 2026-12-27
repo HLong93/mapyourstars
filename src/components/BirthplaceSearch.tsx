@@ -28,6 +28,22 @@ let cachedIndex: IndexedPlace[] | null = null;
 let cachedIndexPromise: Promise<IndexedPlace[]> | null = null;
 let prefetchAttempted = false;
 
+declare const __PRIORITY_PLACES__: BirthplaceTuple[];
+let priorityIndex: IndexedPlace[] | null = null;
+
+function indexPlace(tuple: BirthplaceTuple): IndexedPlace {
+  const [name, admin1, countryCode] = tuple;
+  const nameLower = name.toLowerCase();
+  return {
+    tuple,
+    nameLower,
+    searchKey: admin1
+      ? [nameLower, admin1.toLowerCase(), countryCode.toLowerCase()].join(' ')
+      : [nameLower, countryCode.toLowerCase()].join(' '),
+    displayLabel: [name, admin1, countryCode].filter(Boolean).join(', '),
+  };
+}
+
 function buildIndexNonBlocking(raw: BirthplaceTuple[]): Promise<IndexedPlace[]> {
   const total = raw.length;
   const out = new Array<IndexedPlace>(total);
@@ -42,22 +58,7 @@ function buildIndexNonBlocking(raw: BirthplaceTuple[]): Promise<IndexedPlace[]> 
       while (cursor < total) {
         const end = Math.min(cursor + CHUNK_SIZE, total);
         for (let i = cursor; i < end; i++) {
-          const tuple = raw[i];
-          const name = tuple[0];
-          const admin1 = tuple[1];
-          const countryCode = tuple[2];
-          const displayLabel = admin1
-            ? `${name}, ${admin1}, ${countryCode}`
-            : `${name}, ${countryCode}`;
-          const nameLower = name.toLowerCase();
-          out[i] = {
-            tuple,
-            nameLower,
-            searchKey: admin1
-              ? `${nameLower} ${admin1.toLowerCase()} ${countryCode.toLowerCase()}`
-              : `${nameLower} ${countryCode.toLowerCase()}`,
-            displayLabel,
-          };
+          out[i] = indexPlace(raw[i]);
         }
         cursor = end;
 
@@ -231,9 +232,10 @@ export function BirthplaceSearch({
 
   // Prefix-prioritized, multi-token tolerant search across 22,926 places (<1ms)
   const matches = useMemo(() => {
-    if (!index) return [];
     const trimmed = query.trim().toLowerCase();
-    if (!trimmed) return index.slice(0, 8);
+    if (!trimmed) return index?.slice(0, 8) ?? [];
+    if (!index && (!isOpen || trimmed.length < 2)) return [];
+    const available = index ?? (priorityIndex ??= __PRIORITY_PLACES__.map(indexPlace));
 
     const normalized = trimmed.replace(/,\s*/g, ' ').replace(/\s+/g, ' ');
     const tokens = normalized.split(' ').filter(Boolean);
@@ -246,9 +248,10 @@ export function BirthplaceSearch({
     const wordHits: IndexedPlace[] = [];
     const containsHits: IndexedPlace[] = [];
 
-    for (let i = 0; i < index.length; i++) {
-      const item = index[i];
+    for (let i = 0; i < available.length; i++) {
+      const item = available[i];
       const nameLower = item.nameLower;
+      if (!index && !nameLower.startsWith(primaryToken)) continue;
 
       if (!isMultiToken) {
         if (nameLower === normalized) {
@@ -284,7 +287,7 @@ export function BirthplaceSearch({
     }
 
     return [...exactHits, ...prefixHits, ...wordHits, ...containsHits].slice(0, limit);
-  }, [index, query]);
+  }, [index, query, isOpen]);
 
   const choosePlace = (item: IndexedPlace) => {
     const [name, admin1, countryCode, lat, lon, tz] = item.tuple;
@@ -424,38 +427,6 @@ export function BirthplaceSearch({
               role="listbox"
               className="search-dropdown folio-scroll"
             >
-              {isLoadingPlaces && (
-                <div
-                  className="search-empty search-loading-pill"
-                  role="status"
-                  aria-live="polite"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    color: 'var(--brass)',
-                    fontSize: '12px',
-                  }}
-                >
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      width: '6px',
-                      height: '6px',
-                      borderRadius: '999px',
-                      backgroundColor: 'var(--brass)',
-                      opacity: 0.85,
-                      flexShrink: 0,
-                    }}
-                  />
-                  <span>Loading 22,926 places…</span>
-                </div>
-              )}
-              {loadFailed && !index && (
-                <div className="search-empty" role="status">
-                  Couldn’t load the city list. Reload the page or choose Enter coordinates above.
-                </div>
-              )}
               {!isLoadingPlaces && index && matches.length === 0 && (
                 <div className="search-empty">
                   No town matched “{query}”. Switch to Enter coordinates above to type latitude
@@ -481,6 +452,38 @@ export function BirthplaceSearch({
                   </button>
                 );
               })}
+              {isLoadingPlaces && (
+                <div
+                  className="search-empty search-loading-pill"
+                  role="status"
+                  aria-live="polite"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    color: 'var(--brass)',
+                    fontSize: '12px',
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: '6px',
+                      height: '6px',
+                      borderRadius: '999px',
+                      backgroundColor: 'var(--brass)',
+                      opacity: 0.85,
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span>Searching all 22,926 places…</span>
+                </div>
+              )}
+              {loadFailed && !index && (
+                <div className="search-empty" role="status">
+                  Couldn’t load the full city list. Reload the page or choose Enter coordinates above.
+                </div>
+              )}
             </div>
           )}
 
