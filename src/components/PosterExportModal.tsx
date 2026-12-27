@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { reportPosterExport } from '../lib/siteEvents';
 import type {
   Angle,
   BirthInput,
@@ -484,6 +485,7 @@ export function PosterExportModal({
       link.click();
     }
 
+    reportPosterExport();
     setDownloaded(true);
     setShareFeedback(null);
     window.setTimeout(() => setDownloaded(false), 2600);
@@ -504,6 +506,7 @@ export function PosterExportModal({
         const blob = await canvasToPngBlob(canvas);
         if (blob) {
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          reportPosterExport();
           setCopiedState('copied');
           setShareFeedback('Copied 1080×1920 PNG to clipboard — paste straight into Stories or DM.');
           window.setTimeout(() => setCopiedState('idle'), 2800);
@@ -553,6 +556,7 @@ export function PosterExportModal({
             text: shareText,
             files: [file],
           });
+          reportPosterExport();
           setShareFeedback('Shared 1080×1920 card.');
           return;
         }
