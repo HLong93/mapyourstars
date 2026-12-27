@@ -57,8 +57,20 @@ def check(browser, url, width, height):
         page.add_init_script(METER)
         # External fonts and telemetry are unrelated to the rendering loop.
         page.route("https://**/*", lambda route: route.abort())
-        page.goto(url, wait_until="domcontentloaded")
+        # Hold the interactive CSS. The static home page must paint first.
+        pending = []
+        page.route("**/assets/index-*.css", lambda route: pending.append(route))
+        page.goto(url, wait_until="commit")
+        page.wait_for_function("performance.getEntriesByName('first-contentful-paint').length > 0", timeout=10000)
+        assert page.locator(".mys-mono-page h1").is_visible(), "Home page cannot paint before the CSS arrives"
+        assert len(pending) == 1
+        pending.pop().continue_()
+        page.locator(".arrival-form").wait_for(state="visible")
+        assert page.evaluate("!!document.querySelector('link[data-app-styles]')?.sheet")
         page.wait_for_function("frameMeter.stopped || frameMeter.times.length >= 40", polling=80, timeout=20000)
+        assert not pending, "Interactive CSS requested twice"
+        assert not page.evaluate("""performance.getEntriesByType('resource')
+            .some(entry => entry.name.includes('/assets/planetPalettes-'))"""), "Extra palette request delays globe"
         meter = page.evaluate("frameMeter")
         assert meter["peak"] == 1, f"Rendered {meter['peak']} times in a single display frame"
         times = meter["times"][-30:]

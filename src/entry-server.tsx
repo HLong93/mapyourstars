@@ -123,7 +123,7 @@ function SsrTopNav({ activePath }: { activePath: string }) {
 function SsrHomeArrival() {
   return (
     <div className="mys-mono-page" data-theme="nocturne">
-      <style>{EDITORIAL_THEME_CSS}</style>
+      <style>{'html{font-size:14.5px;background:#050914}body{margin:0}' + EDITORIAL_THEME_CSS}</style>
       <SsrTopNav activePath="/" />
 
       <main className="mys-mono-main" style={{ maxWidth: '980px' }}>

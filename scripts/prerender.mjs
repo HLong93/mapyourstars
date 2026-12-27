@@ -120,7 +120,14 @@ function preloadGlobe(html) {
     if (!file) throw new Error('Missing globe chunk: ' + name);
     return '<link rel="modulepreload" crossorigin href="/assets/' + file + '" fetchpriority="low">';
   });
+  // The static home page has its own inline styles. Fetch the interactive
+  // stylesheet immediately, without making first paint wait for it.
+  const sheet = html.match(/<link rel="stylesheet" crossorigin href="(\/assets\/index-[^"]+\.css)">/);
+  if (!sheet) throw new Error('Missing home page stylesheet');
+  const styleHint = '<link rel="preload" as="style" crossorigin fetchpriority="high" data-app-styles href="' + sheet[1] + '">';
   return html
+    .replace(sheet[0], '')
+    .replace(/<meta charset=[^>]*>/i, (charset) => charset + '\n    ' + styleHint)
     .replace('<script type="module" crossorigin', '<script type="module" fetchpriority="high" crossorigin')
     .replace('</head>', () => hints.join('\n    ') + '\n  </head>');
 }
@@ -225,6 +232,9 @@ async function main() {
     const hasViteMainJs = /\/assets\/index-[^"]+\.js/.test(finalHtml);
     const pullsThreeVendor = /three-vendor/i.test(finalHtml);
 
+    if (route.path === '/' && !finalHtml.includes('data-app-styles')) {
+      errors.push('Home page is missing its stylesheet hint');
+    }
     if (!hasH1) errors.push(`${route.path}: missing <h1>`);
     if (!hasTitle) errors.push(`${route.path}: missing expected <title>`);
     if (!hasCanonical) errors.push(`${route.path}: missing canonical ${canonicalHref}`);

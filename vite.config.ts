@@ -27,7 +27,12 @@ export default defineConfig(({ isSsrBuild }) => ({
           if (normalizedId.includes('node_modules/three/')) {
             return 'three-vendor';
           }
-          if (normalizedId.includes('node_modules/astronomy-engine')) {
+          // The globe and non-3D charts share these tiny palettes. Deliver them
+          // with the shared astronomy bundle, never behind the texture queue.
+          if (
+            normalizedId.includes('node_modules/astronomy-engine') ||
+            normalizedId.endsWith('/src/data/planetPalettes.ts')
+          ) {
             return 'astronomy';
           }
           if (normalizedId.includes('src/data/birthplaces.json')) {
