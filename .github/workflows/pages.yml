@@ -30,6 +30,8 @@ jobs:
         run: npm ci --no-audit --no-fund --registry=https://registry.npmjs.org/ --replace-registry-host=always
       - name: Run unit tests
         run: npm test
+      - name: Test order reporting and the consented analytics gateway
+        run: node --test billing/order-events.test.mjs analytics/gateway.test.mjs
       - name: Typecheck and build
         run: npm run build
       - name: Check the site identity and public files
@@ -52,6 +54,12 @@ jobs:
           path: |
             dist/
             functions/
+            analytics/gateway.mjs
+            billing/catalog.mjs
+            billing/order-events.mjs
+            billing/payment.mjs
+            package.json
+            package-lock.json
             wrangler.toml
           if-no-files-found: error
           retention-days: 7
@@ -80,6 +88,14 @@ jobs:
           test -s dist/index.html
           test -s functions/api/_site/events.ts
           test -s wrangler.toml
+          test -s 'functions/api/pay/[[route]].js'
+          test -s 'functions/metrics/[[route]].js'
+          test -s analytics/gateway.mjs
+          test -s billing/payment.mjs
+          test -s billing/catalog.mjs
+          test -s billing/order-events.mjs
+      - name: Install locked Pages Functions dependencies
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/ --replace-registry-host=always
       - name: Install the Pages CLI
         run: npm install -g wrangler@4.177.0 --no-audit --no-fund
       - name: Confirm this is still the main branch head
@@ -120,7 +136,10 @@ jobs:
             if curl -fsSL --compressed --max-time 12 -H "Cache-Control: no-cache" "https://$PRODUCTION_DOMAIN/?release=$GITHUB_SHA&attempt=$n" -o "$RUNNER_TEMP/live.html" &&
               grep -Fq "$asset" "$RUNNER_TEMP/live.html" &&
               curl -fsSL --compressed --max-time 15 -H "Cache-Control: no-cache" "https://$PRODUCTION_DOMAIN$asset?release=$GITHUB_SHA&attempt=$n" -o "$RUNNER_TEMP/live.js" &&
-              cmp -s "$RUNNER_TEMP/live.js" "dist$asset"; then
+              cmp -s "$RUNNER_TEMP/live.js" "dist$asset" &&
+              curl -fsS --max-time 12 "https://$PRODUCTION_DOMAIN/api/pay/plan" -o "$RUNNER_TEMP/plan.json" &&
+              jq -e '.provider == "waffo" and .mode == "prod" and .ready == true and .keysBound == true and (.products | length > 0)' "$RUNNER_TEMP/plan.json" >/dev/null &&
+              test "$(curl -fsS --max-time 12 "https://$PRODUCTION_DOMAIN/metrics/healthy")" = ok; then
               echo "Verified https://$PRODUCTION_DOMAIN/ for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
@@ -129,5 +148,5 @@ jobs:
             sha256sum "dist$asset" "$RUNNER_TEMP/live.js" || true
             sleep 5
           done
-          echo "::error::The expected JavaScript bundle is not yet live at https://$PRODUCTION_DOMAIN/"
+          echo "::error::Could not verify the JavaScript bundle, checkout and analytics at https://$PRODUCTION_DOMAIN/"
           exit 1
