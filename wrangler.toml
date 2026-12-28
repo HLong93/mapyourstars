@@ -4,6 +4,7 @@ compatibility_date = "2026-01-01"
 pages_build_output_dir = "dist"
 
 [vars]
+WAFFO_CHECKOUT = '{"mode":"prod","store":"STO_55qchebRFTvnenUTArzrh9","merchant":"MER_5aV15AmPGUxXK2RrmrfbkR","products":{"couples":"PROD_0qMubkIl2AZNbMX6A6fYOZ","circle_birthday":"PROD_2mYfFsK8kO7TDeGb9OrwUW","couples_birthday":"PROD_4CRr80htixYqIEwYokNF9Z","personal_birthday":"PROD_6ezHBTk48z4mFLgcucvXTy","circle":"PROD_2vASB9pmE9tVLa8tEviLzO","personal":"PROD_1kOoWDqX4nma5siS85qfgg"},"origin":"https://mapyourstars.com","webhookVerified":true,"open":true}'
 PUBLIC_SITE_URL = "https://mapyourstars.com"
 
 # Shipsite resolves the production database ID in the owner's account.
