@@ -1,5 +1,5 @@
 import {useBilling, refreshBilling} from './billing';
-import {saveDraft, forgetDraft} from './lib/handoff';
+import {saveDraft, updateDraft, forgetDraft} from './lib/handoff';
 import {loadEdition, validBirth, type EditionDraft} from './lib/edition';
 import {
   lazy,
@@ -519,9 +519,9 @@ export function App() {
   }), [birthInput, activePresetId, preferEarlierDst, birthdayYear, birthdayFocus, deltaMinutes, readerCompanions, activeIndex]);
   useEffect(() => {
     if (remember && canReadBirth && billing.access.length) {
-      try { saveDraft(handoff); } catch { setRemember(false); }
+      try { if (!updateDraft(handoff)) setRemember(false); } catch { setRemember(false); }
     }
-  }, [remember, handoff, canReadBirth, billing.access]);
+  }, [remember, handoff, canReadBirth, billing.access.length]);
   const clearDetails = () => {
     forgetDraft();
     setRemember(false);
