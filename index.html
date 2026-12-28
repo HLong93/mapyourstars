@@ -47,6 +47,9 @@
         max-height: 45dvh;
         overflow: auto;
       }
+      body:has([role='dialog'][aria-modal='true']:not([hidden]):not([aria-hidden='true'])) > aside[aria-label='Optional analytics'] {
+        display: none;
+      }
       body > aside[aria-label='Optional analytics'] p {
         margin: 0 0 10px !important;
       }
