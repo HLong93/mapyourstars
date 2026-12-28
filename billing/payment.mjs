@@ -71,10 +71,25 @@ export async function payment(req,env){
   const grants=installed?(await db.prepare(orders).bind(scope,owner,Date.now()).all()).results:[]
   const active=[...new Set(grants.map(g=>g.sku))]
   const credits=grants.filter(g=>g.sku==='csv').reduce((sum,g)=>sum+5-g.used,0)
+  const tiers=['personal','couples','circle']
+  const highest=Math.max(-1,...active.map(g=>tiers.indexOf(g.split('_')[0])))
+  const birthday=active.some(g=>g.endsWith('_birthday'))
+  const access=Object.keys(prices).filter(sku=>
+    tiers.indexOf(sku.split('_')[0])<=highest && (!sku.endsWith('_birthday') || birthday))
   if(req.method==='GET'){
     const products=enabled?catalog:[]
-    return reply({ready:enabled,keysBound:bound,mode:installed?config.mode:'setup',project:env.SHIPSITE_PROJECT_ID,
-      products,grants:active,credits,active:!!active.length,plan:active[0]||'free'})
+    const receipt=req.headers.get('X-Checkout-Ref')
+    let receiptStatus
+    if(receipt && installed && /^[a-f0-9-]{36}$/.test(receipt)){
+      const row=await db.prepare(`SELECT i.ref,
+        EXISTS(SELECT 1 FROM waffo_entries e WHERE e.ref=i.ref AND e.kind='refund.succeeded') AS refunded,
+        EXISTS(SELECT 1 FROM waffo_entries e WHERE e.ref=i.ref AND e.kind='order.completed') AS paid
+        FROM waffo_intents i WHERE i.ref=? AND i.owner=? AND i.scope=?`).bind(receipt,owner,scope).first()
+      receiptStatus=!row?'unknown':row.refunded?'refunded':
+        grants.some(g=>g.ref===receipt)?'confirmed':row.paid?'expired':'pending'
+    }
+    return reply({receiptStatus,ready:enabled,keysBound:bound,mode:installed?config.mode:'setup',project:env.SHIPSITE_PROJECT_ID,
+      products,access,grants:active,credits,active:!!active.length,plan:active[0]||'free'})
   }
   if(!installed)return error('not_ready',503)
   let body
@@ -88,7 +103,9 @@ export async function payment(req,env){
   }
   const sku=body?.sku
   if(!enabled || !catalog.includes(sku))return error('not_ready',503)
-  if(active.includes(sku)&&sku!=='csv')return error('already_owned',409)
+  if(access.includes(sku))return error('already_owned',409)
+  // Existing owners are entitled to upgrade credit. Never submit a second full-price checkout.
+  if(active.length)return error('upgrade_credit',409)
   const product=config.products[sku],ref=crypto.randomUUID()
   await db.prepare('INSERT INTO waffo_intents(ref,scope,owner,sku,product,cents,created) VALUES(?,?,?,?,?,?,?)').bind(ref,scope,owner,sku,product,prices[sku],Date.now()).run()
   const client=new WaffoPancake({merchantId:config.merchant,privateKey:env.WAFFO_PRIVATE_KEY,environment:config.mode})
@@ -97,6 +114,6 @@ export async function payment(req,env){
     orderMerchantExternalId:ref,metadata:{site,sku,product}})
   const target=new URL(response.checkoutUrl)
   if(target.origin!=='https://pancake.waffo.ai'||target.username||target.password)return error('invalid_checkout',502)
-  return reply({redirect:target.href},200,{'Set-Cookie':'__Host-waffo='+session+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=34560000'})
+  return reply({redirect:target.href,ref},200,{'Set-Cookie':'__Host-waffo='+session+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=34560000'})
  }catch{return error('temporarily_unavailable',503)}
 }

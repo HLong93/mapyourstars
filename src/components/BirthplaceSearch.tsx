@@ -138,6 +138,7 @@ interface BirthplaceSearchProps {
   idPrefix: string;
   value: SelectedBirthplace;
   onSelect: (place: SelectedBirthplace) => void;
+  onTyping?: () => void;
   label?: string;
   compact?: boolean;
   showCoordsMeta?: boolean;
@@ -157,6 +158,7 @@ export function BirthplaceSearch({
   idPrefix,
   value,
   onSelect,
+  onTyping,
   label = 'Birthplace',
   compact = false,
   showCoordsMeta = true,
@@ -301,11 +303,11 @@ export function BirthplaceSearch({
   const applyManual = () => {
     const latNum = Number(manualLat);
     const lonNum = Number(manualLon);
-    if (!Number.isFinite(latNum) || latNum < -90 || latNum > 90) {
+    if (!manualLat.trim() || !Number.isFinite(latNum) || latNum < -90 || latNum > 90) {
       setManualError('Latitude must be between -90 and 90.');
       return;
     }
-    if (!Number.isFinite(lonNum) || lonNum < -180 || lonNum > 180) {
+    if (!manualLon.trim() || !Number.isFinite(lonNum) || lonNum < -180 || lonNum > 180) {
       setManualError('Longitude must be between -180 and 180.');
       return;
     }
@@ -384,6 +386,7 @@ export function BirthplaceSearch({
               }}
               onChange={(e) => {
                 ensureLoaded();
+                onTyping?.();
                 setQuery(e.target.value);
                 setIsOpen(true);
                 setActiveIdx(0);

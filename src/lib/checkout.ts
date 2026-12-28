@@ -113,6 +113,8 @@ export function formatPriceCents(cents: number): string {
  * Supports URL query param `?price=` and build-time `VITE_PRICE_VARIANT`.
  */
 export function resolvePriceVariant(): PriceVariant {
+  // Production checkout offers the fixed catalog price. Preview links must not advertise a different total.
+  if (import.meta.env.PROD) return 'standard';
   if (typeof window !== 'undefined') {
     try {
       const params = new URLSearchParams(window.location.search);

@@ -1,3 +1,4 @@
+import {EditionProfiles, type EditionProfilesProps} from './EditionProfiles';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -57,6 +58,7 @@ import { RelocatedWheel } from './RelocatedWheel';
 import '../styles/monograph.css';
 
 export interface MonographReaderProps {
+  profiles?: EditionProfilesProps;
   open: boolean;
   onClose: () => void;
   initialChapter?: number;
@@ -1034,6 +1036,7 @@ export function MonographReader({
   birthdayCities,
   coupleResults,
   partnerLabel,
+  profiles,
   isUnlocked,
   unlockedTier = null,
   hasBirthdayAddon = false,
@@ -1210,6 +1213,7 @@ export function MonographReader({
         </div>
       </header>
 
+      {profiles && <EditionProfiles {...profiles} />}
       {/* Chapter Jump Bar (Hidden in @media print) */}
       <nav className="monograph-toc" aria-label="Monograph table of contents">
         {CHAPTER_NAV.map((ch) => {
@@ -2169,6 +2173,20 @@ export function MonographReader({
                       </div>
                     </div>
 
+                    {hasBirthdayAddon && top5Birthday.length > 0 && (
+                      <section className="birthday-sheet">
+                        <h3>Birthday add-on · Your local return times</h3>
+                        <p className="monograph-prose">Use the local calendar date in each destination. All five entries mark the same instant as the UTC time above.</p>
+                        <table className="monograph-table">
+                          <thead><tr><th>Destination</th><th>Local solar return</th></tr></thead>
+                          <tbody>{top5Birthday.map(({city}) => (
+                            <tr key={city.id}><td>{city.name}</td><td>{new Intl.DateTimeFormat('en-US', {
+                              timeZone:city.tz, dateStyle:'medium', timeStyle:'long',
+                            }).format(new Date(solarReturn.returnUtcIso))}</td></tr>
+                          ))}</tbody>
+                        </table>
+                      </section>
+                    )}
                     {top5Birthday[0] && (
                       <RegionalStarMapPlate
                         city={top5Birthday[0].city}
@@ -2397,6 +2415,19 @@ export function MonographReader({
                     rest on practical research, community ties, and qualified professional counsel.
                   </p>
                 </aside>
+              </section>
+              <section className="monograph-chapter edition-shortlist">
+                <h2 className="monograph-chapter__title">Your city comparison</h2>
+                <p className="monograph-prose">The three highest-ranked places for {chartLabel}, compared by theme. Choose the theme that matters most to you, then check how well it fits your daily routine.</p>
+                {top20.slice(0,3).map((r, i) => (
+                  <div key={r.city.id}>
+                    <h3>{i+1}. {r.city.name}, {r.city.country}</h3>
+                    <p>Overall {r.overallScore} · Career {r.scores.Career} · Love {r.scores.Love} · Peace {r.scores.Peace} · Nomad {r.scores.Nomad}</p>
+                    <p>{r.city.tagline}</p>
+                    <p>{['What would an ordinary weekday here feel like?', 'Which local connections could you build before a visit?', 'What would you want to test on a short stay?'][i]}</p>
+                    <hr />
+                  </div>
+                ))}
               </section>
             </>
           )}

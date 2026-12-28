@@ -1662,3 +1662,28 @@
     border-bottom-color: #ddd3c2 !important;
   }
 }
+
+.edition-tools { flex:none; background:var(--mg-toolbar-bg); border-bottom:1px solid var(--mg-toolbar-border); padding:7px 14px; color:var(--mg-toolbar-ink); }
+.edition-choices { display:flex; align-items:center; gap:8px; overflow:auto; font-size:12px; }
+.edition-choices > * { flex:none; white-space:nowrap; }
+.edition-choices button { min-height:34px; max-width:190px; text-overflow:ellipsis; overflow:hidden; display:block; }
+.edition-choices [aria-pressed="true"] { border-color:var(--mg-bronze-bright); background:rgba(212,168,95,.17); }
+.edition-edit { position:fixed; inset:0; z-index:20; background:rgba(4,8,17,.83); display:flex; align-items:safe center; justify-content:center; overflow:auto; padding:12px; }
+.edition-panel { width:min(100%,460px); border:1px solid var(--mg-toolbar-border); background:var(--mg-toolbar-bg); color:var(--mg-toolbar-ink); border-radius:18px; padding:22px; display:grid; gap:14px; }
+.edition-panel label { display:grid; gap:4px; font-size:13px; }
+.edition-panel p { font-size:13px; line-height:1.5; }
+.edition-panel .search-dropdown { max-height:195px; }
+.edition-panel .obs-input { min-height:42px; min-width:0; }
+.birthday-sheet { margin:1em 0; break-inside:avoid; }
+.birthday-sheet td { white-space:normal; }
+.edition-shortlist > div { break-inside:avoid; margin-top:1.3rem; line-height:1.55; }
+.edition-shortlist h3 { font-size:1.12rem; margin-bottom:.5rem; }
+.edition-shortlist hr { margin:1.6rem 0 0; border:none; border-top:1px solid var(--mg-rule-strong); }
+@media print {
+  :root, html, body { color-scheme:light !important; background:#fff !important; }
+  @page { background:#fff; }
+  .edition-shortlist > div { font-size:10pt; padding-top:1.5mm; }
+  .edition-shortlist p { margin-block:1.8mm; }
+  .edition-shortlist hr { margin-top:10mm; }
+  .monograph-standalone, .monograph-scroll, .monograph-book { background:white !important; }
+}

@@ -1372,8 +1372,7 @@ export function GroupTripModal({
               ) : (
                 <>
                   <p className="sync-box__copy">
-                    Create a personalized dedication link to gift a Celestial Monograph edition to a
-                    partner, sibling, or best friend—100% client-side, zero account needed.
+                    Create a private dedication for a partner, sibling or friend. Send the printed book or PDF separately. Your purchase stays in this browser.
                   </p>
                   <div className="field field--compact">
                     <label className="field__label" htmlFor="gt-gift-to">
