@@ -1,0 +1,118 @@
+.home-languages, .language-hint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  font: 500 1rem/1.4 var(--font-sans);
+  pointer-events: auto;
+}
+.home-languages a, .language-hint a, .language-hint button, .localized-footer > a, .localized-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.home-languages a { text-decoration: none; }
+.home-languages a[aria-current], .home-languages a:hover { color: var(--brass); text-decoration: underline; }
+.language-hint {
+  width: fit-content;
+  max-width: 100%;
+  margin: 12px 0;
+  padding-left: 14px;
+  background: var(--bg-panel);
+  color: var(--brass-bright);
+  border: 1px solid var(--border-brass);
+  flex-wrap: nowrap;
+}
+.language-hint button {
+  background: none;
+  border: 0;
+  font-size: 1.5rem;
+  justify-content: center;
+  min-width: 44px;
+}
+.localized-home {
+  width: min(1180px, 88%);
+  margin: auto;
+  font-size: 1.16rem;
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+.localized-header, .localized-footer, .localized-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+.localized-header, .localized-footer {
+  justify-content: space-between;
+  padding: 16px 0;
+}
+.localized-header { border-bottom: 1px solid var(--border-brass); }
+.localized-brand { font: 600 1.55rem var(--font-display); color: var(--ink-primary); text-decoration: none; }
+.localized-hero, .localized-features, .localized-spread {
+  display: grid;
+  gap: clamp(24px, 4vw, 64px);
+}
+.localized-hero {
+  grid-template-columns: 1.15fr 1fr;
+  align-items: center;
+  padding-block: clamp(38px, 5vw, 80px);
+  font-size: 1.34rem;
+}
+.localized-home :is(h1,h2,h3) {
+  color: var(--ink-primary);
+  font: 500 1em/1.12 var(--font-display);
+  text-wrap: balance;
+  margin: 0 0 0.55em;
+}
+.localized-home h1 { font-size: clamp(2.55rem, 4.3vw, 4.65rem); letter-spacing: -0.03em; }
+.localized-home h2 { font-size: clamp(2rem, 2.8vw, 3rem); }
+.localized-home h3 { font: 500 1.6rem/1.25 var(--font-serif); }
+.localized-home p { margin: 0 0 1.25em; max-width: 65ch; }
+.localized-actions { font-size: 1.09rem; }
+.atlas-link {
+  display: inline-block;
+  background: var(--accent-btn-bg);
+  color: var(--accent-btn-ink);
+  padding: 13px 20px;
+  border-radius: 5px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.atlas-link:hover { background: var(--accent-btn-hover); }
+.localized-home small, .localized-disclaimer, .localized-footer { font-size: 1rem; color: var(--ink-muted); }
+.localized-home small { display: block; margin-top: 12px; }
+.localized-home .localized-disclaimer { margin: 24px 0 0; }
+.atlas-illustration { position: relative; color: var(--brass); aspect-ratio: 1; }
+.atlas-illustration::before {
+  content: '';
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  background: url('/textures/earth-blue-marble.webp') center / cover;
+  box-shadow: inset 8px 5px 12px #9ad7fc88, inset -48px -28px 70px 8px #020717, 0 0 50px #266ca64d;
+}
+.atlas-illustration svg { position: relative; display: block; width: 100%; opacity: .8; }
+.localized-home section, .localized-footer { border-top: 1px solid var(--border-brass); }
+.localized-home section { padding-block: clamp(36px, 5vw, 72px); }
+.localized-features { grid-template-columns: repeat(3, 1fr); margin-top: 32px; }
+.localized-features p { margin: 0; }
+.localized-spread { grid-template-columns: 2fr 3fr; }
+.localized-home ol { padding-left: 1.4em; margin: 0; }
+.localized-home li { padding-left: 8px; }
+.localized-home li + li { margin-top: 14px; }
+.localized-home li::marker, .localized-faq summary::marker { color: var(--brass); }
+.localized-faq details { border-bottom: 1px solid var(--border-subtle); }
+.localized-faq summary { padding: 16px 0; cursor: pointer; }
+.localized-faq h3 { display: inline; font-size: 1.43rem; }
+.localized-footer { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+@media (max-width: 800px) {
+  .localized-hero, .localized-features, .localized-spread { grid-template-columns: 1fr; }
+  .localized-hero { font-size: 1.18rem; }
+  .atlas-illustration { width: min(80%, 340px); justify-self: center; }
+  .localized-header { padding: 10px 0; }
+  .localized-actions { gap: 6px 20px; }
+  .home-languages { font-size: 16px; }
+  .localized-home h2 { margin-bottom: 0; }
+}

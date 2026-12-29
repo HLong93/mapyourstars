@@ -39,8 +39,24 @@
     if (attempt === 0) loader.onerror = () => window.setTimeout(() => loadTag(1), 1800);
     document.head.append(loader);
   }
+  // Match the document, not the visitor's preferred language. Consent rules
+  // and the shared choice across the origin are identical in all languages.
+  const copy = {
+    es: {
+      label: 'Analítica opcional', settings: 'Ajustes de analítica', allow: 'Permitir', decline: 'Rechazar',
+      prompt: '¿Permites que Google Analytics cuente las visitas y el uso de las herramientas y que Microsoft Clarity registre interacciones con datos ocultos para crear mapas de calor y reproducir sesiones? Ambos usan cookies de analítica. Puedes cambiar tu elección aquí cuando quieras.',
+    },
+    de: {
+      label: 'Optionale Analyse', settings: 'Analyse-Einstellungen', allow: 'Zulassen', decline: 'Ablehnen',
+      prompt: 'Darf Google Analytics Besuche und die Nutzung der Tools zählen? Darf Microsoft Clarity Interaktionen mit maskierten Daten für Heatmaps und Sitzungswiedergaben aufzeichnen? Beide nutzen Analyse-Cookies. Sie können Ihre Wahl hier jederzeit ändern.',
+    },
+  }[document.documentElement?.lang] ?? {
+    label: 'Optional analytics', settings: 'Analytics settings', allow: 'Allow', decline: 'Decline',
+    prompt: 'Allow Google Analytics to count visits and tool use, and Microsoft Clarity to record masked interactions for heatmaps and replay? Both use analytics cookies. You can change this here anytime.',
+  };
   const panel = document.createElement('aside');
-  panel.setAttribute('aria-label', 'Optional analytics');
+  panel.className = 'analytics-choice';
+  panel.setAttribute('aria-label', copy.label);
   panel.style.cssText = 'position:fixed;bottom:12px;left:12px;max-width:min(320px,calc(100vw - 24px));box-sizing:border-box;z-index:2147483646;background:#172029;color:#fff;border-radius:10px;font:13px/1.5 system-ui;box-shadow:0 2px 12px #0002';
   function button(label, action) {
     const el = document.createElement('button');
@@ -93,15 +109,15 @@
       location.reload();
       return;
     }
-    button('Analytics settings', promptChoice);
+    button(copy.settings, promptChoice);
   }
   function promptChoice() {
     const p = document.createElement('p');
     p.style.cssText = 'margin:12px;color:inherit;font:inherit';
-    p.textContent = 'Allow Google Analytics to count visits and tool use, and Microsoft Clarity to record masked interactions for heatmaps and replay? Both use analytics cookies. You can change this here anytime.';
+    p.textContent = copy.prompt;
     panel.replaceChildren(p);
-    button('Allow', () => choose(true));
-    button('Decline', () => choose(false));
+    button(copy.allow, () => choose(true));
+    button(copy.decline, () => choose(false));
   }
   document.body.append(panel);
   let saved;

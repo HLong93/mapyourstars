@@ -1,5 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { parseRoute } from './src/lib/appRoutes';
+import { translatedHome } from './src/seo/homeLocales';
 import places from './src/data/birthplaces.json';
 import destinations from './src/data/relocationCities.json';
 
@@ -12,7 +14,33 @@ const priorityNames = new Set([
 const priorityPlaces = places.filter(([name]) => priorityNames.has(name));
 
 export default defineConfig(({ isSsrBuild }) => ({
-  plugins: [react()],
+  // Preview must serve only the generated documents, just like Pages with
+  // a top-level 404.html. In dev, use the template for known React pages only.
+  appType: 'mpa',
+  plugins: [react(), {
+    name: 'mapyourstars-dev-pages',
+    configurePreviewServer(server) {
+      // Match Pages' directory redirects for existing slashless atlas links.
+      server.middlewares.use((req, res, next) => {
+        const url = req.url ?? '';
+        const path = url.split('?')[0];
+        if (!path.endsWith('/') && (parseRoute(path) || translatedHome(path) || path === '/privacy' || path === '/terms')) {
+          res.writeHead(308, { Location: `${path}/${url.slice(path.length)}` });
+          res.end();
+          return;
+        }
+        next();
+      });
+    },
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        const path = req.url?.split('?')[0];
+        if (path && (parseRoute(path) || translatedHome(path))) req.url = '/index.html';
+        if (path === '/privacy/' || path === '/terms/') req.url = path + 'index.html';
+        next();
+      });
+    },
+  }],
   define: { __PRIORITY_PLACES__: JSON.stringify(priorityPlaces) },
   build: {
     outDir: 'dist',

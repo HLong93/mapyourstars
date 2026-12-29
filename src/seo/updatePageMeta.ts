@@ -5,6 +5,15 @@ export function updatePageMeta(route: string) {
   if (!meta) return;
   const head = document.head;
   document.title = meta.title;
+  document.documentElement.lang = meta.lang ?? 'en';
+  head.querySelectorAll('link[rel="alternate"][hreflang]').forEach(link => link.remove());
+  for (const { hreflang, href } of meta.alternates ?? []) {
+    const link = document.createElement('link');
+    link.rel = 'alternate';
+    link.hreflang = hreflang;
+    link.href = href;
+    head.appendChild(link);
+  }
   head.querySelector('link[rel="canonical"]')?.setAttribute('href', meta.canonical);
   for (const [name, value] of Object.entries({
     description: meta.description,

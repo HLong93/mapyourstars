@@ -68,6 +68,7 @@ import {
   type StudioTheme,
 } from './components/TopBar';
 import { ArrivalHero } from './components/ArrivalHero';
+import { isAppLink, parseRoute, TOOL_SLUG_SET } from './lib/appRoutes';
 import type {
   CompanionProfile,
   ContinentFilter,
@@ -150,36 +151,6 @@ const THEME_STORAGE_KEY = 'mapyourstars_theme_v3';
 
 const GROUP_COLORS = ['#82BFC6', '#D48A9A', '#9A8CC9'];
 
-const PLANET_SLUG_SET = new Set([
-  'sun-line',
-  'moon-line',
-  'mercury-line',
-  'venus-line',
-  'mars-line',
-  'jupiter-line',
-  'saturn-line',
-  'uranus-line',
-  'neptune-line',
-  'pluto-line',
-  'chiron-line',
-  'north-node-line',
-]);
-
-const TOOL_SLUG_SET = new Set([
-  'relocation-chart-calculator',
-  'birthday-solar-return-map',
-  'astrocartography-for-love',
-  'couples-astrocartography',
-  'best-places-to-live-astrology',
-]);
-
-const CELEBRITY_SLUG_SET = new Set([
-  'taylor-swift',
-  'albert-einstein',
-  'princess-diana',
-  'frida-kahlo',
-]);
-
 const VALID_PLANETS: ReadonlySet<Planet> = new Set([
   'Sun',
   'Moon',
@@ -194,28 +165,6 @@ const VALID_PLANETS: ReadonlySet<Planet> = new Set([
   'Chiron',
   'NorthNode',
 ]);
-
-function parseRoute(pathname: string): AppRoute {
-  const clean = pathname.split('?')[0].split('#')[0];
-  const normalized = clean.replace(/\/+$/, '') || '/';
-  if (normalized === '/how-to-read-astrocartography-map') return normalized;
-  if (normalized === '/sample-report') return normalized;
-  if (normalized === '/methodology') return normalized;
-  if (normalized === '/lines') return normalized;
-  if (normalized === '/celebrities') return normalized;
-  if (normalized.startsWith('/lines/')) {
-    const slug = normalized.slice('/lines/'.length);
-    if (PLANET_SLUG_SET.has(slug)) return normalized as AppRoute;
-  }
-  if (normalized.startsWith('/celebrities/')) {
-    const slug = normalized.slice('/celebrities/'.length);
-    if (CELEBRITY_SLUG_SET.has(slug)) return normalized as AppRoute;
-  }
-  if (normalized.startsWith('/') && TOOL_SLUG_SET.has(normalized.slice(1))) {
-    return normalized as AppRoute;
-  }
-  return '/';
-}
 
 function presetToBirthInput(preset: (typeof CELEBRITY_PRESETS)[number]): BirthInput {
   return {
@@ -320,10 +269,8 @@ function decodeSyncFragment(hash: string): SyncTravelerCompact[] | null {
   }
 }
 
-export function App() {
-  const [route, setRoute] = useState<AppRoute>(() =>
-    typeof window !== 'undefined' ? parseRoute(window.location.pathname) : '/',
-  );
+export function App({ initialRoute }: { initialRoute: AppRoute }) {
+  const [route, setRoute] = useState(initialRoute);
   const [globeStyle, setGlobeStyle] = useState<GlobeStyle>(loadSavedGlobeStyle);
   const lastDarkStyleRef = useRef<'cosmos' | 'orbit'>(
     globeStyle === 'orbit' ? 'orbit' : 'cosmos',
@@ -725,7 +672,8 @@ export function App() {
   // Browser history navigation sync
   useEffect(() => {
     const onPopState = () => {
-      setRoute(parseRoute(window.location.pathname));
+      const next = parseRoute(window.location.pathname);
+      if (next) setRoute(next);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -736,7 +684,7 @@ export function App() {
     const expected = route === '/' ? '/' : route + '/';
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     // First paint already has the correct head from the static export.
-    if (canonical && new URL(canonical.href).pathname === expected) return;
+    if (!import.meta.env.DEV && canonical && new URL(canonical.href).pathname === expected) return;
     let current = true;
     void import('./seo/updatePageMeta').then(({ updatePageMeta }) => {
       if (current) updatePageMeta(route);
@@ -767,8 +715,12 @@ export function App() {
 
   const navigate = useCallback(
     (nextTarget: string) => {
-      const [rawPath, rawSearch] = nextTarget.split('?');
-      const parsed = parseRoute(rawPath || '/');
+      const parsed = parseRoute(nextTarget);
+      if (!parsed || nextTarget.includes('#')) {
+        if (nextTarget.startsWith('/') && !nextTarget.startsWith('//')) window.location.assign(nextTarget);
+        return;
+      }
+      const rawSearch = nextTarget.split('?').slice(1).join('?');
       const publicPath = parsed === '/' ? parsed : parsed + '/';
       const fullUrl = rawSearch ? `${publicPath}?${rawSearch}` : publicPath;
       if (typeof window !== 'undefined' && `${window.location.pathname}${window.location.search}` !== fullUrl) {
@@ -2286,9 +2238,10 @@ export function App() {
           className="editorial-page-wrap"
           onClick={(e) => {
             const anchor = (e.target as HTMLElement | null)?.closest('a');
-            if (!anchor) return;
+            if (!anchor || e.defaultPrevented || e.button !== 0 || anchor.hasAttribute('download')) return;
+            if (anchor.target && anchor.target !== '_self') return;
             const href = anchor.getAttribute('href');
-            if (!href || !href.startsWith('/')) return;
+            if (!href || !isAppLink(href)) return;
             if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
             navigate(href);

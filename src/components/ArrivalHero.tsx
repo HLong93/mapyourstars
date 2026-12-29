@@ -14,6 +14,7 @@ import { CELEBRITY_PRESETS, PRESET_DISCLAIMER } from '../data/celebrityPresets';
 import { getCheckoutConfig, getPricingTiers } from '../lib/checkout';
 import { BirthplaceSearch, prefetchBirthplacesIndex, type SelectedBirthplace } from './BirthplaceSearch';
 import type { AppRoute } from './TopBar';
+import { HomeLanguages, LanguageHint } from './HomeLanguages';
 
 export type ChapterIntentId =
   | 'fresh-start'
@@ -229,7 +230,10 @@ export function ArrivalHero({
         {/* Floating editorial column on left while cloud-veiled 3D Earth + astrolabe ring dominate right 65%+ */}
         <div className="arrival-hero__foreground">
           <div className="arrival-hero__column" style={{ position: 'relative' }}>
+            <LanguageHint current="en" />
             <h1
+              id="home-title"
+              tabIndex={-1}
               className="arrival-hero__headline"
               style={{ fontSize: 'clamp(2.15rem, 3.45vw, 3.55rem)' }}
             >
@@ -821,6 +825,7 @@ export function ArrivalHero({
 
           {/* Section 4: Editorial Links & Colophon */}
           <footer className="arrival-footer">
+            <HomeLanguages current="en" />
             <div className="arrival-footer__links">
 <div style={{display:"flex",gap:"1rem",flexWrap:"wrap"}}><a href="/terms/">Terms &amp; refunds</a> <a href="/privacy/">Privacy</a> <a href="mailto:hello@mapyourstars.com">Support</a></div>
               <a

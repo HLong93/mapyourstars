@@ -1,8 +1,32 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://mapyourstars.com/</loc>
-    <lastmod>2026-04-15</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://mapyourstars.com/de/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/" />
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/es/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://mapyourstars.com/de/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/" />
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/de/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://mapyourstars.com/de/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/" />
+    <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>

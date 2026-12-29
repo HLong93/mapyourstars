@@ -1,4 +1,7 @@
 import type { AppRoute } from '../components/TopBar';
+import type { HOMES } from '../seo/homeLocales';
+
+type PagePath = AppRoute | (typeof HOMES)[number]['path'];
 
 const analyticsTags = {
   plausible: {
@@ -23,8 +26,8 @@ const endpoint = '/api/_site/events';
 const sessionKey = 'shipsite:analytics-visit';
 let installed = false;
 let consent: boolean | undefined;
-let currentPath: AppRoute | undefined;
-let reportedPath: AppRoute | undefined;
+let currentPath: PagePath | undefined;
+let reportedPath: PagePath | undefined;
 let firstView = true;
 let attemptId = '';
 let startedAt: number | undefined;
@@ -167,7 +170,7 @@ function reportView(): void {
   track('page_view', props);
 }
 
-export function pageView(path: AppRoute): void {
+export function pageView(path: PagePath): void {
   if (currentPath !== undefined && currentPath !== path) {
     finishJob('leave');
     startedAt = undefined;

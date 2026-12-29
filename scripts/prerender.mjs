@@ -33,7 +33,7 @@ function safeJsonLd(obj) {
 }
 
 function injectHeadMeta(templateHtml, meta, canonicalHref) {
-  let out = templateHtml;
+  let out = templateHtml.replace(/<html lang="[^"]+"/, `<html lang="${escapeAttr(meta.lang ?? 'en')}"`);
 
   // Replace <title>
   out = out.replace(
@@ -47,11 +47,12 @@ function injectHeadMeta(templateHtml, meta, canonicalHref) {
     () => `<meta name="description" content="${escapeAttr(meta.description)}" />`,
   );
 
-  // Replace <link rel="canonical" ...>
-  out = out.replace(
-    /<link\s+rel="canonical"[\s\S]*?\/?>/i,
-    () => `<link rel="canonical" href="${escapeAttr(canonicalHref)}" />`,
-  );
+  const links = [
+    `<link rel="canonical" href="${escapeAttr(canonicalHref)}" />`,
+    ...(meta.alternates ?? []).map(({ hreflang, href }) =>
+      `<link rel="alternate" hreflang="${escapeAttr(hreflang)}" href="${escapeAttr(href)}" />`),
+  ];
+  out = out.replace(/<link\s+rel="canonical"[\s\S]*?\/?>/i, () => links.join('\n    '));
 
   // Replace Open Graph tags
   out = out.replace(
@@ -135,11 +136,14 @@ function preloadGlobe(html) {
 function buildSitemapXml(routes) {
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
   ];
   for (const route of routes) {
     lines.push('  <url>');
     lines.push(`    <loc>${escapeHtml(route.canonical)}</loc>`);
+    for (const { hreflang, href } of route.alternates ?? []) {
+      lines.push(`    <xhtml:link rel="alternate" hreflang="${escapeAttr(hreflang)}" href="${escapeAttr(href)}" />`);
+    }
     lines.push(`    <lastmod>${escapeHtml(route.lastmod)}</lastmod>`);
     lines.push(`    <changefreq>${escapeHtml(route.changefreq)}</changefreq>`);
     lines.push(`    <priority>${escapeHtml(route.priority)}</priority>`);
@@ -231,7 +235,7 @@ async function main() {
     fs.writeFileSync(outPath, finalHtml, 'utf8');
 
     // Per-route strict checks
-    const hasH1 = /<h1[\s>][\s\S]*?<\/h1>/i.test(finalHtml);
+    const hasH1 = (finalHtml.match(/<h1[\s>]/gi) ?? []).length === 1;
     const hasTitle = finalHtml.includes(`<title>${escapeHtml(meta.title)}</title>`);
     const hasCanonical = finalHtml.includes(`rel="canonical" href="${escapeAttr(canonicalHref)}"`);
     const schemaCount = (finalHtml.match(/type="application\/ld\+json"/gi) ?? []).length;
@@ -242,7 +246,7 @@ async function main() {
     if (route.path === '/' && !finalHtml.includes('data-app-styles')) {
       errors.push('Home page is missing its stylesheet hint');
     }
-    if (!hasH1) errors.push(`${route.path}: missing <h1>`);
+    if (!hasH1) errors.push(`${route.path}: expected exactly one <h1>`);
     if (!hasTitle) errors.push(`${route.path}: missing expected <title>`);
     if (!hasCanonical) errors.push(`${route.path}: missing canonical ${canonicalHref}`);
     if (schemaCount < 1) errors.push(`${route.path}: missing application/ld+json`);
@@ -280,7 +284,7 @@ async function main() {
     errors.push('Failed to delete dist-ssr/');
   }
 
-  // Preserve SPA navigation, but never serve or cache the app shell as a missing JS/CSS chunk.
+  // The root 404 disables the Pages SPA fallback. Missing assets have a smaller error page.
   const assetDir = path.join(DIST_DIR, 'assets');
   const bundles = fs.readdirSync(assetDir).filter((file) => /\.(js|css)$/.test(file)).sort();
   fs.writeFileSync(path.join(assetDir, '404.html'), '<!doctype html><title>Asset not found</title>Asset not found\n');
@@ -290,7 +294,7 @@ async function main() {
   fs.appendFileSync(path.join(DIST_DIR, '_headers'), '\n' + cacheRules.join(''));
 
   // Verify required Cloudflare Pages public artifacts remain intact
-  for (const requiredFile of ['index.html', 'assets/404.html', '_redirects', '_headers', 'robots.txt', 'sitemap.xml']) {
+  for (const requiredFile of ['index.html', '404.html', 'assets/404.html', '_redirects', '_headers', 'robots.txt', 'sitemap.xml']) {
     const full = path.join(DIST_DIR, requiredFile);
     if (!fs.existsSync(full) || fs.statSync(full).size === 0) {
       errors.push(`Missing or empty required dist file: dist/${requiredFile}`);

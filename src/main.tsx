@@ -1,18 +1,38 @@
 import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import './styles/tokens.css';
 import './styles/app.css';
 import { App } from './App';
-import { installSiteEvents } from './lib/siteEvents';
+import './styles/localized-home.css';
+import { installSiteEvents, pageView } from './lib/siteEvents';
+import { parseRoute } from './lib/appRoutes';
+import { translatedHome } from './seo/homeLocales';
 
 installSiteEvents();
 
-function mount() {
+async function mount() {
   const rootEl = document.getElementById('root');
   if (!rootEl) return;
+  const home = translatedHome(location.pathname);
+  if (home) {
+    const { LocalizedHome } = await import('./pages/LocalizedHome');
+    const page = <LocalizedHome lang={home.lang} />;
+    if (rootEl.hasChildNodes()) {
+      hydrateRoot(rootEl, page);
+    } else {
+      // The development server has no prerendered document.
+      const { updatePageMeta } = await import('./seo/updatePageMeta');
+      updatePageMeta(home.path);
+      createRoot(rootEl).render(page);
+    }
+    pageView(home.path);
+    return;
+  }
+  const route = parseRoute(location.pathname);
+  if (!route) return;
   createRoot(rootEl).render(
     <StrictMode>
-      <App />
+      <App initialRoute={route} />
     </StrictMode>,
   );
 }

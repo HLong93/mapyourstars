@@ -43,40 +43,41 @@
     <!-- The optional analytics prompt can mount before React or its stylesheet.
          Give it the final position at first paint and keep the form and map controls clear. -->
     <style>
-      body > aside[aria-label='Optional analytics'] {
+      body > aside.analytics-choice {
         padding: 10px 12px;
         border: 1px solid #475569;
         box-shadow: 0 10px 30px #05091450 !important;
         max-height: 45dvh;
         overflow: auto;
       }
-      body:has([role='dialog'][aria-modal='true']:not([hidden]):not([aria-hidden='true'])) > aside[aria-label='Optional analytics'] {
+      body:has([role='dialog'][aria-modal='true']:not([hidden]):not([aria-hidden='true'])) > aside.analytics-choice {
         display: none;
       }
-      body > aside[aria-label='Optional analytics'] p {
+      body > aside.analytics-choice p {
         margin: 0 0 10px !important;
       }
-      body > aside[aria-label='Optional analytics'] button + button {
+      body > aside.analytics-choice button + button {
         margin-left: 8px;
       }
-      body > aside[aria-label='Optional analytics']:not(:has(p)) {
+      body > aside.analytics-choice:not(:has(p)) {
         padding: 0;
       }
-      body > aside[aria-label='Optional analytics'] {
+      body > aside.analytics-choice {
         left: auto !important;
         right: 12px;
       }
-      body:has(.studio-hud) > aside[aria-label='Optional analytics'] {
+      body:has(.studio-hud) > aside.analytics-choice {
         right: auto;
         left: 12px !important;
         bottom: calc(100px + env(safe-area-inset-bottom)) !important;
       }
       @media (max-width: 1023px) {
-        body > aside[aria-label='Optional analytics'] {
+        /* Only the atlas has a fixed topbar. Keep language links clear on translations. */
+        html[lang='en'] body > aside.analytics-choice {
           top: calc(var(--topbar-height, 58px) + 8px);
           bottom: auto !important;
         }
-        body:has(.studio-hud) > aside[aria-label='Optional analytics'] {
+        html[lang='en'] body:has(.studio-hud) > aside.analytics-choice {
           top: auto;
           bottom: calc(170px + env(safe-area-inset-bottom)) !important;
         }
@@ -132,6 +133,6 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-  <script async fetchpriority="low" src="/clarity-consent.js?v=20261229view1" data-ga4="G-MG99D65DXJ" data-clarity="https://www.clarity.ms/tag/zzon0ed94c"></script>
+  <script async fetchpriority="low" src="/clarity-consent.js?v=20261230locale" data-ga4="G-MG99D65DXJ" data-clarity="https://www.clarity.ms/tag/zzon0ed94c"></script>
   </body>
 </html>
