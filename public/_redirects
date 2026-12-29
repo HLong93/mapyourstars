@@ -1,1 +1,1 @@
-# Pages handles client routes by default. An assets/404.html keeps missing bundles out of the SPA fallback.
+# Pages serves prerendered directories and uses 404.html for unknown URLs. No SPA catch-all.

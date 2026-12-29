@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, follow">
+  <meta name="referrer" content="no-referrer">
+  <title>Embed a planet line glossary | MapYourStars</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: light-dark(#f2eae0, #070c17);
+      --ink: light-dark(#1f1913, #f3ede1);
+      --quiet: light-dark(#5a4b3c, #b1bed4);
+      --brass: light-dark(#76501a, #d4ae6a);
+      --rule: light-dark(#ad9471, #736346);
+      font: 100%/1.45 system-ui, sans-serif; color: var(--ink); background: var(--paper);
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body, h1, h2, p { margin: 0; }
+    body { overflow-wrap: anywhere; }
+    main {
+      display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 410px);
+      align-items: start; gap: clamp(30px, 5vw, 72px); justify-content: center;
+      padding: clamp(16px, 6vw, 96px) 20px;
+    }
+    h1, h2 { font: 500 2rem/1.1 Georgia, serif; letter-spacing: -.02em; }
+    h2 { font-size: 1.3rem; }
+    button, select, textarea { font: inherit; color: inherit; }
+    button, select, a { cursor: pointer; min-height: 44px; }
+    button, a { display: inline-flex; align-items: center; justify-content: center; }
+    a { color: var(--brass); text-underline-offset: 3px; }
+    :focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
+    select, textarea {
+      display: block; width: 100%; border: 1px solid var(--rule); border-radius: 3px;
+      background: var(--paper); padding: 6px 8px; margin-top: 4px;
+    }
+    label { min-width: 0; font-size: .875rem; color: var(--quiet); }
+    select { font-size: 1rem; }
+    #preview { text-align: center; }
+    iframe { display: block; margin: auto; max-width: 100%; border: 0; box-shadow: 0 16px 42px #080d1814; }
+    #install, #options { display: grid; gap: 16px; }
+    .settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+    textarea { font: .875rem/1.45 ui-monospace, monospace; resize: vertical; }
+    button { background: var(--brass); border: 0; color: var(--paper); font-weight: 600; padding: 10px 14px; }
+    button:hover { text-decoration: underline; }
+    #status:empty { display: none; }
+    #status { font-weight: 600; }
+    .note, footer { font-size: .9rem; color: var(--quiet); }
+    @media (max-width: 820px) { main { grid-template-columns: minmax(0, 480px); padding: 16px 12px 36px; } }
+    @media (max-width: 360px) { .settings { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <section id="preview" aria-label="Preview">
+      <iframe src="/embed/line-glossary/" title="Astrocartography planet and angle glossary" width="480" height="416" referrerpolicy="no-referrer" sandbox="allow-scripts" credentialless></iframe>
+      <a id="brand" href="https://mapyourstars.com/" rel="nofollow noopener noreferrer" target="_blank" hidden>mapyourstars.com</a>
+    </section>
+    <section id="install" aria-labelledby="embed-title">
+      <h1 id="embed-title">Embed a planet line glossary</h1>
+      <p>Give readers a key to 40 planet lines. Every card starts with Venus on the Midheaven. No birth details needed.</p>
+      <noscript>Enable JavaScript to customize and copy the embed code, or use a plain text example from the preview.</noscript>
+      <div id="options" hidden>
+        <div class="settings">
+          <label>Theme<select id="theme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+          <label>Width<select id="width"><option value="480">Article · 480 px</option><option value="320">Compact · 320 px</option></select></label>
+          <label>Height<select id="height"><option value="416">Standard</option><option value="512">Extra room</option></select></label>
+          <label>Credit<select id="attribution"><option value="text">Text only</option><option value="off">None</option><option value="linked">Link below card</option></select></label>
+        </div>
+        <label>Embed HTML<textarea id="code" rows="5" spellcheck="false" readonly></textarea></label>
+        <button type="button" id="copy">Copy embed HTML</button>
+        <p id="status" role="status"></p>
+      </div>
+      <p class="note">Paste into a Custom HTML block and preview on mobile. No backlink required. You can remove the credit at any time. Delete the whole snippet to uninstall.</p>
+      <h2>Privacy &amp; limits</h2>
+      <p class="note">The card uses no cookies or analytics. Loading it contacts our host, which processes connection details. Browsers may send existing cookies. If your site requires consent, wait for it before loading. If frames are blocked, use a text example instead.</p>
+      <footer id="source">Glossary by <a href="https://mapyourstars.com/" rel="nofollow noopener noreferrer" target="_blank">mapyourstars.com</a></footer>
+    </section>
+  </main>
+  <script>
+    'use strict';
+    const byId = id => document.getElementById(id);
+    const frame = document.querySelector('iframe');
+    const path = '/embed/line-glossary/';
+    const code = byId('code');
+    const status = byId('status');
+    function updateEmbed() {
+      const theme = byId('theme').value;
+      const width = byId('width').value === '320' ? 320 : 480;
+      const height = byId('height').value === '512' ? 512 : 416;
+      const credit = byId('attribution').value;
+      const params = new URLSearchParams();
+      if (['light', 'dark'].includes(theme)) params.set('theme', theme);
+      if (credit === 'linked' || credit === 'off') params.set('credit', 'off');
+      const src = params.size ? `${path}#${params}` : path;
+      if (frame.getAttribute('src') !== src) frame.src = src;
+      frame.width = width;
+      frame.height = height;
+      byId('brand').hidden = credit !== 'linked';
+      const link = credit === 'linked' ? `\n<p><a href="https://mapyourstars.com/" rel="nofollow noopener noreferrer" target="_blank">mapyourstars.com</a></p>` : '';
+      code.value = `<iframe src="https://mapyourstars.com${src.replaceAll('&', '&amp;')}" title="Astrocartography planet and angle glossary" width="${width}" height="${height}" style="display:block;width:100%;max-width:${width}px;border:0" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts" credentialless></iframe>${link}`;
+      status.textContent = '';
+    }
+    byId('options').hidden = false;
+    byId('options').addEventListener('change', updateEmbed);
+    updateEmbed();
+    byId('copy').addEventListener('click', async () => {
+      const html = code.value;
+      try {
+        await navigator.clipboard.writeText(html);
+        if (html === code.value) status.textContent = 'Copied. Paste into a Custom HTML block.';
+      } catch {
+        code.focus();
+        code.select();
+        status.textContent = 'Select the code and press Ctrl/Cmd+C, or touch and hold to copy.';
+      }
+    });
+  </script>
+</body>
+</html>
