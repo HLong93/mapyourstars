@@ -62,6 +62,7 @@
       <h1 id="embed-title">Embed a planet line glossary</h1>
       <p>Give readers a key to 40 planet lines. Every card starts with Venus on the Midheaven. No birth details needed.</p>
       <noscript>Enable JavaScript to customize and copy the embed code, or use a plain text example from the preview.</noscript>
+      <p id="loading-note" class="note">Loading the card contacts MapYourStars. Some browsers may send existing MapYourStars cookies on that first request. If your site requires consent, wait for it before loading the card.</p>
       <div id="options" hidden>
         <div class="settings">
           <label>Theme<select id="theme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
@@ -70,12 +71,12 @@
           <label>Credit<select id="attribution"><option value="text">Text only</option><option value="off">None</option><option value="linked">Link below card</option></select></label>
         </div>
         <label>Embed HTML<textarea id="code" rows="5" spellcheck="false" readonly></textarea></label>
-        <button type="button" id="copy">Copy embed HTML</button>
+        <button type="button" id="copy" aria-describedby="loading-note">Copy embed HTML</button>
         <p id="status" role="status"></p>
       </div>
       <p class="note">Paste into a Custom HTML block and preview on mobile. No backlink required. You can remove the credit at any time. Delete the whole snippet to uninstall.</p>
       <h2>Privacy &amp; limits</h2>
-      <p class="note">The card uses no cookies or analytics. Loading it contacts our host, which processes connection details. Browsers may send existing cookies. If your site requires consent, wait for it before loading. If frames are blocked, use a text example instead.</p>
+      <p class="note">Our host processes connection details. The card itself does not read or set cookies, run analytics or send your selections anywhere. If you need to avoid the initial request, use a plain text example instead of an iframe.</p>
       <footer id="source">Glossary by <a href="https://mapyourstars.com/" rel="nofollow noopener noreferrer" target="_blank">mapyourstars.com</a></footer>
     </section>
   </main>
@@ -83,7 +84,8 @@
     'use strict';
     const byId = id => document.getElementById(id);
     const frame = document.querySelector('iframe');
-    const path = '/embed/line-glossary/';
+    const path = frame.getAttribute('src');
+    let previewSrc = path;
     const code = byId('code');
     const status = byId('status');
     function updateEmbed() {
@@ -95,7 +97,12 @@
       if (['light', 'dark'].includes(theme)) params.set('theme', theme);
       if (credit === 'linked' || credit === 'off') params.set('credit', 'off');
       const src = params.size ? `${path}#${params}` : path;
-      if (frame.getAttribute('src') !== src) frame.src = src;
+      // Changing a preview option must not add a step to the publisher's Back history.
+      if (previewSrc !== src) {
+        // An explicit empty fragment resets the preview without reloading its document.
+        frame.contentWindow.location.replace(`${path}#${params}`);
+        previewSrc = src;
+      }
       frame.width = width;
       frame.height = height;
       byId('brand').hidden = credit !== 'linked';

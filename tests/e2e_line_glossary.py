@@ -17,6 +17,7 @@ WIDGET = '/embed/line-glossary/'
 GENERATOR = '/widgets/line-glossary/'
 OUT = Path('test-results/glossary')
 OUT.mkdir(exist_ok=True, parents=True)
+navigation = []
 
 
 def check_source(request):
@@ -35,14 +36,123 @@ def check_source(request):
         if url.endswith('/methodology/'):
             assert [s['url'] for s in schemas if s['@type'] == 'AboutPage'] == [url]
     for path in [WIDGET, GENERATOR]:
-        html = request.get(BASE + path).text()
+        clean = request.get(BASE + path, max_redirects=0)
+        assert clean.status == 200 and 'set-cookie' not in clean.headers
+        html = clean.text()
+        fixture = {'Cookie': 'fixture=synthetic', 'Authorization': 'Bearer fixture'}
+        for method in ('GET', 'HEAD'):
+            seeded = request.fetch(BASE + path + '?probe=1', method=method, headers=fixture, max_redirects=0)
+            assert seeded.status == 200 and 'set-cookie' not in seeded.headers
+            assert seeded.headers['content-security-policy'] == clean.headers['content-security-policy']
+            assert seeded.body() == (clean.body() if method == 'GET' else b'')
         assert 'rel="canonical"' not in html and 'application/ld+json' not in html
         assert len(re.findall(r'<h1\b', html, re.I)) == 1 and 'id="root"' not in html
-    for path in ['/no-page-here/', '/lines/missing', '/embed/not-a-glossary/', '/assets/missing.js']:
+        probe = request.post(BASE + path)
+        assert probe.status == 405 and probe.headers.get('allow') == 'GET, HEAD', path
+    for path in ['/no-page-here/', '/lines/missing', '/embed/not-a-glossary/', '/widgets/missing/',
+                 '/methodology/missing/', '/assets/missing.js']:
         response = request.get(BASE + path)
         assert response.status == 404 and 'id="root"' not in response.text(), path
         assert 'frame-ancestors *' not in response.headers.get('content-security-policy', '')
-    print('27 canonical source pages, unique H1, JSON-LD, methodology AboutPage, 4 real 404s')
+    print('27 canonical source pages, unique H1, JSON-LD, methodology AboutPage, 6 real 404s')
+
+
+def activate(link, width):
+    if width == 320:
+        link.press('Enter')
+    elif width == 390:
+        link.tap()
+    else:
+        link.click()
+
+
+def open_document(page, width, name, path, heading, status=200):
+    # SSR uses a div. Wait for the live React click handler on main before activating.
+    link = page.locator('main.editorial-page-wrap').get_by_role('link', name=name, exact=True)
+    expect(link).to_have_attribute('href', path)
+    link.scroll_into_view_if_needed()
+    if path in (WIDGET, GENERATOR):
+        page.screenshot(path=OUT / f'{path.split("/")[1]}-entry-{width}.png')
+    source = urlsplit(page.url).path
+    with page.expect_response(lambda r: r.url == BASE + path and r.request.is_navigation_request()
+                              and r.frame == page.main_frame, timeout=8000) as document:
+        activate(link, width)
+    assert document.value.status == status
+    expect(page).to_have_url(BASE + path)
+    expect(page.locator('h1')).to_have_text(heading)
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    navigation.append(dict(width=width, action={320: 'Enter', 390: 'tap', 1440: 'click'}[width],
+                           source=source, link=name, document=urlsplit(document.value.url).path,
+                           status=document.value.status, heading=page.locator('h1').inner_text()))
+    return document.value
+
+
+def check_navigation(page, width):
+    source = BASE + '/methodology/'
+    page.goto(source)
+    main = page.locator('main.editorial-page-wrap')
+    index = main.get_by_role('link', name='full index of 48 lines', exact=True)
+    # Observe React's decision after the root handler but suppress actual tab opens/downloads.
+    assert index.evaluate('''link => {
+        const native = (init = {}, attrs = {}) => {
+            const a = link.cloneNode(true);
+            for (const [name, value] of Object.entries(attrs)) a.setAttribute(name, value);
+            link.after(a);
+            let unhandled;
+            document.addEventListener('click', e => {
+                unhandled = !e.defaultPrevented;
+                e.preventDefault();
+            }, {once: true});
+            a.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, ...init}));
+            a.remove();
+            return unhandled;
+        };
+        return ['ctrlKey', 'metaKey', 'shiftKey', 'altKey'].every(k => native({[k]: true})) &&
+            native({button: 1}) && native({}, {download: ''}) && native({}, {target: '_blank'}) &&
+            native({}, {href: '/lines/#angles'});
+    }''')
+    # The atlas control must stay in the same document.
+    index.evaluate('() => { window.originalDocument = document; }')
+    activate(index, width)
+    expect(page).to_have_url(BASE + '/lines/')
+    expect(main.get_by_role('heading', name=re.compile('^All 48 astrocartography lines'))).to_be_visible()
+    assert page.evaluate('window.originalDocument === document')
+    page.go_back()
+    index.evaluate("a => a.setAttribute('href', '/lines/?from=guide?tab=all')")
+    activate(index, width)
+    expect(page).to_have_url(BASE + '/lines/?from=guide?tab=all')
+    assert page.evaluate('window.originalDocument === document')
+    page.go_back()
+    for name, path, heading in [
+        ('planet line glossary', WIDGET, 'Planet line glossary'),
+        ('privacy policy', '/privacy/', 'Privacy policy'),
+        ('Privacy', '/privacy/', 'Privacy policy'),
+        ('Terms & refunds', '/terms/', 'Terms and refunds'),
+    ]:
+        expect(page).to_have_url(source)
+        open_document(page, width, name, path, heading)
+        if path == WIDGET:
+            expect(page.locator('#planet')).to_be_visible()
+        page.screenshot(path=OUT / f'{path.split("/")[1]}-{width}.png')
+        assert page.reload().status == 200
+        expect(page.locator('h1')).to_have_text(heading)
+        page.go_back()
+    # Exercise a genuinely unregistered target, not just a list of exceptions.
+    index.evaluate("a => a.setAttribute('href', '/lines/missing/')")
+    open_document(page, width, 'full index of 48 lines', '/lines/missing/', 'Page not found', 404)
+    print(f'{width}px: live methodology links, reload/back, same-document index and native 404')
+
+
+def copy_and_paste(page):
+    page.locator('#copy').click()
+    expect(page.locator('#status')).to_contain_text('Copied.')
+    page.evaluate("document.body.appendChild(document.createElement('textarea')).id = 'paste-test'")
+    paste = page.locator('#paste-test')
+    paste.press('ControlOrMeta+v')
+    value = paste.input_value()
+    paste.evaluate('e => e.remove()')
+    assert value == page.locator('#code').input_value()
+    return value
 
 
 def check_generator(page, width):
@@ -55,9 +165,15 @@ def check_generator(page, width):
     assert page.evaluate("window.origin === 'null'")
     expect(page.locator('#line')).to_have_text('Venus · Midheaven')
     expect(page.locator('a', has_text='mapyourstars.com')).to_have_attribute('href', SITE + '/')
-    with page.expect_response(BASE + GENERATOR) as generator:
-        page.locator(f'a[href="{GENERATOR}"]').click()
-    headers = generator.value.headers
+    page.locator(f'a[href="{GENERATOR}"]').click()
+    expect(page).to_have_url(BASE + GENERATOR)
+    page.goto(BASE + '/lines/')
+    expect(page.locator('main.editorial-page-wrap h1')).to_contain_text('All 48 astrocartography lines')
+    # The atlas may already have saved display preferences. The tool must not change them.
+    snapshot = 'JSON.stringify([localStorage, sessionStorage])'
+    before = page.evaluate(snapshot)
+    generator = open_document(page, width, 'Embed the planet line glossary', GENERATOR, 'Embed a planet line glossary')
+    headers = generator.headers
     assert "frame-ancestors 'none'" in headers['content-security-policy']
     assert 'clipboard-write=(self)' in headers['permissions-policy'] and 'set-cookie' not in headers
     assert headers['x-robots-tag'] == 'noindex, follow'
@@ -65,15 +181,17 @@ def check_generator(page, width):
     expect(preview.locator('#line')).to_have_text('Venus · Midheaven')
     expect(preview.locator('a, #copy')).to_have_count(0)
     expect(page.locator('#copy')).to_be_visible()
+    expect(page.locator('#copy')).to_have_attribute('aria-describedby', 'loading-note')
+    expect(page.locator('#loading-note')).to_contain_text('may send existing MapYourStars cookies')
     expect(page.locator('#source a')).to_have_attribute('href', SITE + '/')
-    assert not page.evaluate('localStorage.length + sessionStorage.length')
+    assert page.evaluate(snapshot) == before
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.screenshot(path=OUT / f'generator-{width}.png', full_page=True)
-    code = page.locator('#code').input_value()
+    code = copy_and_paste(page)
+    page.locator('#preview iframe').scroll_into_view_if_needed()
+    page.screenshot(path=OUT / f'copied-{width}.png', full_page=True)
     assert f'src="{SITE}{WIDGET}"' in code and '<a ' not in code
     assert 'sandbox="allow-scripts"' in code and 'credentialless' in code
-    page.locator('#copy').click()
-    expect(page.locator('#status')).to_contain_text('Copied.')
     page.locator('#width').select_option('320')
     expect(page.locator('#status')).to_be_empty()
     page.locator('#theme').select_option('dark')
@@ -84,17 +202,24 @@ def check_generator(page, width):
     page.locator('#height').select_option('416')
     page.locator('#attribution').select_option('off')
     expect(preview.locator('#credit')).to_be_hidden()
-    plain = page.locator('#code').input_value()
+    plain = copy_and_paste(page)
     assert 'credit=off' in plain and '<a ' not in plain
     page.locator('#attribution').select_option('linked')
-    linked = page.locator('#code').input_value()
+    linked = copy_and_paste(page)
     assert '#theme=dark&amp;credit=off' in linked and 'width="320"' in linked
     assert linked.count('<a ') == 1 and 'rel="nofollow noopener noreferrer"' in linked
     page.evaluate("Object.defineProperty(navigator, 'clipboard', {value: undefined})")
     page.locator('#copy').click()
     expect(page.locator('#status')).to_contain_text('Ctrl/Cmd+C')
     assert page.locator('#code').evaluate('e => e.selectionStart === 0 && e.selectionEnd === e.value.length')
+    page.locator('#preview iframe').scroll_into_view_if_needed()
     page.screenshot(path=OUT / f'fallback-{width}.png', full_page=True)
+    assert page.evaluate(snapshot) == before
+    assert page.reload().status == 200
+    expect(page.locator('#copy')).to_be_visible()
+    page.go_back()
+    expect(page).to_have_url(BASE + '/lines/')
+    expect(page.locator('main.editorial-page-wrap h1')).to_contain_text('All 48 astrocartography lines')
     return code, plain, linked
 
 
@@ -170,6 +295,9 @@ def check_fallbacks(browser):
     # A CMS dropping the sandbox attribute must not grant same-origin access.
     context = browser.new_context()
     page = context.new_page()
+    page.goto(BASE + GENERATOR)
+    expect(page.frame_locator('iframe').locator('#planet')).to_be_visible()
+    assert not page.evaluate('localStorage.length + sessionStorage.length')
     page.route(BASE + '/test-article/', lambda route: route.fulfill(content_type='text/html', body=(
         f'<iframe src="{WIDGET}#theme=dark&theme=light&credit=off&credit=off"></iframe>'
     )))
@@ -208,19 +336,20 @@ with sync_playwright() as pw:
     print('Chromium', browser.version)
     check_source(browser.new_context().request)
     check_fallbacks(browser)
-    for width, height in [(1440, 900), (390, 844)]:
-        context = browser.new_context(viewport={'width': width, 'height': height}, color_scheme='dark' if width == 1440 else 'light')
+    for width, height in [(1440, 900), (390, 844), (320, 844)]:
+        context = browser.new_context(viewport={'width': width, 'height': height}, has_touch=width == 390,
+                                      color_scheme='dark' if width == 1440 else 'light')
         context.grant_permissions(['clipboard-write'], origin=BASE)
         context.route('**/*', lambda r: r.continue_() if r.request.url.startswith(BASE + '/') else r.abort())
         page = context.new_page()
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
+        check_navigation(page, width)
         default, plain, linked = check_generator(page, width)
         assert not context.cookies()
         context.add_cookies([{'name': 'fixture', 'value': 'synthetic', 'url': BASE, 'sameSite': 'Lax'}])
-        check_frame(page, default, 320 if width == 390 else 480)
+        check_frame(page, default, min(480, width))
         if width == 390:
-            check_frame(page, default, 390)
             check_frame(page, plain, 320, credit='off')
             check_frame(page, linked, 320, credit='linked')
             check_frame(page, default, 280)
@@ -229,3 +358,4 @@ with sync_playwright() as pw:
         assert not errors, errors
         context.close()
     browser.close()
+    (OUT / 'navigation.json').write_text(json.dumps(navigation, indent=2), encoding='utf-8')
