@@ -208,12 +208,19 @@ async function main() {
 
   for (const route of ROUTES_MANIFEST) {
     const { html, meta } = renderRoute(route.path);
-    const canonicalHref =
-      route.path === '/lines/pluto-line'
-        ? 'https://mapyourstars.com/lines/pluto-line/'
-        : meta.canonical;
+    const canonicalHref = meta.canonical;
+    const servedPath = route.path === '/' ? '/' : route.path + '/';
+    if (new URL(canonicalHref).pathname !== servedPath) {
+      errors.push(`${route.path}: canonical must match the public directory`);
+    }
+    // Only normalize links to published pages. Keep file paths, fragments
+    // and atlas query parameters intact.
+    const linkedHtml = html.replace(/href="(\/[a-z0-9\/-]+)([?#][^"]*)?"/g, (attr, path, tail) => {
+      const target = ROUTES_MANIFEST.find(entry => entry.path === path);
+      return target ? `href="${new URL(target.canonical).pathname}${tail ?? ''}"` : attr;
+    });
     const withHead = injectHeadMeta(templateHtml, meta, canonicalHref);
-    const finalHtml = injectRootHtml(route.path === '/' ? preloadGlobe(withHead) : withHead, html);
+    const finalHtml = injectRootHtml(route.path === '/' ? preloadGlobe(withHead) : withHead, linkedHtml);
 
     const outPath =
       route.path === '/'

@@ -113,13 +113,19 @@ export const CELEBRITY_SLUGS: readonly CelebritySlug[] = [
 ] as const;
 
 export function planetToRoute(planet: Planet): string {
-  return `/lines/${PLANET_SLUG_MAP[planet]}`;
+  return `/lines/${PLANET_SLUG_MAP[planet]}/`;
 }
 
 export function normalizePathname(pathname: string): string {
   const withoutQuery = pathname.split('?')[0].split('#')[0];
   const trimmed = withoutQuery.replace(/\/+$/, '');
   return trimmed === '' ? '/' : trimmed;
+}
+
+// Each public route is emitted as a directory containing index.html.
+function pageUrl(path: string): string {
+  const route = normalizePathname(path);
+  return SITE_ORIGIN + (route === '/' ? route : route + '/');
 }
 
 function buildBreadcrumb(items: { name: string; path: string }[]): Record<string, unknown> {
@@ -130,7 +136,7 @@ function buildBreadcrumb(items: { name: string; path: string }[]): Record<string
       '@type': 'ListItem',
       position: idx + 1,
       name: item.name,
-      item: `${SITE_ORIGIN}${item.path}`,
+      item: pageUrl(item.path),
     })),
   };
 }
@@ -161,7 +167,7 @@ function buildArticleSchema(
     '@type': 'Article',
     headline,
     description,
-    mainEntityOfPage: `${SITE_ORIGIN}${path}`,
+    mainEntityOfPage: pageUrl(path),
     dateModified: modified,
     author: {
       '@type': 'Organization',
@@ -767,7 +773,7 @@ const HOME_ROUTE: RouteMeta = {
   title: 'MapYourStars — Photorealistic 3D Celestial Astrocartography Atlas',
   description:
     'Explore your personal sky across a living photorealistic 3D Earth and Vellum 2D atlas. Compute 48 planetary lines (12 bodies × MC/IC/ASC/DSC incl. Chiron & North Node), paran crossings, relocated birth charts, and 2027 transits locally with deterministic VSOP87 astronomy.',
-  canonical: `${SITE_ORIGIN}/`,
+  canonical: pageUrl('/'),
   ogType: 'website',
   changefreq: 'weekly',
   priority: '1.0',
@@ -777,7 +783,7 @@ const HOME_ROUTE: RouteMeta = {
       '@context': 'https://schema.org',
       '@type': 'WebApplication',
       name: SITE_NAME,
-      url: `${SITE_ORIGIN}/`,
+      url: pageUrl('/'),
       applicationCategory: 'LifestyleApplication',
       operatingSystem: 'Web',
       browserRequirements: 'Requires JavaScript and WebGL-capable browser',
@@ -803,7 +809,7 @@ const HOME_ROUTE: RouteMeta = {
       '@context': 'https://schema.org',
       '@type': 'WebSite',
       name: SITE_NAME,
-      url: `${SITE_ORIGIN}/`,
+      url: pageUrl('/'),
     },
   ],
 };
@@ -814,7 +820,7 @@ const LINES_HUB_ROUTE: RouteMeta = {
   title: '48 Astrocartography Lines: ASC, DSC, MC & IC Meanings',
   description:
     'Interactive index of all 48 planetary lines in astrocartography—12 celestial bodies (Sun through Pluto, Chiron, and True North Node) across MC, IC, ASC, and DSC angles.',
-  canonical: `${SITE_ORIGIN}/lines/`,
+  canonical: pageUrl('/lines'),
   ogType: 'website',
   changefreq: 'monthly',
   priority: '0.9',
@@ -828,13 +834,13 @@ const LINES_HUB_ROUTE: RouteMeta = {
       '@context': 'https://schema.org',
       '@type': 'CollectionPage',
       name: '48 Astrocartography Lines: ASC, DSC, MC & IC Meanings',
-      url: `${SITE_ORIGIN}/lines/`,
+      url: pageUrl('/lines'),
       description:
         'Complete reference index of all 12 celestial bodies across Midheaven (MC), Imum Coeli (IC), Ascendant (ASC), and Descendant (DSC) angles.',
       hasPart: (Object.keys(PLANET_SLUG_MAP) as Planet[]).map((planet) => ({
         '@type': 'Article',
         name: `${PLANET_COLORS[planet].label} Line in Astrocartography`,
-        url: `${SITE_ORIGIN}${planetToRoute(planet)}`,
+        url: pageUrl(planetToRoute(planet)),
       })),
     },
   ],
@@ -845,7 +851,6 @@ const PLANET_ROUTES: RouteMeta[] = (
 ).map((planet) => {
   const slug = PLANET_SLUG_MAP[planet];
   const path = `/lines/${slug}`;
-  const canonicalPath = planet === 'Saturn' ? path + '/' : path;
   const seo = PLANET_SEO_COPY[planet];
   const label = PLANET_COLORS[planet].label;
   return {
@@ -853,7 +858,7 @@ const PLANET_ROUTES: RouteMeta[] = (
     kind: 'planet-line',
     title: seo.title,
     description: seo.description,
-    canonical: `${SITE_ORIGIN}${canonicalPath}`,
+    canonical: pageUrl(path),
     ogType: 'article',
     changefreq: 'monthly',
     priority: '0.85',
@@ -864,12 +869,12 @@ const PLANET_ROUTES: RouteMeta[] = (
       buildBreadcrumb([
         { name: 'Home', path: '/' },
         { name: 'Planetary Lines', path: '/lines' },
-        { name: `${label} Line`, path: canonicalPath },
+        { name: `${label} Line`, path },
       ]),
       buildArticleSchema(
         `The ${label} Line in Astrocartography: MC, IC, ASC & DSC Guide`,
         seo.description,
-        canonicalPath,
+        path,
       ),
       buildFaqSchema(PLANET_FAQS[planet]),
     ],
@@ -884,7 +889,7 @@ const TOOL_ROUTES: RouteMeta[] = TOOL_SLUGS.map((toolSlug) => {
     kind: 'tool-landing',
     title: seo.title,
     description: seo.description,
-    canonical: `${SITE_ORIGIN}${path}`,
+    canonical: pageUrl(path),
     ogType: 'website',
     changefreq: 'monthly',
     priority: '0.9',
@@ -899,7 +904,7 @@ const TOOL_ROUTES: RouteMeta[] = TOOL_SLUGS.map((toolSlug) => {
         '@context': 'https://schema.org',
         '@type': 'SoftwareApplication',
         name: `${seo.breadcrumbLabel} — ${SITE_NAME}`,
-        url: `${SITE_ORIGIN}${path}`,
+        url: pageUrl(path),
         applicationCategory: 'LifestyleApplication',
         operatingSystem: 'Web',
         description: seo.description,
@@ -920,7 +925,7 @@ const CELEBRITIES_HUB_ROUTE: RouteMeta = {
   title: 'Celebrity Astrocartography Archive (Rodden AA & A Charts) | MapYourStars',
   description:
     'Explore deterministic 48-line astrocartography breakdowns for Rodden-rated public archive charts including Taylor Swift, Albert Einstein, Princess Diana, and Frida Kahlo.',
-  canonical: `${SITE_ORIGIN}/celebrities`,
+  canonical: pageUrl('/celebrities'),
   ogType: 'website',
   changefreq: 'monthly',
   priority: '0.85',
@@ -934,7 +939,7 @@ const CELEBRITIES_HUB_ROUTE: RouteMeta = {
       '@context': 'https://schema.org',
       '@type': 'CollectionPage',
       name: 'Rodden-Rated Celebrity Astrocartography Archive',
-      url: `${SITE_ORIGIN}/celebrities`,
+      url: pageUrl('/celebrities'),
       description:
         'Deterministic 48-line planetary atlases computed from documented public-archive birth records for cultural illustration.',
     },
@@ -953,7 +958,7 @@ const CELEBRITY_ROUTES: RouteMeta[] = CELEBRITY_SLUGS.map((slug) => {
     kind: 'celebrity-story',
     title,
     description,
-    canonical: `${SITE_ORIGIN}${path}`,
+    canonical: pageUrl(path),
     ogType: 'article',
     changefreq: 'monthly',
     priority: '0.8',
@@ -981,7 +986,7 @@ const EVERGREEN_ROUTES: RouteMeta[] = [
     title: 'How to Read an Astrocartography Map (MC, IC, ASC, DSC & Orbs) | MapYourStars',
     description:
       'Complete field guide to reading an astrocartography map: MC, IC, ASC, and DSC angles, all 12 celestial bodies, 350 km cosine orb attenuation, paran crossings, relocated charts, and ±15m birth-time drift.',
-    canonical: `${SITE_ORIGIN}/how-to-read-astrocartography-map/`,
+    canonical: pageUrl('/how-to-read-astrocartography-map'),
     ogType: 'article',
     changefreq: 'monthly',
     priority: '0.9',
@@ -1008,7 +1013,7 @@ const EVERGREEN_ROUTES: RouteMeta[] = [
     title: 'Sample Astrocartography Relocation Report & Monograph | MapYourStars',
     description:
       'Inspect a live browser-computed specimen Celestial Monograph across 48 planetary lines and 291 destinations—featuring engraved regional plates, Top Matches, Crucible Zones, 2026–2027 transits, and ±15m stability audits.',
-    canonical: `${SITE_ORIGIN}/sample-report`,
+    canonical: pageUrl('/sample-report'),
     ogType: 'article',
     changefreq: 'monthly',
     priority: '0.85',
@@ -1031,7 +1036,7 @@ const EVERGREEN_ROUTES: RouteMeta[] = [
     title: 'Astronomical Methodology, VSOP87 & Privacy Architecture | MapYourStars',
     description:
       'Transparent documentation of MapYourStars’ deterministic VSOP87, Keplerian Chiron, and Meeus True North Node astronomy, raised-cosine orb math, five-dimension city scoring, and 100% local browser privacy.',
-    canonical: `${SITE_ORIGIN}/methodology`,
+    canonical: pageUrl('/methodology'),
     ogType: 'article',
     changefreq: 'monthly',
     priority: '0.8',

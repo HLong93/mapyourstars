@@ -195,36 +195,6 @@ const VALID_PLANETS: ReadonlySet<Planet> = new Set([
   'NorthNode',
 ]);
 
-function routeToTitle(route: AppRoute): string {
-  if (route === '/') return 'MapYourStars — Photorealistic 3D Celestial Astrocartography Atlas';
-  if (route === '/how-to-read-astrocartography-map') {
-    return 'How to Read an Astrocartography Map (MC, IC, ASC, DSC & Orbs) | MapYourStars';
-  }
-  if (route === '/sample-report') return 'Sample Astrocartography Relocation Report | MapYourStars';
-  if (route === '/methodology') return 'Astronomical Methodology, VSOP87 & Privacy | MapYourStars';
-  if (route === '/lines') return '48 Astrocartography Lines: ASC, DSC, MC & IC Meanings';
-  if (route === '/celebrities') return 'Celebrity Astrocartography Archive (Rodden AA/A) | MapYourStars';
-  if (route.startsWith('/lines/')) {
-    const slug = route.slice('/lines/'.length);
-    const label = slug
-      .split('-')
-      .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
-      .join(' ');
-    return `${label} in Astrocartography (MC, IC, ASC, DSC) | MapYourStars`;
-  }
-  if (route.startsWith('/celebrities/')) {
-    const slug = route.slice('/celebrities/'.length);
-    const preset = CELEBRITY_PRESETS.find((p) => p.id === slug);
-    return `${preset?.name ?? 'Celebrity'} Astrocartography Map & Top Cities | MapYourStars`;
-  }
-  const slug = route.slice(1);
-  const label = slug
-    .split('-')
-    .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
-    .join(' ');
-  return `${label} | MapYourStars`;
-}
-
 function parseRoute(pathname: string): AppRoute {
   const clean = pathname.split('?')[0].split('#')[0];
   const normalized = clean.replace(/\/+$/, '') || '/';
@@ -762,8 +732,16 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    document.title = routeToTitle(route);
     pageView(route);
+    const expected = route === '/' ? '/' : route + '/';
+    const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    // First paint already has the correct head from the static export.
+    if (canonical && new URL(canonical.href).pathname === expected) return;
+    let current = true;
+    void import('./seo/updatePageMeta').then(({ updatePageMeta }) => {
+      if (current) updatePageMeta(route);
+    });
+    return () => { current = false; };
   }, [route]);
 
   // Close Edit Birth Record popover on Escape or outside click
@@ -791,7 +769,8 @@ export function App() {
     (nextTarget: string) => {
       const [rawPath, rawSearch] = nextTarget.split('?');
       const parsed = parseRoute(rawPath || '/');
-      const fullUrl = rawSearch ? `${parsed}?${rawSearch}` : parsed;
+      const publicPath = parsed === '/' ? parsed : parsed + '/';
+      const fullUrl = rawSearch ? `${publicPath}?${rawSearch}` : publicPath;
       if (typeof window !== 'undefined' && `${window.location.pathname}${window.location.search}` !== fullUrl) {
         window.history.pushState({}, '', fullUrl);
       }
