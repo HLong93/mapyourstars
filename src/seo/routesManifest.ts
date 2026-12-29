@@ -5,6 +5,7 @@ import { PLANET_COLORS } from '../data/interpretations';
 export const SITE_ORIGIN = 'https://mapyourstars.com';
 export const SITE_NAME = 'MapYourStars';
 export const SITE_LASTMOD = '2026-04-15';
+const GUIDE_MODIFIED = '2026-12-29';
 
 export type PlanetSlug =
   | 'sun-line'
@@ -153,6 +154,7 @@ function buildArticleSchema(
   headline: string,
   description: string,
   path: string,
+  modified = SITE_LASTMOD,
 ): Record<string, unknown> {
   return {
     '@context': 'https://schema.org',
@@ -160,7 +162,7 @@ function buildArticleSchema(
     headline,
     description,
     mainEntityOfPage: `${SITE_ORIGIN}${path}`,
-    dateModified: SITE_LASTMOD,
+    dateModified: modified,
     author: {
       '@type': 'Organization',
       name: SITE_NAME,
@@ -843,6 +845,7 @@ const PLANET_ROUTES: RouteMeta[] = (
 ).map((planet) => {
   const slug = PLANET_SLUG_MAP[planet];
   const path = `/lines/${slug}`;
+  const canonicalPath = planet === 'Saturn' ? path + '/' : path;
   const seo = PLANET_SEO_COPY[planet];
   const label = PLANET_COLORS[planet].label;
   return {
@@ -850,7 +853,7 @@ const PLANET_ROUTES: RouteMeta[] = (
     kind: 'planet-line',
     title: seo.title,
     description: seo.description,
-    canonical: `${SITE_ORIGIN}${path}`,
+    canonical: `${SITE_ORIGIN}${canonicalPath}`,
     ogType: 'article',
     changefreq: 'monthly',
     priority: '0.85',
@@ -861,12 +864,12 @@ const PLANET_ROUTES: RouteMeta[] = (
       buildBreadcrumb([
         { name: 'Home', path: '/' },
         { name: 'Planetary Lines', path: '/lines' },
-        { name: `${label} Line`, path },
+        { name: `${label} Line`, path: canonicalPath },
       ]),
       buildArticleSchema(
         `The ${label} Line in Astrocartography: MC, IC, ASC & DSC Guide`,
         seo.description,
-        path,
+        canonicalPath,
       ),
       buildFaqSchema(PLANET_FAQS[planet]),
     ],
@@ -978,23 +981,24 @@ const EVERGREEN_ROUTES: RouteMeta[] = [
     title: 'How to Read an Astrocartography Map (MC, IC, ASC, DSC & Orbs) | MapYourStars',
     description:
       'Complete field guide to reading an astrocartography map: MC, IC, ASC, and DSC angles, all 12 celestial bodies, 350 km cosine orb attenuation, paran crossings, relocated charts, and ±15m birth-time drift.',
-    canonical: `${SITE_ORIGIN}/how-to-read-astrocartography-map`,
+    canonical: `${SITE_ORIGIN}/how-to-read-astrocartography-map/`,
     ogType: 'article',
     changefreq: 'monthly',
     priority: '0.9',
-    lastmod: SITE_LASTMOD,
+    lastmod: GUIDE_MODIFIED,
     jsonLd: [
       buildBreadcrumb([
         { name: 'Home', path: '/' },
         {
           name: 'How to Read an Astrocartography Map',
-          path: '/how-to-read-astrocartography-map',
+          path: '/how-to-read-astrocartography-map/',
         },
       ]),
       buildArticleSchema(
         'How to Read an Astrocartography Map',
         'Field guide covering the four angular lines (MC, IC, ASC, DSC), 12 celestial bodies, orb distance attenuation, paran crossings, relocated Whole-Sign charts, Local Space, and birth-time sensitivity.',
-        '/how-to-read-astrocartography-map',
+        '/how-to-read-astrocartography-map/',
+        GUIDE_MODIFIED,
       ),
     ],
   },

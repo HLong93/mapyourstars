@@ -49,7 +49,7 @@
     <priority>0.85</priority>
   </url>
   <url>
-    <loc>https://mapyourstars.com/lines/saturn-line</loc>
+    <loc>https://mapyourstars.com/lines/saturn-line/</loc>
     <lastmod>2026-04-15</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.85</priority>
@@ -145,8 +145,8 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://mapyourstars.com/how-to-read-astrocartography-map</loc>
-    <lastmod>2026-04-15</lastmod>
+    <loc>https://mapyourstars.com/how-to-read-astrocartography-map/</loc>
+    <lastmod>2026-12-29</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
