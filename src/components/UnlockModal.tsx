@@ -1126,7 +1126,7 @@ export function UnlockModal({
             </button>
           </div>
 
-          <div className="mys-unlock-trust">
+          <a href="/api/pay/account" style={{color:"inherit",textDecoration:"underline"}}>Google account · Restore purchases</a><div className="mys-unlock-trust">
             <span className="mys-unlock-trust__triad">
               <RotateCcw size={12} className="accent-icon" aria-hidden="true" />
               <span>One-time · Never renews · 14-day refund · 100% upgrade credit</span>
