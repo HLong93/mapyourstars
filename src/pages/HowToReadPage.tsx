@@ -785,6 +785,23 @@ export function HowToReadPage(props: SeoPageProps = {}) {
                 );
               })}
             </div>
+            <div className="mys-mono-prose">
+              <h3>One planet, four questions</h3>
+              <p>
+                Imagine a musician comparing four Venus lines. On <strong>Venus ASC</strong>,
+                they might ask, “How do I express my style on stage?” On <strong>Venus DSC</strong>,
+                the focus shifts to a duet partner. “How do we listen to each other?” With{' '}
+                <strong>Venus MC</strong>, “What might an audience remember me for?” And on{' '}
+                <strong>Venus IC</strong>, “What would make my practice room at home feel welcoming?”
+              </p>
+              <p>
+                Use these symbolic questions for reflection. A line cannot predict what will happen.{' '}
+                <a href="/" onClick={(e) => handleEditorialRoute('/', props, e)}>
+                  Open the interactive atlas
+                </a>{' '}
+                and compare the angle labels on your own Venus lines.
+              </p>
+            </div>
           </section>
 
           {/* 2. Twelve Celestial Bodies */}
