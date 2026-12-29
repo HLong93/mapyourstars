@@ -1,3 +1,4 @@
+import {AccountNav} from './AccountNav'
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarClock,
@@ -336,6 +337,7 @@ export function TopBar({
           </button>
         )}
 
+        <AccountNav />
         <button
           type="button"
           className="topbar__menu-btn"
