@@ -1026,6 +1026,7 @@ export function PlanetLineGuidePage(props: PlanetLineGuidePageProps = {}) {
       </main>
 
       <footer className="mys-mono-footer">
+<div style={{display:"flex",gap:"1rem",flexWrap:"wrap"}}><a href="/terms/">Terms &amp; refunds</a> <a href="/privacy/">Privacy</a> <a href="mailto:hello@mapyourstars.com">Support</a></div>
         <span>
           © {new Date().getFullYear()} MapYourStars · Cultural self-reflection and deterministic
           locational astronomy.

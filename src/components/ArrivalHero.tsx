@@ -35,6 +35,7 @@ interface ArrivalHeroProps {
   onEnterStudio: () => void;
   onNavigate: (route: AppRoute) => void;
   onOpenUnlock: () => void;
+  hasPurchase?: boolean;
   selectedIntent?: ChapterIntentId | null;
   onSelectIntent?: (intent: ChapterIntentId) => void;
   isUsingPersonalForm?: boolean;
@@ -97,6 +98,7 @@ export function ArrivalHero({
   onEnterStudio,
   onNavigate,
   onOpenUnlock,
+  hasPurchase,
   selectedIntent,
   onSelectIntent,
   isUsingPersonalForm,
@@ -802,7 +804,7 @@ export function ArrivalHero({
                 </ul>
                 <div className="pricing-ledger__actions">
                   <button type="button" className="btn btn--brass" onClick={onOpenUnlock}>
-                    <span>Preview Monograph Edition</span>
+                    <span>{hasPurchase ? 'Read My Monograph' : 'Preview Monograph Edition'}</span>
                   </button>
                   <button
                     type="button"
@@ -820,6 +822,7 @@ export function ArrivalHero({
           {/* Section 4: Editorial Links & Colophon */}
           <footer className="arrival-footer">
             <div className="arrival-footer__links">
+<div style={{display:"flex",gap:"1rem",flexWrap:"wrap"}}><a href="/terms/">Terms &amp; refunds</a> <a href="/privacy/">Privacy</a> <a href="mailto:hello@mapyourstars.com">Support</a></div>
               <a
                 href="/lines"
                 className="arrival-footer__link"

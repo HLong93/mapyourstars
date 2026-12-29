@@ -1,3 +1,6 @@
+import {useBilling, refreshBilling} from './billing';
+import {saveDraft, updateDraft, forgetDraft} from './lib/handoff';
+import {loadEdition, validBirth, type EditionDraft} from './lib/edition';
 import {
   lazy,
   Suspense,
@@ -359,13 +362,17 @@ export function App() {
   const [audioOn, setAudioOn] = useState<boolean>(() => isAudioEnabled());
 
   // Single persistent 3D Earth across Stage A ('arrival') -> Stage B ('studio')
-  const [atlasMode, setAtlasMode] = useState<AtlasMode>('arrival');
+  const [draft] = useState(loadEdition);
+  const [remember, setRemember] = useState(!!draft);
+  const [monographOpen, setMonographOpen] = useState(false);
+  const [profile, setProfile] = useState(draft?.profile ?? 0);
+  const [atlasMode, setAtlasMode] = useState<AtlasMode>(draft ? 'studio' : 'arrival');
   const [arrivalMounted, setArrivalMounted] = useState(true);
   const [projection, setProjection] = useState<AtlasProjection>('globe');
 
   // Primary Birth Chart (Clean blank self-owned form on arrival; ambient preset powers globe backdrop until user submits)
-  const [activePresetId, setActivePresetId] = useState<string | null>(null);
-  const [birthInput, setBirthInput] = useState<BirthInput>(() => ({
+  const [activePresetId, setActivePresetId] = useState<string | null>(draft?.activePresetId ?? null);
+  const [birthInput, setBirthInput] = useState<BirthInput>(() => draft?.birthInput ?? ({
     birthDate: '',
     birthTime: '',
     tz: 'UTC',
@@ -374,15 +381,33 @@ export function App() {
   }));
   const [selectedIntent, setSelectedIntent] = useState<ChapterIntentId | null>(null);
   const [initialPastCityPrompt, setInitialPastCityPrompt] = useState(false);
-  const [preferEarlierDst, setPreferEarlierDst] = useState(true);
+  const [preferEarlierDst, setPreferEarlierDst] = useState(draft?.preferEarlierDst ?? true);
   const [editPopoverOpen, setEditPopoverOpen] = useState(false);
 
+  const [companions, setCompanions] = useState<CompanionProfile[]>(() => draft?.companions.length ? draft.companions : [
+    {
+      id: 'comp-1',
+      label: DEFAULT_COMPANION_PRESET.name,
+      birthInput: presetToBirthInput(DEFAULT_COMPANION_PRESET),
+    },
+  ]);
+  // The reader's profile is independent from the Together globe overlay.
+  const readerCompanions = useMemo(() => companions.filter(c => validBirth(c.birthInput) &&
+    !(c.id === 'comp-1' && c.label === DEFAULT_COMPANION_PRESET.name &&
+      c.birthInput.birthDate === DEFAULT_COMPANION_PRESET.birthDate &&
+      c.birthInput.birthTime === DEFAULT_COMPANION_PRESET.birthTime &&
+      c.birthInput.city === DEFAULT_COMPANION_PRESET.city)), [companions]);
+  const billing = useBilling();
+  const capacity = billing.access.includes('circle') ? 5 : billing.access.includes('couples') ? 2 : 1;
+  const activeIndex = profile < capacity && profile <= readerCompanions.length ? profile : 0;
+  const readerProfile = monographOpen && activeIndex > 0 ? readerCompanions[activeIndex-1] : null;
+  const canReadBirth = useMemo(() => validBirth(birthInput), [birthInput]);
   const hasPersonalBirthInput = Boolean(
     birthInput.birthDate && birthInput.birthTime && birthInput.city,
   );
   const effectiveBirthInput: BirthInput = useMemo(
-    () => (hasPersonalBirthInput ? birthInput : presetToBirthInput(DEFAULT_PRESET)),
-    [hasPersonalBirthInput, birthInput],
+    () => readerProfile?.birthInput ?? (hasPersonalBirthInput ? birthInput : presetToBirthInput(DEFAULT_PRESET)),
+    [hasPersonalBirthInput, birthInput, readerProfile],
   );
 
   // Life Lens & Custom Planet/Angle Visibility (DEFAULT: Best Fit / Highlights)
@@ -410,7 +435,7 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [timeOffsetMinutes, settledTimeOffset]);
   const [sweep24h, setSweep24h] = useState(false);
-  const [deltaMinutes, setDeltaMinutes] = useState<DeltaMinutes>(0);
+  const [deltaMinutes, setDeltaMinutes] = useState<DeltaMinutes>(draft?.deltaMinutes ?? 0);
   const [showTerminator, setShowTerminator] = useState(true);
   const [showParans, setShowParans] = useState(false);
   const [showLocalSpace, setShowLocalSpace] = useState(false);
@@ -449,13 +474,6 @@ export function App() {
   const [lifeMapEntries, setLifeMapEntries] = useState<LifeMapEntry[]>(loadSavedLifeMap);
 
   // Together Mode (2-4 Travelers + #sync= URL fragment)
-  const [companions, setCompanions] = useState<CompanionProfile[]>(() => [
-    {
-      id: 'comp-1',
-      label: DEFAULT_COMPANION_PRESET.name,
-      birthInput: presetToBirthInput(DEFAULT_COMPANION_PRESET),
-    },
-  ]);
   const [showTogetherLines, setShowTogetherLines] = useState(true);
   const [importedSyncNotice, setImportedSyncNotice] = useState<string | null>(null);
 
@@ -465,7 +483,7 @@ export function App() {
   const [posterInitialCityId, setPosterInitialCityId] = useState<string | null>(null);
   const [unlockModalOpen, setUnlockModalOpen] = useState(false);
   const [unlockInitialTier, setUnlockInitialTier] = useState<DossierTierId>('personal');
-  const initialSavedUnlock = useMemo(() => loadSavedUnlock(), []);
+  const initialSavedUnlock = useMemo(() => import.meta.env.DEV ? loadSavedUnlock() : null, []);
   const [isDemoUnlocked, setIsDemoUnlocked] = useState<boolean>(
     () => initialSavedUnlock?.unlocked ?? false,
   );
@@ -475,13 +493,49 @@ export function App() {
   const [hasBirthdayAddon, setHasBirthdayAddon] = useState<boolean>(
     () => initialSavedUnlock?.birthdayAddon ?? false,
   );
-  const [monographOpen, setMonographOpen] = useState(false);
-  const [monographInitialChapter, setMonographInitialChapter] = useState<number>(1);
+  const openedPurchase = useRef(false);
+  useEffect(() => {
+    if (billing.phase !== 'loaded') return;
+    const tier = (['circle','couples','personal'] as const).find(t => billing.access.includes(t));
+    setIsDemoUnlocked(Boolean(tier));
+    setUnlockedTier(tier ?? null);
+    setHasBirthdayAddon(billing.grants.some(g => g.endsWith('_birthday')));
+    if (tier && canReadBirth && !openedPurchase.current && (draft || billing.receiptStatus === 'confirmed')) {
+      openedPurchase.current = true;
+      setUnlockModalOpen(false);
+      setMonographInitialChapter(0);
+      setMonographOpen(true);
+    }
+  }, [billing, draft, canReadBirth]);
+  const [monographInitialChapter, setMonographInitialChapter] = useState<number>(0);
   const [birthdayPanelOpen, setBirthdayPanelOpen] = useState(false);
-  const [birthdayYear, setBirthdayYear] = useState<number>(2027);
+  const [birthdayYear, setBirthdayYear] = useState<number>(draft?.birthdayYear ?? 2027);
   const [birthdayFocus, setBirthdayFocus] = useState<
     'overall' | 'love' | 'career' | 'abundance' | 'peace'
-  >('overall');
+  >(draft?.birthdayFocus ?? 'overall');
+  const handoff = useMemo<EditionDraft>(() => ({
+    birthInput, activePresetId, preferEarlierDst, birthdayYear, birthdayFocus, deltaMinutes,
+    companions:readerCompanions, profile:activeIndex,
+  }), [birthInput, activePresetId, preferEarlierDst, birthdayYear, birthdayFocus, deltaMinutes, readerCompanions, activeIndex]);
+  useEffect(() => {
+    if (remember && canReadBirth && billing.access.length) {
+      try { if (!updateDraft(handoff)) setRemember(false); } catch { setRemember(false); }
+    }
+  }, [remember, handoff, canReadBirth, billing.access.length]);
+  const clearDetails = () => {
+    forgetDraft();
+    setRemember(false);
+    setProfile(0);
+    setMonographOpen(false);
+    setActivePresetId(null);
+    setBirthInput({birthDate:'', birthTime:'', tz:'UTC', city:'', country:''});
+    setCompanions([{id:'comp-1',label:DEFAULT_COMPANION_PRESET.name, birthInput:presetToBirthInput(DEFAULT_COMPANION_PRESET)}]);
+    setAtlasMode('arrival');
+    setEditPopoverOpen(false);
+    setImportedSyncNotice(null);
+    setTimeOffsetMinutes(0);
+    setSettledTimeOffset(0);
+  };
   const [showingSolarLinesOnGlobe, setShowingSolarLinesOnGlobe] = useState(false);
   const [groupTripModalOpen, setGroupTripModalOpen] = useState(false);
 
@@ -617,18 +671,9 @@ export function App() {
       } else if (hash.includes('gift=')) {
         const gift = mod.decodeGiftHash(hash);
         if (gift) {
-          const giftTier: DossierTierId = gift.tier ?? 'personal';
-          setIsDemoUnlocked(true);
-          setUnlockedTier(giftTier);
-          saveUnlockState({
-            unlocked: true,
-            tier: giftTier,
-            birthdayAddon: true,
-            unlockedAtIso: new Date().toISOString(),
-            source: 'gift',
-          });
           setImportedSyncNotice(
-            `Gift Monograph unlocked from ${gift.from || 'a friend'}${gift.note ? ` — "${gift.note}"` : ''}. Enter your birth details to bind your 30-page edition.`,
+            'Gift dedication from ' + (gift.from || 'a friend') + (gift.note ? ' — ' + gift.note : '') +
+            '. Ask the sender for your printed or PDF monograph. Purchases stay in the original browser.',
           );
         }
       }
@@ -800,8 +845,8 @@ export function App() {
   const needReport = inStudio || monographOpen || unlockModalOpen;
   const needChart = route === '/' || needReport || posterModalOpen || groupTripModalOpen;
   const scoringUtcDate = useMemo(
-    () => new Date(baseTimezone.utcDate.getTime() + settledTimeOffset * 60_000),
-    [baseTimezone.utcDate, settledTimeOffset],
+    () => new Date(baseTimezone.utcDate.getTime() + (monographOpen ? 0 : settledTimeOffset) * 60_000),
+    [baseTimezone.utcDate, settledTimeOffset, monographOpen],
   );
   const scoringLines = useMemo(
     () => (needChart ? computePlanetaryLines(scoringUtcDate) : []),
@@ -1056,6 +1101,13 @@ export function App() {
     return scoreCouples(scoringLines, companionCharts[0].lines, RELOCATION_CITIES);
   }, [isTogetherTabActive, scoringLines, companionCharts]);
 
+  const sharedReport = useMemo(() => {
+    if (!monographOpen || capacity < 2 || activeIndex > 1 || !readerCompanions.length || !canReadBirth) return null;
+    const other = activeIndex === 0 ? readerCompanions[0].birthInput : birthInput;
+    const zone = localToUtc(other.birthDate, other.birthTime, other.tz, {preferEarlierDst});
+    return scoreCouples(scoringLines, computePlanetaryLines(zone.utcDate), RELOCATION_CITIES);
+  }, [monographOpen,capacity,activeIndex,readerCompanions,birthInput,scoringLines,canReadBirth,preferEarlierDst]);
+
   const rankedGroupCities: GroupCityResult[] = useMemo(() => {
     if (!isTogetherTabActive || companionCharts.length < 2) return [];
     const primaryLabelShort = activePresetId
@@ -1246,16 +1298,26 @@ export function App() {
   };
 
   const handleOpenMonograph = useCallback((chapter = 1) => {
+    if (billing.access.length && !canReadBirth) {
+      setAtlasMode('arrival');
+      setImportedSyncNotice('Enter a valid date, time and birthplace to read your purchased edition.');
+      window.scrollTo({top:0});
+      return;
+    }
     setMonographInitialChapter(chapter);
     setMonographOpen(true);
     playLensSwitch();
-  }, []);
+  }, [canReadBirth, billing.access.length]);
 
   const handleRequestUnlock = useCallback((tier?: DossierTierId) => {
+    if (tier && billing.access.includes(tier)) {
+      handleOpenMonograph(1);
+      return;
+    }
     if (tier) setUnlockInitialTier(tier);
     setMonographOpen(false);
     setUnlockModalOpen(true);
-  }, []);
+  }, [billing.access, handleOpenMonograph]);
 
   const handleDemoUnlockWithTier = useCallback(
     (tier: DossierTierId, birthdayAddon: boolean) => {
@@ -1270,7 +1332,7 @@ export function App() {
         source: 'preview',
       });
       setUnlockModalOpen(false);
-      setMonographInitialChapter(1);
+      setMonographInitialChapter(0);
       setMonographOpen(true);
       playRevealChord();
     },
@@ -1703,7 +1765,11 @@ export function App() {
   const handleToggleParans = useCallback(() => setShowParans((v) => !v), []);
   const handleToggleTransits = useCallback(() => setShowTransits((v) => !v), []);
   const handleToggleTogetherLines = useCallback(() => setShowTogetherLines((v) => !v), []);
-  const handleOpenUnlock = useCallback(() => setUnlockModalOpen(true), []);
+  const handleOpenUnlock = useCallback(() => {
+    const tier = isTogetherTabActive ? (companions.length > 1 ? 'circle' : 'couples') : 'personal';
+    if (billing.access.includes(tier)) handleOpenMonograph(1);
+    else { setUnlockInitialTier(tier); setUnlockModalOpen(true); }
+  }, [billing.access, handleOpenMonograph, isTogetherTabActive, companions.length]);
   const handleOpenSampleReport = useCallback(() => navigate('/sample-report'), [navigate]);
 
   const handleChangeCompareA = useCallback((city: CityLocation) => setCompareCityAId(city.id), []);
@@ -1813,6 +1879,21 @@ export function App() {
         onToggleEditPopover={() => setEditPopoverOpen((prev) => !prev)}
       />
 
+      {route === '/' && !monographOpen && !unlockModalOpen && !groupTripModalOpen && (
+        billing.returning || billing.receiptStatus === 'unknown' || billing.phase === 'failed' || (billing.access.length > 0 && !inStudio)
+      ) && (
+        <aside className="mys-paid-status no-print" role="status">
+          {billing.returning ? 'Waiting for payment confirmation. Keep this tab open and avoid paying again.'
+            : billing.phase === 'failed' ? 'Unable to check purchases.'
+            : billing.receiptStatus === 'unknown' ? 'Check your original browser or contact us with your receipt.'
+            : canReadBirth ? 'Your purchase is available here.' : 'Your edition is unlocked. Fill in your birth record to read it.'}
+          {(billing.returning || billing.phase === 'failed' || billing.receiptStatus === 'unknown') &&
+            <><button type="button" className="btn" onClick={refreshBilling}>Check again</button>
+              <a href="mailto:hello@mapyourstars.com">Receipt help</a></>}
+          {billing.access.length > 0 && canReadBirth &&
+            <button type="button" className="btn btn--brass" onClick={() => handleOpenMonograph(1)}>Read My Monograph</button>}
+        </aside>
+      )}
       {/* Sleek Slide-Down Edit Birth Record Popover (Studio mode) */}
       {route === '/' && atlasMode === 'studio' && editPopoverOpen && (
         <div
@@ -2057,7 +2138,8 @@ export function App() {
                 }}
                 onEnterStudio={handleEnterStudio}
                 onNavigate={navigate}
-                onOpenUnlock={handleOpenUnlock}
+                  hasPurchase={billing.grants.length > 0}
+                  onOpenUnlock={billing.grants.length ? () => handleOpenMonograph(1) : handleOpenUnlock}
                 selectedIntent={selectedIntent}
                 onSelectIntent={handleSelectIntent}
                 isUsingPersonalForm={!activePresetId}
@@ -2177,7 +2259,7 @@ export function App() {
                 rankedGroupCities={rankedGroupCities}
                 onBuildSyncUrl={handleBuildSyncUrl}
                 importedSyncNotice={importedSyncNotice}
-                isUnlocked={isDemoUnlocked}
+                isUnlocked={isTogetherTabActive ? capacity >= (companions.length > 1 ? 5 : 2) : isDemoUnlocked}
                 onOpenUnlock={handleOpenUnlock}
                 onOpenSampleReport={handleOpenSampleReport}
                 personalTransits={personalTransits}
@@ -2422,6 +2504,12 @@ export function App() {
         <Suspense fallback={null}>
           <UnlockModal
             open={unlockModalOpen}
+            prepareCheckout={canReadBirth ? () => saveDraft(handoff) : undefined}
+            onEnterDetails={() => {
+              setUnlockModalOpen(false);
+              setAtlasMode('arrival');
+              window.scrollTo({top:0});
+            }}
             onClose={() => setUnlockModalOpen(false)}
             onOpenSampleReport={handleOpenSampleReport}
             onDemoUnlock={() => handleDemoUnlockWithTier(unlockInitialTier, false)}
@@ -2454,9 +2542,29 @@ export function App() {
         <Suspense fallback={null}>
           <MonographReader
             open={monographOpen}
+            key={activeIndex}
+            profiles={billing.access.length && canReadBirth ? {
+              capacity,
+              names:[activeChartLabel,...readerCompanions.slice(0,capacity-1).map(c => c.label || c.birthInput.city || 'Companion')],
+              selected:activeIndex,
+              onSelect:i => {setMonographInitialChapter(0);setProfile(i);},
+              onAdd:next => {
+                setCompanions([...readerCompanions, next]);
+                setMonographInitialChapter(0);
+                setProfile(readerCompanions.length + 1);
+                setRemember(true);
+              },
+              onClear:clearDetails,
+              onEdit:() => {
+                setMonographOpen(false);
+                setAtlasMode('studio');
+                if (capacity > 1 && readerCompanions.length) setGroupTripModalOpen(true);
+                else setEditPopoverOpen(true);
+              },
+            } : undefined}
             onClose={() => setMonographOpen(false)}
             initialChapter={monographInitialChapter}
-            chartLabel={activeChartLabel}
+            chartLabel={readerProfile?.label || readerProfile?.birthInput.city || activeChartLabel}
             birthInput={effectiveBirthInput}
             timezone={baseTimezone}
             lines={scoringLines}
@@ -2467,8 +2575,8 @@ export function App() {
             sensitivityResult={sensitivityResult}
             solarReturn={solarReturn}
             birthdayCities={birthdayCities}
-            coupleResults={rankedCoupleCities.length > 0 ? rankedCoupleCities : undefined}
-            partnerLabel={companions[0]?.label}
+            coupleResults={sharedReport ?? (!isDemoUnlocked && rankedCoupleCities.length ? rankedCoupleCities : undefined)}
+            partnerLabel={activeIndex === 0 ? readerCompanions[0]?.label : activeChartLabel}
             isUnlocked={isDemoUnlocked}
             unlockedTier={unlockedTier}
             hasBirthdayAddon={hasBirthdayAddon}
@@ -2493,7 +2601,7 @@ export function App() {
               setGroupTripModalOpen(false);
               handleSelectPlaceForDeepRead(city);
             }}
-            isUnlocked={isDemoUnlocked}
+            isUnlocked={capacity >= (companions.length > 1 ? 5 : 2)}
             onRequestUnlock={handleRequestUnlock}
           />
         </Suspense>

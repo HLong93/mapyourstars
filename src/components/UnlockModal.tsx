@@ -1,3 +1,4 @@
+import {useBilling, checkout, refreshBilling} from '../billing';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   CalendarClock,
@@ -25,6 +26,8 @@ import {
 } from '../lib/checkout';
 
 export interface UnlockModalProps {
+  prepareCheckout?: () => void;
+  onEnterDetails: () => void;
   open: boolean;
   onClose: () => void;
   onOpenSampleReport: () => void;
@@ -698,6 +701,8 @@ const UNLOCK_MODAL_STYLES = `
 `;
 
 export function UnlockModal({
+  prepareCheckout,
+  onEnterDetails,
   open,
   onClose,
   onOpenSampleReport,
@@ -741,6 +746,7 @@ export function UnlockModal({
     return () => document.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
+  const billing = useBilling();
   const config = useMemo(() => getCheckoutConfig(), [open]);
   const tiers = useMemo(() => getPricingTiers(config.priceVariant), [config.priceVariant]);
 
@@ -749,7 +755,12 @@ export function UnlockModal({
   const activeTier = tiers.find((t) => t.id === selectedTier) ?? tiers[0];
   const totalCents = activeTier.priceCents + (includeBirthdayAddon ? BIRTHDAY_ADDON.priceCents : 0);
   const totalDisplay = formatPriceCents(totalCents);
-  const liveOffer = config.isLiveConfigured && config.urls[selectedTier] ? selectedTier : undefined;
+  const paymentSku = selectedTier + (includeBirthdayAddon ? '_birthday' : '');
+  const alreadyOwned = billing.access.includes(paymentSku);
+  const upgrade = !alreadyOwned && billing.access.length > 0;
+  const canPay = billing.products.includes(paymentSku) && !upgrade && !alreadyOwned && !billing.returning;
+  const demo = import.meta.env.DEV && !billing.ready;
+  const liveOffer = canPay ? selectedTier : undefined;
 
   const ownerTitle = chartLabel || birthCity || 'Your Birth Sky';
   const powerCount = chartSignature?.powerCityCount ?? 12;
@@ -782,6 +793,15 @@ export function UnlockModal({
   };
 
   const handleCommissionClick = () => {
+    if (alreadyOwned) { handleOpenChapterOneFree(); return; }
+    if (upgrade) {
+      window.location.href = 'mailto:hello@mapyourstars.com?subject=' + encodeURIComponent('Apply my upgrade credit to ' + paymentSku);
+      return;
+    }
+    if (billing.returning || billing.phase === 'failed') { refreshBilling(); return; }
+    if (canPay && !prepareCheckout) { onEnterDetails(); return; }
+    if (canPay) { void checkout(paymentSku, prepareCheckout); return; }
+    if (!demo) return;
     const res = startCheckout(selectedTier, {
       birthDate,
       birthCity,
@@ -805,7 +825,7 @@ export function UnlockModal({
         : `Commission Circle 5-Pack — ${totalDisplay}`;
 
   const showArchivalPreviewPanel =
-    !config.isLiveConfigured || checkoutFeedback?.mode === 'preview';
+    demo && (!config.isLiveConfigured || checkoutFeedback?.mode === 'preview');
 
   return (
     <div
@@ -1064,6 +1084,14 @@ export function UnlockModal({
 
         {/* Sticky Bottom Checkout Bar — Always Above the Fold on 390×844 Mobile & Desktop */}
         <div className="mys-unlock-sticky">
+          <p className="mys-purchase-info" role="status">
+            {upgrade ? 'Already purchased? Send your receipt to hello@mapyourstars.com to apply your upgrade credit before paying.'
+              : billing.returning ? 'Waiting for payment confirmation. Please avoid paying again.'
+              : billing.phase === 'failed' ? 'Could not check your access. Try again or contact hello@mapyourstars.com.'
+              : alreadyOwned ? 'Included in your current edition.'
+              : !prepareCheckout ? 'Add your birth record first so we can prepare the correct edition.'
+              : 'This tab keeps chart details for up to two hours to restore your book. Only the product selection goes to checkout.'}
+          </p>
           <div className="mys-unlock-sticky__main">
             <div className="mys-unlock-sticky__summary">
               <span className="mys-unlock-sticky__tier">
@@ -1085,12 +1113,15 @@ export function UnlockModal({
               data-shipsite-cta={liveOffer ? '' : undefined}
               data-shipsite-moment={liveOffer ? 'result' : undefined}
               data-shipsite-offer={liveOffer}
-              onClick={handleCommissionClick}
+              disabled={billing.opening || (!canPay && !alreadyOwned && !upgrade && !demo && !billing.returning && billing.phase !== 'failed')} onClick={handleCommissionClick}
             >
               <span>
-                {config.isLiveConfigured
-                  ? `${ctaLabel} via ${config.providerLabel}`
-                  : ctaLabel}
+                {alreadyOwned ? 'Read My Monograph' : upgrade ? 'Request upgrade credit'
+                  : billing.opening ? 'Opening secure checkout…'
+                  : billing.returning || billing.phase === 'failed' ? 'Check again'
+                  : canPay && !prepareCheckout ? 'Enter birth details'
+                  : canPay ? ctaLabel + ' via Waffo' : demo ? ctaLabel
+                  : billing.phase === 'loading' ? 'Checking access…' : 'Checkout unavailable'}
               </span>
             </button>
           </div>
@@ -1103,7 +1134,7 @@ export function UnlockModal({
             <span className="mys-unlock-trust__status">
               <ShieldCheck size={13} aria-hidden="true" />
               <span>
-                {config.isLiveConfigured
+                {canPay ? 'Secure checkout via Waffo' : config.isLiveConfigured
                   ? `Encrypted ${config.providerLabel} checkout`
                   : 'Private local VSOP87 computation'}
               </span>

@@ -1812,10 +1812,10 @@ export const PlaceDossier = memo(function PlaceDossier({
                   <div className="chapter-free-btn__main">
                     <span className="chapter-free-btn__eyebrow">
                       <FileText size={12} className="accent-icon" aria-hidden="true" />
-                      <span>Complimentary Preview</span>
+                      <span>{isUnlocked ? 'Unlocked edition' : 'Complimentary Preview'}</span>
                     </span>
                     <span className="chapter-free-btn__title">
-                      Read Chapter 1 Free — Your #1 City Monograph
+                      {isUnlocked ? 'Read My Monograph · Print or save PDF' : 'Read Chapter 1 Free — Your #1 City Monograph'}
                     </span>
                     {leadSanctuaryCity && (
                       <span className="chapter-free-btn__sub">
@@ -2662,10 +2662,10 @@ export const PlaceDossier = memo(function PlaceDossier({
                   <div className="chapter-free-btn__main">
                     <span className="chapter-free-btn__eyebrow">
                       <FileText size={12} className="accent-icon" aria-hidden="true" />
-                      <span>First Chapter Free</span>
+                      <span>{isUnlocked ? 'Unlocked in this browser' : 'First Chapter Free'}</span>
                     </span>
                     <span className="chapter-free-btn__title">
-                      Read Chapter 1 Free — Your #1 City Monograph
+                      {isUnlocked ? 'Read My Monograph · Print or save PDF' : 'Read Chapter 1 Free — Your #1 City Monograph'}
                     </span>
                     {leadSanctuaryCity && (
                       <span className="chapter-free-btn__sub">

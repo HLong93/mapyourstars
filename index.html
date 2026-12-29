@@ -47,6 +47,9 @@
         max-height: 45dvh;
         overflow: auto;
       }
+      body:has([role='dialog'][aria-modal='true']:not([hidden]):not([aria-hidden='true'])) > aside[aria-label='Optional analytics'] {
+        display: none;
+      }
       body > aside[aria-label='Optional analytics'] p {
         margin: 0 0 10px !important;
       }
@@ -125,6 +128,6 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <script async fetchpriority="low" src="/clarity-consent.js" data-clarity="https://www.clarity.ms/tag/zzon0ed94c"></script>
+    <script async fetchpriority="low" src="/clarity-consent.js?v=20261228g1" data-ga4="G-MG99D65DXJ" data-clarity="https://www.clarity.ms/tag/zzon0ed94c"></script>
   </body>
 </html>

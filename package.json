@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@types/three": "^0.188.0",
+    "@waffo/pancake-ts": "0.30.0",
     "astronomy-engine": "^2.1.19",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",

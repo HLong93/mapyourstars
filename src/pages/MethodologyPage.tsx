@@ -477,6 +477,7 @@ Couples blend:           0.70 × mean(A, B) + 0.30 × min(A, B) + mutual interse
       </main>
 
       <footer className="mys-mono-footer">
+<div style={{display:"flex",gap:"1rem",flexWrap:"wrap"}}><a href="/terms/">Terms &amp; refunds</a> <a href="/privacy/">Privacy</a> <a href="mailto:hello@mapyourstars.com">Support</a></div>
         <span>
           © {new Date().getFullYear()} MapYourStars · Built on open astronomy and open geo data.
         </span>
