@@ -1,4 +1,4 @@
-import { HomeLanguages, LanguageHint } from '../components/HomeLanguages';
+import { HomeLanguages, useLanguageHint } from '../components/HomeLanguages';
 import { localizedHomes } from '../data/localizedHomes';
 import type { Translation } from '../seo/homeLocales';
 
@@ -23,13 +23,14 @@ function AtlasIllustration() {
 
 export function LocalizedHome({ lang }: { lang: Translation }) {
   const copy = localizedHomes[lang];
+  const { hint, reset: resetLanguageHint } = useLanguageHint(lang);
   return (
     <div className="localized-home">
       <header className="localized-header">
         <a className="localized-brand" href="/" hrefLang="en" referrerPolicy="no-referrer">MapYourStars</a>
         <HomeLanguages current={lang} />
       </header>
-      <LanguageHint current={lang} />
+      {hint}
       <main>
         <div className="localized-hero">
           <div>
@@ -79,7 +80,7 @@ export function LocalizedHome({ lang }: { lang: Translation }) {
       <footer className="localized-footer">
         <a href="/privacy/" hrefLang="en">{copy.privacy}</a>
         <a href="/terms/" hrefLang="en">{copy.terms}</a>
-        <HomeLanguages current={lang} />
+        <HomeLanguages current={lang} onReset={resetLanguageHint} />
       </footer>
     </div>
   );

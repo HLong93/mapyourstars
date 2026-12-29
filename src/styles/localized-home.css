@@ -17,19 +17,25 @@
   width: fit-content;
   max-width: 100%;
   margin: 12px 0;
-  padding-left: 14px;
+  padding: 0 14px 10px;
   background: var(--bg-panel);
   color: var(--brass-bright);
   border: 1px solid var(--border-brass);
-  flex-wrap: nowrap;
 }
-.language-hint button {
+.language-hint button, .home-languages button {
   background: none;
   border: 0;
-  font-size: 1.5rem;
-  justify-content: center;
-  min-width: 44px;
+  padding: 0;
+  min-height: 44px;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
+.language-hint button { gap: 5px; font-size: .95rem; }
+.language-hint button span { font-size: 1.35rem; }
+#language-storage { flex-basis: 100%; font-size: .875rem; color: var(--ink-secondary); }
 .localized-home {
   width: min(1180px, 88%);
   margin: auto;

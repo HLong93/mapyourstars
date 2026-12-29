@@ -471,7 +471,9 @@ export function App({ initialRoute }: { initialRoute: AppRoute }) {
     return () => window.clearTimeout(timer);
   }, [atlasMode]);
 
-  // Sync globeStyle & theme to document root, meta theme-color & localStorage
+  // Apply the loaded style on mount, but don't write defaults or re-save loaded data.
+  const previousStyle = useRef(globeStyle);
+  const previousLifeMap = useRef(lifeMapEntries);
   useEffect(() => {
     if (globeStyle === 'cosmos' || globeStyle === 'orbit') {
       lastDarkStyleRef.current = globeStyle;
@@ -481,6 +483,8 @@ export function App({ initialRoute }: { initialRoute: AppRoute }) {
     if (meta) {
       meta.setAttribute('content', theme === 'parchment' ? '#F4ECE0' : '#050914');
     }
+    if (previousStyle.current === globeStyle) return;
+    previousStyle.current = globeStyle;
     try {
       window.localStorage.setItem(GLOBE_STYLE_STORAGE_KEY, globeStyle);
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
@@ -489,8 +493,10 @@ export function App({ initialRoute }: { initialRoute: AppRoute }) {
     }
   }, [globeStyle, theme]);
 
-  // Persist Life Map entries locally
+  // Persist Life Map entries only after an edit, including removing the last one.
   useEffect(() => {
+    if (previousLifeMap.current === lifeMapEntries) return;
+    previousLifeMap.current = lifeMapEntries;
     try {
       window.localStorage.setItem(LIFEMAP_STORAGE_KEY, JSON.stringify(lifeMapEntries));
     } catch {
