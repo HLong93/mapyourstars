@@ -293,7 +293,7 @@ export function TopBar({
             return (
               <a
                 key={item.route}
-                href={item.route}
+                href={`${item.route}/`}
                 className={`topbar__link ${active ? 'topbar__link--active' : ''}`}
                 aria-current={active ? 'page' : undefined}
                 onClick={(e) => handleLinkClick(e, item.route)}
@@ -373,7 +373,7 @@ export function TopBar({
             return (
               <a
                 key={item.route}
-                href={item.route}
+                href={`${item.route}/`}
                 className={`topbar__link ${active ? 'topbar__link--active' : ''}`}
                 aria-current={active ? 'page' : undefined}
                 onClick={(e) => handleLinkClick(e, item.route)}

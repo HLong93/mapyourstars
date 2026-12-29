@@ -30,8 +30,8 @@ jobs:
         run: npm ci --no-audit --no-fund --registry=https://registry.npmjs.org/ --replace-registry-host=always
       - name: Run unit tests
         run: npm test
-      - name: Test order reporting and the consented analytics gateway
-        run: node --test billing/auth-check.mjs billing/order-events.test.mjs analytics/gateway.test.mjs
+      - name: Test order reporting, the consented analytics gateway and Pages caching
+        run: node --test billing/auth-check.mjs billing/order-events.test.mjs analytics/gateway.test.mjs tests/pages-cache.test.mjs
       - name: Typecheck and build
         run: npm run build
       - name: Check the site identity and public files
@@ -39,7 +39,10 @@ jobs:
         run: |
           set -euo pipefail
           test -s dist/index.html
-          test -s dist/_redirects
+          test -s dist/404.html
+          test ! -e dist/_redirects
+          test -s dist/_routes.json
+          test -s functions/_middleware.js
           test -s dist/robots.txt
           grep -Fq 'MapYourStars' dist/index.html
           grep -Fq 'https://mapyourstars.com/' dist/sitemap.xml

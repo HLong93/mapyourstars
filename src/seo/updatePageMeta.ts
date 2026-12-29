@@ -1,4 +1,4 @@
-import { getRouteMeta } from './routesManifest';
+import { getRouteMeta, socialMeta } from './routesManifest';
 
 export function updatePageMeta(route: string) {
   const meta = getRouteMeta(route);
@@ -8,12 +8,7 @@ export function updatePageMeta(route: string) {
   head.querySelector('link[rel="canonical"]')?.setAttribute('href', meta.canonical);
   for (const [name, value] of Object.entries({
     description: meta.description,
-    'og:title': meta.title,
-    'og:description': meta.description,
-    'og:type': meta.ogType,
-    'og:url': meta.canonical,
-    'twitter:title': meta.title,
-    'twitter:description': meta.description,
+    ...socialMeta(meta),
   })) {
     const key = name.startsWith('og:') ? 'property' : 'name';
     head.querySelector(`meta[${key}="${name}"]`)?.setAttribute('content', value);

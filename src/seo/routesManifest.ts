@@ -67,6 +67,32 @@ export interface RouteMeta {
   jsonLd: Record<string, unknown>[];
 }
 
+export function socialMeta(meta: RouteMeta) {
+  const report = meta.kind === 'sample-report' || meta.kind === 'tool-landing';
+  const image = `${SITE_ORIGIN}/mapyourstars-${report ? 'tool' : 'home'}-og-v1.png`;
+  const alt = report
+    ? 'A sample report opens at Chapter I beside a planetary line diagram.'
+    : 'A gold planetary line crosses a gridded globe in a sample atlas.';
+  return {
+    'og:type': meta.ogType,
+    'og:site_name': SITE_NAME,
+    'og:locale': 'en_US',
+    'og:url': meta.canonical,
+    'og:title': meta.title,
+    'og:description': meta.description,
+    'og:image': image,
+    'og:image:type': 'image/png',
+    'og:image:width': '1200',
+    'og:image:height': '630',
+    'og:image:alt': alt,
+    'twitter:card': 'summary_large_image',
+    'twitter:title': meta.title,
+    'twitter:description': meta.description,
+    'twitter:image': image,
+    'twitter:image:alt': alt,
+  };
+}
+
 export const PLANET_SLUG_MAP: Record<Planet, PlanetSlug> = {
   Sun: 'sun-line',
   Moon: 'moon-line',

@@ -23,12 +23,22 @@ npm run build    # Type-check with tsc --noEmit and build production bundle to d
 npm run preview  # Preview the built dist/ bundle locally
 ```
 
+For HTTP checks use `npx wrangler@4.177.0 pages dev dist --local` after building.
+Run `node scripts/check-pages.mjs 8788` with the local server's port in a second terminal.
+Vite preview does not run Pages Functions, `_headers` or Pages directory redirects.
+The root `404.html` disables Pages' implicit SPA fallback. Prerender marks each public
+HTML path in `dist/_headers`; `functions/_middleware.js` checks both request and
+response before sending a short CDN TTL. Keep `_routes.json` exclusions limited to
+static files. Do not enable a catch-all cache rule: API responses, sessions, query
+strings and error pages must not enter shared storage. CDN HIT and latency require
+separate verification on Cloudflare.
+
 ## Project Layout
 
 ```text
 MapYourStars/
 ├── public/
-│   ├── _redirects               # SPA fallback for Cloudflare Pages
+│   ├── 404.html                 # Static Pages not-found document
 │   ├── robots.txt               # Crawler directives
 │   └── sitemap.xml              # Canonical page sitemap
 ├── scripts/

@@ -457,7 +457,7 @@ Couples blend:           0.70 × mean(A, B) + 0.30 × min(A, B) + mutual interse
             </div>
             <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
               <a
-                href="/sample-report"
+                href="/sample-report/"
                 className="mys-mono-btn-ghost"
                 style={{ padding: '11px 20px' }}
                 onClick={(e) => handleEditorialRoute('/sample-report', props, e)}
@@ -483,13 +483,13 @@ Couples blend:           0.70 × mean(A, B) + 0.30 × min(A, B) + mutual interse
         </span>
         <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
           <a
-            href="/how-to-read-astrocartography-map"
+            href="/how-to-read-astrocartography-map/"
             onClick={(e) => handleEditorialRoute('/how-to-read-astrocartography-map', props, e)}
           >
             Reading Guide
           </a>
           <a
-            href="/sample-report"
+            href="/sample-report/"
             onClick={(e) => handleEditorialRoute('/sample-report', props, e)}
           >
             Sample Report

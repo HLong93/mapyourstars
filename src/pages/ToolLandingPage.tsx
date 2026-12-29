@@ -79,7 +79,7 @@ const TOOL_CONFIGS: Record<ToolSlug, ToolCopyConfig> = {
     lead: 'Hold your exact UTC birth moment fixed while moving the observer’s coordinates across Earth. Instantly compare your natal chart against any relocated city’s Whole-Sign Ascendant, Midheaven, and angular 1st, 4th, 7th, and 10th house shifts—100% private in your browser.',
     ctaLabel: 'Calculate My Relocated Chart on 3D Earth →',
     ctaHref: '/?intent=fresh-start',
-    secondaryHref: '/how-to-read-astrocartography-map',
+    secondaryHref: '/how-to-read-astrocartography-map/',
     secondaryLabel: 'Read Relocation Guide',
     essayHeading: 'Why a relocation chart completes your astrocartography map',
     essayParagraphs: [
@@ -105,10 +105,10 @@ const TOOL_CONFIGS: Record<ToolSlug, ToolCopyConfig> = {
       },
     ],
     relatedLinks: [
-      { label: 'Best Places to Live Astrology', href: '/best-places-to-live-astrology' },
-      { label: 'Birthday Solar Return Map', href: '/birthday-solar-return-map' },
-      { label: 'All 48 Planetary Lines', href: '/lines' },
-      { label: 'Sample Relocation Monograph', href: '/sample-report' },
+      { label: 'Best Places to Live Astrology', href: '/best-places-to-live-astrology/' },
+      { label: 'Birthday Solar Return Map', href: '/birthday-solar-return-map/' },
+      { label: 'All 48 Planetary Lines', href: '/lines/' },
+      { label: 'Sample Relocation Monograph', href: '/sample-report/' },
     ],
   },
   'birthday-solar-return-map': {
@@ -118,7 +118,7 @@ const TOOL_CONFIGS: Record<ToolSlug, ToolCopyConfig> = {
     lead: 'Once each year the Sun returns to the exact tropical longitude it occupied at your birth minute. Compute your deterministic UTC Solar Return instant via VSOP87 binary search and rank 291 global destinations to see where Love, Career, Abundance, or Peace peak for your upcoming birthday year.',
     ctaLabel: 'Open My Birthday Solar Return Map →',
     ctaHref: '/?mode=birthday',
-    secondaryHref: '/methodology',
+    secondaryHref: '/methodology/',
     secondaryLabel: 'Verify VSOP87 Precision',
     essayHeading: 'How UTC precision turns birthday travel into a conscious yearly keynote',
     essayParagraphs: [
@@ -146,8 +146,8 @@ const TOOL_CONFIGS: Record<ToolSlug, ToolCopyConfig> = {
     relatedLinks: [
       { label: 'Jupiter Line Guide', href: planetToRoute('Jupiter') },
       { label: 'Sun Line Guide', href: planetToRoute('Sun') },
-      { label: 'Relocation Chart Calculator', href: '/relocation-chart-calculator' },
-      { label: 'Best Places to Live Astrology', href: '/best-places-to-live-astrology' },
+      { label: 'Relocation Chart Calculator', href: '/relocation-chart-calculator/' },
+      { label: 'Best Places to Live Astrology', href: '/best-places-to-live-astrology/' },
     ],
   },
   'astrocartography-for-love': {
@@ -157,7 +157,7 @@ const TOOL_CONFIGS: Record<ToolSlug, ToolCopyConfig> = {
     lead: 'Explore the exact global longitudes where social armor drops, warmth arrives unforced, and deep one-on-one reciprocity blooms. Combine Venus, Moon, Sun, and Descendant horizon curves with latitude paran crossings on a living 3D Earth.',
     ctaLabel: 'Open My Love & Magnetism Map →',
     ctaHref: '/?lens=love',
-    secondaryHref: '/couples-astrocartography',
+    secondaryHref: '/couples-astrocartography/',
     secondaryLabel: 'Compare Two Charts Together',
     essayHeading: 'Beyond clichés: reading Venus, Moon, Sun, and Descendant love corridors',
     essayParagraphs: [
@@ -185,7 +185,7 @@ const TOOL_CONFIGS: Record<ToolSlug, ToolCopyConfig> = {
     relatedLinks: [
       { label: 'Venus Line Deep Guide', href: planetToRoute('Venus') },
       { label: 'Moon Line Deep Guide', href: planetToRoute('Moon') },
-      { label: 'Couples Astrocartography', href: '/couples-astrocartography' },
+      { label: 'Couples Astrocartography', href: '/couples-astrocartography/' },
       { label: 'Chiron Line Guide', href: planetToRoute('Chiron') },
     ],
   },
@@ -196,7 +196,7 @@ const TOOL_CONFIGS: Record<ToolSlug, ToolCopyConfig> = {
     lead: 'Overlay two to six birth charts on one photorealistic 3D Earth to discover destinations where both partners—or an entire family or creative crew—thrive together. Surface rare Echo Planets, inspect Balance Scores, and share private hash-only invite links.',
     ctaLabel: 'Launch Couples & Group Together Mode →',
     ctaHref: '/?tab=together',
-    secondaryHref: '/astrocartography-for-love',
+    secondaryHref: '/astrocartography-for-love/',
     secondaryLabel: 'Solo Love Sanctuary Guide',
     essayHeading: 'How balanced synergy prevents one-sided relocation compromises',
     essayParagraphs: [
@@ -222,10 +222,10 @@ const TOOL_CONFIGS: Record<ToolSlug, ToolCopyConfig> = {
       },
     ],
     relatedLinks: [
-      { label: 'Astrocartography for Love', href: '/astrocartography-for-love' },
+      { label: 'Astrocartography for Love', href: '/astrocartography-for-love/' },
       { label: 'Venus Line Guide', href: planetToRoute('Venus') },
-      { label: 'Best Places to Live Astrology', href: '/best-places-to-live-astrology' },
-      { label: 'Methodology & Privacy', href: '/methodology' },
+      { label: 'Best Places to Live Astrology', href: '/best-places-to-live-astrology/' },
+      { label: 'Methodology & Privacy', href: '/methodology/' },
     ],
   },
   'best-places-to-live-astrology': {
@@ -235,7 +235,7 @@ const TOOL_CONFIGS: Record<ToolSlug, ToolCopyConfig> = {
     lead: 'Move past vague horoscopes to a transparent, auditable relocation shortlist. Rank 291 curated global destinations across Career, Love, Wealth, Peace, and Nomad dimensions using 48 planetary lines, real-world lifestyle filters, ±15m stability audits, and a free Chapter I Monograph preview.',
     ctaLabel: 'Rank My Best Places to Live Now →',
     ctaHref: '/?intent=fresh-start',
-    secondaryHref: '/sample-report',
+    secondaryHref: '/sample-report/',
     secondaryLabel: 'Inspect Sample Monograph',
     essayHeading: 'Pairing deterministic celestial geometry with real-world livability',
     essayParagraphs: [
@@ -261,10 +261,10 @@ const TOOL_CONFIGS: Record<ToolSlug, ToolCopyConfig> = {
       },
     ],
     relatedLinks: [
-      { label: 'Relocation Chart Calculator', href: '/relocation-chart-calculator' },
-      { label: 'Sample 30-Page Monograph', href: '/sample-report' },
-      { label: 'All 48 Planetary Lines', href: '/lines' },
-      { label: 'Astronomical Methodology', href: '/methodology' },
+      { label: 'Relocation Chart Calculator', href: '/relocation-chart-calculator/' },
+      { label: 'Sample 30-Page Monograph', href: '/sample-report/' },
+      { label: 'All 48 Planetary Lines', href: '/lines/' },
+      { label: 'Astronomical Methodology', href: '/methodology/' },
     ],
   },
 };
@@ -811,7 +811,7 @@ export function ToolLandingPage(props: ToolLandingPageProps = {}) {
                 <span key={slug}>
                   {idx > 0 && ' · '}
                   <a
-                    href={`/${slug}`}
+                    href={`/${slug}/`}
                     style={{
                       color: slug === toolSlug ? 'var(--ed-accent)' : 'var(--ed-muted)',
                       textDecoration: 'none',
@@ -849,11 +849,11 @@ export function ToolLandingPage(props: ToolLandingPageProps = {}) {
           locational astronomy.
         </span>
         <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
-          <a href="/lines">All 48 Lines</a>
-          <a href="/how-to-read-astrocartography-map">Reading Guide</a>
-          <a href="/celebrities">Celebrities</a>
-          <a href="/sample-report">Sample Report</a>
-          <a href="/methodology">Methodology</a>
+          <a href="/lines/">All 48 Lines</a>
+          <a href="/how-to-read-astrocartography-map/">Reading Guide</a>
+          <a href="/celebrities/">Celebrities</a>
+          <a href="/sample-report/">Sample Report</a>
+          <a href="/methodology/">Methodology</a>
         </div>
       </footer>
     </div>
