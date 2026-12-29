@@ -822,7 +822,13 @@ export function ArrivalHero({
           {/* Section 4: Editorial Links & Colophon */}
           <footer className="arrival-footer">
             <div className="arrival-footer__links">
-<div style={{display:"flex",gap:"1rem",flexWrap:"wrap"}}><a href="/terms/">Terms &amp; refunds</a> <a href="/privacy/">Privacy</a> <a href="mailto:hello@mapyourstars.com">Support</a></div>
+              <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+                <a href="/help/">Help Center</a>
+                <a href="/for-digital-nomads/">For digital nomads</a>
+                <a href="/terms/">Terms &amp; refunds</a>
+                <a href="/privacy/">Privacy</a>
+                <a href="mailto:hello@mapyourstars.com">Support</a>
+              </div>
               <a
                 href="/lines"
                 className="arrival-footer__link"

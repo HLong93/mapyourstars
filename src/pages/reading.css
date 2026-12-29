@@ -1,0 +1,36 @@
+.reading-page :is(a:not([class]), time) { color: var(--ed-accent); }
+.reading-page :focus-visible { outline: 2px solid var(--ed-accent); outline-offset: 3px; }
+.reading-page :is(input, select, button) { font: inherit; color: var(--ed-ink); }
+.reading-page :is(.help-field, select) { background: var(--ed-plate); border: 1px solid var(--ed-rule-strong); }
+.reading-page :is(label, .help-filters, [role='status']) { font-size: 0.9rem; }
+.help-field { display: flex; align-items: center; gap: 12px; padding: 0 16px; margin: 6px 0 14px; color: var(--ed-accent); }
+.help-field input { width: 100%; min-width: 0; min-height: 52px; background: transparent; border: 0; }
+.help-field input::placeholder { color: var(--ed-muted); }
+.help-field:focus-within { outline: 2px solid var(--ed-accent); }
+.help-field input:focus-visible { outline: none; }
+.help-filters, .clock-controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+.help-filters button, .clock-controls select { padding: 6px 12px; min-height: 44px; cursor: pointer; }
+.help-filters button { border: 1px solid var(--ed-rule); background: transparent; }
+.help-filters button:hover { border-color: var(--ed-accent); }
+.help-filters button[aria-pressed='true'] { background: var(--ed-accent); color: var(--ed-accent-ink); }
+.reading-page details { border-top: 1px solid var(--ed-rule); scroll-margin-top: 84px; }
+.reading-page summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 17px 0; cursor: pointer; font-weight: 500; line-height: 1.45; }
+.reading-page summary::-webkit-details-marker { display: none; }
+.reading-page summary::after { content: '+'; font-size: 1.25em; color: var(--ed-accent); }
+.reading-page details[open] summary::after { content: '−'; }
+.reading-page details[open] summary, .reading-page summary:hover { color: var(--ed-accent); }
+.reading-page details p, .reading-support p { max-width: 68ch; overflow-wrap: anywhere; }
+.reading-support { padding-top: 32px; border-top: 1px solid var(--ed-rule); }
+.city-clock { margin-top: 44px; padding-bottom: 28px; }
+.clock-controls { gap: 16px; }
+.clock-controls label { display: grid; gap: 4px; }
+.clock-controls select { font-size: 16px; }
+.clock-row { display: grid; grid-template-columns: 1fr 1fr 3fr; align-items: baseline; gap: 16px; padding: 18px 0; border-top: 1px solid var(--ed-rule); }
+.clock-row time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.reading-page .clock-row :is(h3, p) { margin: 0; }
+.reading-page .clock-row p { font-size: 0.96rem; line-height: 1.55; }
+@media (max-width: 700px) {
+  .clock-row { grid-template-columns: 1fr auto; gap: 5px 12px; }
+  .clock-row p { grid-column: 1 / -1; }
+  .help-filters button { padding-inline: 9px; }
+}

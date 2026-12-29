@@ -243,6 +243,10 @@ async function main() {
       errors.push('Home page is missing its stylesheet hint');
     }
     if (!hasH1) errors.push(`${route.path}: missing <h1>`);
+    if ((route.kind === 'help' || route.kind === 'for-digital-nomads') &&
+        finalHtml.match(/<h1[\s>]/gi)?.length !== 1) {
+      errors.push(`${route.path}: expected exactly one source <h1>`);
+    }
     if (!hasTitle) errors.push(`${route.path}: missing expected <title>`);
     if (!hasCanonical) errors.push(`${route.path}: missing canonical ${canonicalHref}`);
     if (schemaCount < 1) errors.push(`${route.path}: missing application/ld+json`);
@@ -280,7 +284,7 @@ async function main() {
     errors.push('Failed to delete dist-ssr/');
   }
 
-  // Preserve SPA navigation, but never serve or cache the app shell as a missing JS/CSS chunk.
+  // Use a minimal asset-specific 404 in addition to the public not-found page.
   const assetDir = path.join(DIST_DIR, 'assets');
   const bundles = fs.readdirSync(assetDir).filter((file) => /\.(js|css)$/.test(file)).sort();
   fs.writeFileSync(path.join(assetDir, '404.html'), '<!doctype html><title>Asset not found</title>Asset not found\n');
@@ -290,7 +294,7 @@ async function main() {
   fs.appendFileSync(path.join(DIST_DIR, '_headers'), '\n' + cacheRules.join(''));
 
   // Verify required Cloudflare Pages public artifacts remain intact
-  for (const requiredFile of ['index.html', 'assets/404.html', '_redirects', '_headers', 'robots.txt', 'sitemap.xml']) {
+  for (const requiredFile of ['index.html', '404.html', 'assets/404.html', '_redirects', '_headers', 'robots.txt', 'sitemap.xml']) {
     const full = path.join(DIST_DIR, requiredFile);
     if (!fs.existsSync(full) || fs.statSync(full).size === 0) {
       errors.push(`Missing or empty required dist file: dist/${requiredFile}`);

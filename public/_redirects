@@ -1,1 +1,1 @@
-# Pages handles client routes by default. An assets/404.html keeps missing bundles out of the SPA fallback.
+# All public routes are prerendered. Keep the root and /assets/ 404 pages; no SPA catch-all.

@@ -1331,7 +1331,7 @@ export function RelocatedWheel({
               </span>
             </div>
             <div style={{ fontSize: 10.5, color: palette.inkMuted, lineHeight: 1.25 }}>
-              Whole-Sign houses · Tap or hover any planet for house shift &amp; aspects
+              Whole-Sign houses<span className="no-print"> · Tap or hover any planet for house shift &amp; aspects</span>
             </div>
           </>
         )}

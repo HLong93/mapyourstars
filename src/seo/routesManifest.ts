@@ -1,6 +1,7 @@
 import type { Planet } from '../engine/types';
 import { CELEBRITY_PRESETS } from '../data/celebrityPresets';
 import { PLANET_COLORS } from '../data/interpretations';
+import { HELP_ARTICLES, NOMAD_FAQS } from '../data/readingFaqs';
 
 export const SITE_ORIGIN = 'https://mapyourstars.com';
 export const SITE_NAME = 'MapYourStars';
@@ -43,7 +44,9 @@ export type RouteKind =
   | 'celebrity-story'
   | 'how-to-read'
   | 'sample-report'
-  | 'methodology';
+  | 'methodology'
+  | 'help'
+  | 'for-digital-nomads';
 
 export interface FaqEntry {
   question: string;
@@ -980,6 +983,36 @@ const CELEBRITY_ROUTES: RouteMeta[] = CELEBRITY_SLUGS.map((slug) => {
 });
 
 const EVERGREEN_ROUTES: RouteMeta[] = [
+  {
+    path: '/help',
+    kind: 'help',
+    title: 'Astrocartography Help Center: Map Lines, Birth Time & Billing | MapYourStars',
+    description: 'Search answers about MC, IC, ASC and DSC lines, birth time accuracy, chart privacy, one-time report purchases and refunds. Contact MapYourStars support.',
+    canonical: pageUrl('/help'),
+    ogType: 'website',
+    changefreq: 'monthly',
+    priority: '0.7',
+    lastmod: '2026-12-30',
+    jsonLd: [
+      buildBreadcrumb([{ name: 'Home', path: '/' }, { name: 'Help Center', path: '/help' }]),
+      buildFaqSchema(HELP_ARTICLES),
+    ],
+  },
+  {
+    path: '/for-digital-nomads',
+    kind: 'for-digital-nomads',
+    title: 'Astrocartography for Digital Nomads: Compare Four Cities | MapYourStars',
+    description: 'Compare remote work schedules in Lisbon, Chiang Mai, Tokyo and Mexico City. Explore your relocation chart and plan a trial stay in three steps.',
+    canonical: pageUrl('/for-digital-nomads'),
+    ogType: 'website',
+    changefreq: 'monthly',
+    priority: '0.8',
+    lastmod: '2026-12-30',
+    jsonLd: [
+      buildBreadcrumb([{ name: 'Home', path: '/' }, { name: 'For digital nomads', path: '/for-digital-nomads' }]),
+      buildFaqSchema(NOMAD_FAQS),
+    ],
+  },
   {
     path: '/how-to-read-astrocartography-map',
     kind: 'how-to-read',

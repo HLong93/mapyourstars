@@ -2,10 +2,20 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/tokens.css';
 import './styles/app.css';
+import './styles/print.css';
 import { App } from './App';
 import { installSiteEvents } from './lib/siteEvents';
 
 installSiteEvents();
+
+// Refresh on Ctrl/Cmd+P too, including tabs left open overnight.
+function stampPrintDate() {
+  const date = new Date().toLocaleDateString('en-GB', { dateStyle: 'long' });
+  document.documentElement.style.setProperty('--print-stamp', `"mapyourstars.com · Printed ${date}"`);
+}
+stampPrintDate();
+window.addEventListener('beforeprint', stampPrintDate);
+if (!('CSSMarginRule' in window)) document.documentElement.classList.add('print-endnote');
 
 function mount() {
   const rootEl = document.getElementById('root');
