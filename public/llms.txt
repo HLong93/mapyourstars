@@ -1,0 +1,16 @@
+# MapYourStars
+
+> A free interactive astrocartography atlas with a 3D globe and a 2D map. The browser calculates 48 lines across four angles and ranks a curated set of 291 cities. Astrological readings and scores are for reflection, not predictions or relocation advice.
+
+## Explore the atlas
+
+- [Open the 3D globe](https://mapyourstars.com/): Start a map with a birth date, time and place. Keep personal birth details out of shared links.
+- [How to read a map](https://mapyourstars.com/how-to-read-astrocartography-map/): Identify angles and understand why birth-time uncertainty matters.
+- [Planetary line library](https://mapyourstars.com/lines/): Look up the meanings of individual lines.
+- [City rankings](https://mapyourstars.com/best-places-to-live-astrology/): Compare places by Career, Love, Wealth, Peace and Nomad scores.
+- [Methodology](https://mapyourstars.com/methodology/): Distinguish astronomical calculations from symbolic weights and interpretations.
+
+## Compare and preview
+
+- [MapYourStars vs Astro.com](https://mapyourstars.com/vs-astro-com/): An independent comparison of ranked cities on a globe and point-by-point travel map readings.
+- [Sample report and pricing](https://mapyourstars.com/sample-report/): Chapter I is free. Personal ($19) and Couples & Shared Horizons ($29) are optional one-time digital editions, not subscriptions.

@@ -134,6 +134,7 @@ const GroupTripModal = lazy(() => import('./components/GroupTripModal'));
 const HowToReadPage = lazy(() => import('./pages/HowToReadPage'));
 const SampleReportPage = lazy(() => import('./pages/SampleReportPage'));
 const MethodologyPage = lazy(() => import('./pages/MethodologyPage'));
+const AstroComparisonPage = lazy(() => import('./pages/AstroComparisonPage'));
 const LinesHubPage = lazy(() => import('./pages/LinesHubPage'));
 const PlanetLineGuidePage = lazy(() => import('./pages/PlanetLineGuidePage'));
 const ToolLandingPage = lazy(() => import('./pages/ToolLandingPage'));
@@ -200,7 +201,7 @@ function parseRoute(pathname: string): AppRoute {
   const normalized = clean.replace(/\/+$/, '') || '/';
   if (normalized === '/how-to-read-astrocartography-map') return normalized;
   if (normalized === '/sample-report') return normalized;
-  if (normalized === '/methodology') return normalized;
+  if (normalized === '/methodology' || normalized === '/vs-astro-com') return normalized;
   if (normalized === '/lines') return normalized;
   if (normalized === '/celebrities') return normalized;
   if (normalized.startsWith('/lines/')) {
@@ -2329,6 +2330,7 @@ export function App() {
                 theme={theme}
               />
             )}
+            {route === '/vs-astro-com' && <AstroComparisonPage theme={theme} />}
             {route === '/methodology' && (
               <MethodologyPage
                 onLaunchMap={() => {

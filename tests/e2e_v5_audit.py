@@ -396,7 +396,7 @@ class NetworkTracker:
         page.on("requestfailed", on_requestfailed)
 
 
-def audit_static_27_routes(report: dict[str, Any]) -> None:
+def audit_static_routes(report: dict[str, Any]) -> None:
     sitemap_path = DIST_DIR / "sitemap.xml"
     if not sitemap_path.is_file():
         report["failures"].append("dist/sitemap.xml missing!")
@@ -434,7 +434,7 @@ def audit_static_27_routes(report: dict[str, Any]) -> None:
         str(p.relative_to(DIST_DIR)).replace("\\", "/") for p in DIST_DIR.rglob("index.html")
     )
 
-    report["gates"]["gate8_static_27"] = {
+    report["gates"]["gate8_static"] = {
         "sitemap_count": len(routes),
         "disk_index_html_count": len(disk_index_files),
         "missing_files": missing_files,
@@ -444,13 +444,15 @@ def audit_static_27_routes(report: dict[str, Any]) -> None:
         "seo_three_leaks": seo_three_leaks,
     }
 
-    if len(routes) != 27 or len(disk_index_files) != 27:
+    # Standalone legal pages are intentionally outside the canonical article manifest.
+    expected = {r.lstrip('/') + 'index.html' for r in routes} | {'privacy/index.html', 'terms/index.html'}
+    if len(set(routes)) < 28 or len(routes) != len(set(routes)) or set(disk_index_files) != expected:
         report["failures"].append(
-            f"Expected 27 sitemap URLs and 27 dist/**/index.html, got sitemap={len(routes)}, disk={len(disk_index_files)}"
+            f"Expected at least 28 unique sitemap URLs plus legal pages, got sitemap={len(routes)}, disk={len(disk_index_files)}"
         )
     if missing_files or missing_h1 or missing_canonical or missing_jsonld or seo_three_leaks:
         report["failures"].append(
-            f"Static 27-route HTML check failed: missing={missing_files}, h1={missing_h1}, canonical={missing_canonical}, jsonld={missing_jsonld}, three_leaks={seo_three_leaks}"
+            f"Static route HTML check failed: missing={missing_files}, h1={missing_h1}, canonical={missing_canonical}, jsonld={missing_jsonld}, three_leaks={seo_three_leaks}"
         )
 
 
@@ -471,7 +473,7 @@ def run_audit() -> int:
     }
 
     try:
-        audit_static_27_routes(report)
+        audit_static_routes(report)
 
         with sync_playwright() as p:
             browser = None
@@ -1796,7 +1798,7 @@ def run_audit() -> int:
                 "group": report["gates"].get("gate6_monetization_viral", {}).get("group_trip"),
             },
             "gate7": report["gates"].get("gate7_mobile_390"),
-            "gate8_static": report["gates"].get("gate8_static_27"),
+            "gate8_static": report["gates"].get("gate8_static"),
             "gate8_live": report["gates"].get("gate8_live_spot_checks"),
         },
     }, indent=2))

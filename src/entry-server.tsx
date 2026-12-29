@@ -14,6 +14,7 @@ import {
 import { EDITORIAL_THEME_CSS, HowToReadPage } from './pages/HowToReadPage';
 import { SampleReportPage } from './pages/SampleReportPage';
 import { MethodologyPage } from './pages/MethodologyPage';
+import AstroComparisonPage from './pages/AstroComparisonPage';
 import { LinesHubPage } from './pages/LinesHubPage';
 import { PlanetLineGuidePage } from './pages/PlanetLineGuidePage';
 import { ToolLandingPage } from './pages/ToolLandingPage';
@@ -356,6 +357,8 @@ function renderRouteComponent(meta: RouteMeta) {
       return <SampleReportPage theme="nocturne" />;
     case 'methodology':
       return <MethodologyPage theme="nocturne" />;
+    case 'comparison':
+      return <main><AstroComparisonPage theme="nocturne" /></main>;
   }
 }
 

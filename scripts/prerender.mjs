@@ -252,7 +252,13 @@ async function main() {
       errors.push(`${route.path}: SEO page HTML references three-vendor`);
     }
 
-    const lowerHtml = finalHtml.toLowerCase();
+    // Allow only the full product name, in the sourced, independent comparison.
+    const nominativeUse = route.path === '/vs-astro-com' &&
+      finalHtml.includes('href="https://www.astro.com/cgi/aclch.cgi?btyp=acm"') &&
+      finalHtml.includes('not affiliated with, sponsored by or endorsed by Astrodienst');
+    const lowerHtml = (nominativeUse
+      ? finalHtml.replace(/\bAstroClick Travel\b/g, '')
+      : finalHtml).toLowerCase();
     for (const term of BANNED_COMPLIANCE_TERMS) {
       if (lowerHtml.includes(term.toLowerCase())) {
         errors.push(`${route.path}: banned compliance term detected (${term})`);
@@ -280,7 +286,7 @@ async function main() {
     errors.push('Failed to delete dist-ssr/');
   }
 
-  // Preserve SPA navigation, but never serve or cache the app shell as a missing JS/CSS chunk.
+  // Missing JS/CSS chunks have their own small error page, not the site-wide 404.
   const assetDir = path.join(DIST_DIR, 'assets');
   const bundles = fs.readdirSync(assetDir).filter((file) => /\.(js|css)$/.test(file)).sort();
   fs.writeFileSync(path.join(assetDir, '404.html'), '<!doctype html><title>Asset not found</title>Asset not found\n');
@@ -290,7 +296,7 @@ async function main() {
   fs.appendFileSync(path.join(DIST_DIR, '_headers'), '\n' + cacheRules.join(''));
 
   // Verify required Cloudflare Pages public artifacts remain intact
-  for (const requiredFile of ['index.html', 'assets/404.html', '_redirects', '_headers', 'robots.txt', 'sitemap.xml']) {
+  for (const requiredFile of ['index.html', '404.html', 'assets/404.html', '_redirects', '_headers', 'robots.txt', 'llms.txt', 'sitemap.xml']) {
     const full = path.join(DIST_DIR, requiredFile);
     if (!fs.existsSync(full) || fs.statSync(full).size === 0) {
       errors.push(`Missing or empty required dist file: dist/${requiredFile}`);

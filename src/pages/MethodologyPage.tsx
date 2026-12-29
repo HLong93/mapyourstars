@@ -494,6 +494,7 @@ Couples blend:           0.70 × mean(A, B) + 0.30 × min(A, B) + mutual interse
           >
             Sample Report
           </a>
+          <a href="/vs-astro-com/">MapYourStars vs Astro.com</a>
           <a href="/" onClick={(e) => handleEditorialRoute('/', props, e)}>
             Interactive Atlas
           </a>
