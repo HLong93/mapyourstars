@@ -10,8 +10,9 @@
   let active = false;
   // The template is inert. Read its stream ID and load the tag only through
   // our first-party gateway after consent. Older cached pages use data-ga4.
-  const source = document.getElementById('analytics-google-tag')?.content?.querySelector('script[src]');
-  const id = source ? new URL(source.src).searchParams.get('id') : tag.dataset.ga4;
+  const source = document.getElementById('analytics-google-tag')?.content?.querySelector('script[src^="https://www.googletagmanager.com/gtag/js?id="]');
+  const stream = source && new URL(source.getAttribute('src')).searchParams.get('id');
+  const id = stream === tag.dataset.ga4 ? stream : tag.dataset.ga4;
   function enableGoogle() {
     if (!/^G-[0-9A-Z]{10}$/.test(id) || window.gtag) return;
     const layer = window.dataLayer ||= [];
