@@ -31,7 +31,7 @@ jobs:
       - name: Run unit tests
         run: npm test
       - name: Test order reporting and the consented analytics gateway
-        run: node --test billing/order-events.test.mjs analytics/gateway.test.mjs
+        run: node --test billing/auth-check.mjs billing/order-events.test.mjs analytics/gateway.test.mjs
       - name: Typecheck and build
         run: npm run build
       - name: Check the site identity and public files
@@ -58,6 +58,8 @@ jobs:
             billing/catalog.mjs
             billing/order-events.mjs
             billing/payment.mjs
+            billing/account.mjs
+            billing/sign-in.mjs
             package.json
             package-lock.json
             wrangler.toml
@@ -92,6 +94,8 @@ jobs:
           test -s 'functions/metrics/[[route]].js'
           test -s analytics/gateway.mjs
           test -s billing/payment.mjs
+          test -s billing/account.mjs
+          test -s billing/sign-in.mjs
           test -s billing/catalog.mjs
           test -s billing/order-events.mjs
       - name: Install locked Pages Functions dependencies
