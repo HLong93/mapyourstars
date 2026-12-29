@@ -11,7 +11,11 @@
   align-items: center;
   min-height: 44px;
 }
-.home-languages a { text-decoration: none; }
+.home-languages a { text-decoration: none; white-space: nowrap; }
+:is(.home-languages, .language-hint, .localized-home) :focus-visible {
+  outline: 2px solid var(--brass-bright);
+  outline-offset: 3px;
+}
 .home-languages a[aria-current], .home-languages a:hover { color: var(--brass); text-decoration: underline; }
 .language-hint {
   width: fit-content;
@@ -98,6 +102,16 @@
 .localized-home section { padding-block: clamp(36px, 5vw, 72px); }
 .localized-features { grid-template-columns: repeat(3, 1fr); margin-top: 32px; }
 .localized-features p { margin: 0; }
+@media (min-width: 801px) {
+  .localized-features:has(> :nth-child(4)) { grid-template-columns: repeat(2, 1fr); }
+}
+.localized-home:lang(ja) { line-height: 1.85; line-break: strict; }
+.localized-home:lang(ja) :is(h1,h2,h3) {
+  font-family: 'Yu Mincho', 'Hiragino Mincho ProN', 'Noto Serif JP', serif;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+.localized-home:lang(ja) h1 { font-size: clamp(2rem, 3.2vw, 3.5rem); }
 .localized-spread { grid-template-columns: 2fr 3fr; }
 .localized-home ol { padding-left: 1.4em; margin: 0; }
 .localized-home li { padding-left: 8px; }
@@ -113,6 +127,15 @@
   .atlas-illustration { width: min(80%, 340px); justify-self: center; }
   .localized-header { padding: 10px 0; }
   .localized-actions { gap: 6px 20px; }
-  .home-languages { font-size: 16px; }
+  .home-languages {
+    font-size: 16px;
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+    width: 100%;
+    max-width: 390px;
+    column-gap: 4px;
+  }
+  .localized-brand { display: inline-flex; min-height: 44px; align-items: center; }
   .localized-home h2 { margin-bottom: 0; }
 }

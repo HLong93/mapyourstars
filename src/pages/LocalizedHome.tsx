@@ -36,7 +36,7 @@ export function LocalizedHome({ lang }: { lang: Translation }) {
             <h1 id="home-title" tabIndex={-1}>{copy.headline}</h1>
             <p>{copy.intro}</p>
             <div className="localized-actions">
-              <a className="atlas-link" href="/?intent=fresh-start" hrefLang="en">{copy.atlas}</a>
+              <a className="atlas-link" href="/?intent=fresh-start" hrefLang="en" referrerPolicy="no-referrer">{copy.atlas}</a>
               <a href="/sample-report/" hrefLang="en">{copy.sample}</a>
             </div>
             <small>{copy.english}</small>

@@ -7,16 +7,17 @@ import sitemap from '../public/sitemap.xml?raw';
 import notFound from '../public/404.html?raw';
 import redirects from '../public/_redirects?raw';
 
-const homes = { en: '/', es: '/es/', de: '/de/' };
+const homes = { en: '/', es: '/es/', de: '/de/', fr: '/fr/', ja: '/ja/', pt: '/pt/' };
+const pages = 27 + Object.keys(homes).length - 1;
 const alternates = Object.entries({ ...homes, 'x-default': '/' }).map(([hreflang, path]) =>
   ({ hreflang, href: SITE_ORIGIN + path }));
 
 describe('localized home documents', () => {
   it('publishes one reciprocal group in the head contract and checked-in sitemap', () => {
     const rows = sitemap.match(/<url>[\s\S]*?<\/url>/g) ?? [];
-    expect(rows).toHaveLength(29);
+    expect(rows).toHaveLength(pages);
     expect(sitemap).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
-    expect(new Set(ROUTES_MANIFEST.map(route => route.canonical)).size).toBe(29);
+    expect(new Set(ROUTES_MANIFEST.map(route => route.canonical)).size).toBe(pages);
     for (const route of ROUTES_MANIFEST) {
       const row = rows.filter(xml => xml.includes(`<loc>${route.canonical}</loc>`));
       expect(row).toHaveLength(1);
@@ -41,8 +42,20 @@ describe('localized home documents', () => {
     if (lang === 'en') return;
     expect(html).toContain('href="/?intent=fresh-start"');
     expect(html).toContain('href="/sample-report/#personal"');
-    expect(html).toContain('$19 USD');
-    expect(html).toContain(lang === 'es' ? 'reflexión personal' : 'Selbstreflexion');
+    const disclosures: Record<string, string[]> = {
+      es: ['$19 USD', 'reflexión personal'],
+      de: ['$19 USD', 'Selbstreflexion'],
+      fr: ['19 USD', 'sans abonnement', 'Sans inscription', 'navigateur', 'réflexion personnelle'],
+      ja: ['19米ドル', '一括払い', 'ログイン不要', 'ブラウザ内', '娯楽'],
+      pt: ['US$ 19', 'pagamento único', 'sem assinatura', 'Não é preciso criar uma conta', 'navegador', 'reflexão pessoal'],
+    };
+    for (const phrase of disclosures[lang]) expect(html).toContain(phrase);
+    if (['fr', 'ja', 'pt'].includes(lang)) {
+      for (const angle of ['MC', 'IC', 'ASC', 'DSC']) expect(html).toContain(`<h3>${angle}`);
+    }
+    const queries = [...html.matchAll(/href="[^"]*\?([^"]+)"/g)].map(match => match[1]);
+    expect(queries).toEqual(['intent=fresh-start']);
+    expect(notFound).toContain(`href="${path}"`);
     const [app, faq] = meta.jsonLd;
     expect(app).toMatchObject({ '@type': 'SoftwareApplication', url: meta.canonical, inLanguage: lang });
     expect(faq).toMatchObject({ '@type': 'FAQPage', inLanguage: lang });
@@ -56,7 +69,11 @@ describe('localized home documents', () => {
     expect(suggestedHome('en', 'es-MX')?.path).toBe('/es/');
     expect(suggestedHome('es', 'de-AT')?.path).toBe('/de/');
     expect(suggestedHome('de', 'de-DE')).toBeUndefined();
-    expect(suggestedHome('en', 'fr-FR')).toBeUndefined();
+    expect(suggestedHome('en', 'fr-CA')?.path).toBe('/fr/');
+    expect(suggestedHome('pt', 'ja-JP')?.path).toBe('/ja/');
+    expect(suggestedHome('ja', 'pt-BR')?.path).toBe('/pt/');
+    expect(suggestedHome('pt', 'pt-PT')).toBeUndefined();
+    expect(suggestedHome('en', 'it-IT')).toBeUndefined();
     expect(translatedHome('/de-DE/')).toBeUndefined();
   });
 });
@@ -75,12 +92,12 @@ describe('native document vs interactive atlas navigation', () => {
     expect(isAppLink('/?planet=Venus')).toBe(true);
   });
 
-  it.each(['/terms/', '/privacy/', '/es/', '/de/', '/widgets/line-glossary/', '/embed/line-glossary/',
+  it.each(['/terms/', '/privacy/', '/es/', '/de/', '/fr/', '/ja/', '/pt/', '/widgets/line-glossary/', '/embed/line-glossary/',
     '/sample-report/#personal', '//example.com/', '#angles-heading', '/lines/unknown/', '/es/nonexistent'])
     ('leaves %s to native navigation', href => expect(isAppLink(href)).toBe(false));
 
   it('rejects missing translations instead of falling back to the atlas', () => {
-    for (const path of ['/es/nonexistent', '/de/missing/', '/fr/', '/es/lines/']) {
+    for (const path of ['/es/nonexistent', '/de/missing/', '/fr/nonexistent', '/ja/nonexistent', '/pt/nonexistent', '/it/', '/es/lines/']) {
       expect(parseRoute(path)).toBeUndefined();
       expect(translatedHome(path)).toBeUndefined();
       expect(getRouteMeta(path)).toBeUndefined();

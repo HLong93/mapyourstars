@@ -50,6 +50,18 @@
       label: 'Optionale Analyse', settings: 'Analyse-Einstellungen', allow: 'Zulassen', decline: 'Ablehnen',
       prompt: 'Darf Google Analytics Besuche und die Nutzung der Tools zählen? Darf Microsoft Clarity Interaktionen mit maskierten Daten für Heatmaps und Sitzungswiedergaben aufzeichnen? Beide nutzen Analyse-Cookies. Sie können Ihre Wahl hier jederzeit ändern.',
     },
+    fr: {
+      label: 'Analyse facultative', settings: 'Paramètres d’analyse', allow: 'Accepter', decline: 'Refuser',
+      prompt: 'Autoriser Google Analytics à mesurer les visites et l’utilisation des outils, et Microsoft Clarity à enregistrer les interactions avec masquage des données pour créer des cartes de chaleur et rejouer les sessions ? Ces deux services utilisent des cookies d’analyse. Vous pouvez modifier votre choix ici à tout moment.',
+    },
+    ja: {
+      label: '任意のアクセス解析', settings: 'アクセス解析の設定', allow: '許可する', decline: '許可しない',
+      prompt: 'Google Analyticsによる訪問数やツール利用状況の集計と、Microsoft Clarityによるヒートマップやセッション再生のための操作記録（データをマスク）を許可しますか？ どちらも解析用Cookieを使用します。設定はここでいつでも変更できます。',
+    },
+    pt: {
+      label: 'Análise opcional', settings: 'Configurações de análise', allow: 'Permitir', decline: 'Recusar',
+      prompt: 'Permite que o Google Analytics conte visitas e usos das ferramentas e que o Microsoft Clarity registre interações com dados ocultos para gerar mapas de calor e reproduzir sessões? Ambos usam cookies de análise. Você pode mudar sua escolha aqui a qualquer momento.',
+    },
   }[document.documentElement?.lang] ?? {
     label: 'Optional analytics', settings: 'Analytics settings', allow: 'Allow', decline: 'Decline',
     prompt: 'Allow Google Analytics to count visits and tool use, and Microsoft Clarity to record masked interactions for heatmaps and replay? Both use analytics cookies. You can change this here anytime.',
