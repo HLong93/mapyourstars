@@ -63,8 +63,13 @@ function sessionId(): string {
   }
 }
 
+function isComparisonDocument(): boolean {
+  return location.pathname.replace(/\/+$/, '') === '/compare-cities';
+}
+
 function loadPlausible(): void {
-  if (!allowed()) return;
+  // This form uses first-party events only. Never auto-observe its URL or DOM.
+  if (!allowed() || isComparisonDocument()) return;
   const { src, domain } = analyticsTags.plausible;
   if (Array.from(document.scripts).some((script) => script.src === src)) return;
   // The standard script automatically observes the document URL. Do not load it
@@ -162,7 +167,7 @@ function track(name: EventName, props: Props = {}, unloading = false): void {
 function reportView(): void {
   if (!allowed() || !currentPath || currentPath === reportedPath) return;
   reportedPath = currentPath;
-  const props = firstView ? entranceProps() : {};
+  const props = firstView && currentPath !== '/compare-cities' ? entranceProps() : {};
   firstView = false;
   track('page_view', props);
 }
@@ -201,6 +206,16 @@ export function allowMeasurement(value: boolean): void {
 export function installSiteEvents(): void {
   if (installed || typeof window === 'undefined' || location.origin !== 'https://mapyourstars.com') return;
   installed = true;
+  // The comparison document never loads the replay/consent widget. Respect an
+  // existing opt-in, but do not measure an anonymous first visit to this tool.
+  if (isComparisonDocument()) {
+    const key = 'analytics-choice-v2';
+    try { consent = localStorage.getItem(key) === 'yes'; }
+    catch { consent = false; }
+    window.addEventListener('storage', event => {
+      if (event.key === key || event.key === null) allowMeasurement(event.newValue === 'yes');
+    });
+  }
   window.addEventListener('shipsite:analytics-consent', (event) => {
     const detail: unknown = (event as CustomEvent<unknown>).detail;
     if (typeof detail === 'boolean') allowMeasurement(detail);
@@ -213,6 +228,11 @@ export function installSiteEvents(): void {
     reportView();
   });
   loadPlausible();
+}
+
+/** Only the existing funnel event and route; never send inputs, places or scores. */
+export function reportComparison(event: 'task_start' | 'task_complete' | 'task_error'): void {
+  if (consent === true && currentPath === '/compare-cities') track(event);
 }
 
 export function startAtlasTask(): void {

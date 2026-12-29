@@ -845,6 +845,10 @@ export function ArrivalHero({
                 <MapPin size={14} aria-hidden="true" />
                 <span>How to Read an Astrocartography Map</span>
               </a>
+              <a href="/compare-cities/" className="arrival-footer__link">
+                <MapPin size={14} aria-hidden="true" />
+                <span>Compare Two Cities</span>
+              </a>
               <a
                 href="/sample-report"
                 className="arrival-footer__link"

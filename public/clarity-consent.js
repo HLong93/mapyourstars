@@ -3,7 +3,7 @@
   const tag = document.currentScript;
   const key = 'analytics-choice-v2';
   const blocked = () => location.hostname !== 'mapyourstars.com' || location.search || location.hash ||
-    /\b(room|invite|report|checkout|profile|account|vault|payment|private|share)\b/i.test(location.pathname) ||
+    /\b(room|invite|report|checkout|profile|account|vault|payment|private|share|compare-cities)\b/i.test(location.pathname) ||
     navigator.globalPrivacyControl || [navigator.doNotTrack, window.doNotTrack, navigator.msDoNotTrack].some(v => /^(1|yes)$/i.test(v)) ||
     window.__SHIPSITE_ANALYTICS_CONSENT__ === false || window.__shipsiteAnalyticsConsent === false;
   if (blocked() || window.clarity || !tag) return;
