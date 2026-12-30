@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ArrowLeftRight, ArrowRight, Compass, Lock, Sparkles } from 'lucide-react';
+import { ArrowLeftRight, Compass, Lock, Sparkles } from 'lucide-react';
 import { BirthplaceSearch, type SelectedBirthplace } from '../components/BirthplaceSearch';
 import rawCities from '../data/relocationCities.json';
 import { formatUtcOffset, type CityLocation, type TimezoneResolution } from '../engine';
@@ -169,9 +169,8 @@ export default function CompareCitiesPage({ ownsReport = false }: { ownsReport?:
     <article className="cc" data-clarity-mask="true">
       <style>{styles}</style>
       <header className="cc-intro">
-        <span className="cc-tag">Free astrocartography calculator</span>
-        <h1>Compare <em>two cities</em></h1>
-        <p>See how the same birth chart reads in two places, from career to everyday life.</p>
+        <h1>Compare two cities</h1>
+        <p className="cc-lead">See how one birth sky reads across two destinations—side-by-side scores, angular proximity, and the nearest planetary corridors.</p>
       </header>
       <div className="cc-grid">
         <form className="cc-form" autoComplete="off" noValidate aria-label="Compare two cities" aria-describedby={error ? 'cc-error' : undefined}
@@ -213,7 +212,7 @@ export default function CompareCitiesPage({ ownsReport = false }: { ownsReport?:
           {error && <p role="alert" id="cc-error">{error}
             {!birth.birthTime && <> A few minutes can move a line. For an approximate time, <a href="/?intent=fresh-start">try ±15m in the atlas</a>.</>}
           </p>}
-          <button className="btn btn--brass btn--full" type="submit">Compare cities <ArrowRight size={17} aria-hidden="true" /></button>
+          <button className="btn btn--brass btn--full" type="submit">Compare cities</button>
           <p className="cc-note"><Lock size={14} aria-hidden="true" /> Birth details stay in this browser.</p>
           <button type="button" className="inline-action cc-clear" onClick={() => reset(false)}>Clear my data</button>
         </form>
@@ -232,13 +231,13 @@ export default function CompareCitiesPage({ ownsReport = false }: { ownsReport?:
       <p className="cc-disclaimer">For entertainment and self-reflection only. These symbolic scores don’t predict income, relationships or safety. Check real costs, visas and local conditions before moving.</p>
       <section className="cc-offer">
         <div>
-          <span className="cc-tag">Personal report · {ownsReport ? 'Already unlocked' : '$19 one-time'}</span>
+          <p className="cc-offer-kicker">Personal edition ({ownsReport ? 'already unlocked' : '$19 one-time'})</p>
           <h2>Compare two places or explore your full map?</h2>
           <p>Two-city comparisons are always free. The personal report ranks all 291 atlas cities worldwide and includes detailed line interpretations. Enter your birth details again in the atlas to get started.</p>
           <button type="button" className="inline-action" onClick={() => document.getElementById('cc-A')?.focus()}>Keep comparing for free</button>
         </div>
         <div className="cc-links">
-          <a className="btn btn--brass" href="/?intent=fresh-start">{ownsReport ? 'Open my report' : 'Start my personal map'} <ArrowRight size={16} aria-hidden="true" /></a>
+          <a className="btn btn--brass" href="/?intent=fresh-start">{ownsReport ? 'Open my report' : 'Start my personal map'}</a>
           <a href="/sample-report/">See a sample report</a>
         </div>
       </section>
