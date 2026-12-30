@@ -40,6 +40,7 @@ declare module 'lucide-react' {
   export const Orbit: LucideIcon;
   export const Plus: LucideIcon;
   export const RotateCcw: LucideIcon;
+  export const Printer: LucideIcon;
   export const Search: LucideIcon;
   export const ShieldCheck: LucideIcon;
   export const SlidersHorizontal: LucideIcon;

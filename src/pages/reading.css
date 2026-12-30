@@ -1,0 +1,503 @@
+/* ============================================================================
+   MapYourStars — Help Center & Digital Nomad Relocation Guide
+   Horological Observatory & Archival Vellum styling with full light/dark parity
+   ============================================================================ */
+
+.reading-page .mys-mono-main {
+  max-width: 920px;
+}
+
+.reading-page :is(a:not([class]), time) {
+  color: var(--ed-accent);
+}
+
+.reading-page :focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 3px;
+}
+
+.reading-page :is(input, select, button) {
+  font: inherit;
+  color: var(--ed-ink);
+}
+
+.reading-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  color: var(--ed-muted);
+  margin-bottom: 18px;
+}
+
+.reading-breadcrumb a {
+  color: var(--ed-muted);
+  text-decoration: none;
+}
+
+.reading-breadcrumb a:hover {
+  color: var(--ed-accent);
+}
+
+.reading-header {
+  padding-bottom: 28px;
+}
+
+.reading-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-top: 22px;
+}
+
+/* Searchable Help Observatory Console */
+.help-search {
+  padding: 22px 24px 20px;
+  background: var(--ed-plate);
+  border: 1px solid var(--ed-rule);
+  border-top: 2px solid var(--ed-accent);
+  margin-bottom: 28px;
+}
+
+.help-search label {
+  display: block;
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--ed-muted);
+  margin-bottom: 8px;
+}
+
+.help-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  margin: 0 0 16px;
+  background: var(--ed-bg);
+  border: 1px solid var(--ed-rule-strong);
+  border-radius: 5px;
+  color: var(--ed-accent);
+  transition: border-color 150ms ease;
+}
+
+.help-field:focus-within {
+  border-color: var(--ed-accent);
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.help-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  background: transparent;
+  border: 0;
+  font-size: 1rem;
+}
+
+.help-field input::placeholder {
+  color: var(--ed-muted);
+}
+
+.help-field input:focus-visible {
+  outline: none;
+}
+
+.help-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  flex-wrap: wrap;
+}
+
+.help-filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.help-filters button {
+  padding: 6px 14px;
+  min-height: 44px;
+  cursor: pointer;
+  border: 1px solid var(--ed-rule);
+  border-radius: 4px;
+  background: transparent;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--ed-muted);
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+
+.help-filters button:hover {
+  border-color: var(--ed-accent);
+  color: var(--ed-ink);
+}
+
+.help-filters button[aria-pressed='true'] {
+  background: var(--ed-accent);
+  border-color: var(--ed-accent);
+  color: var(--ed-accent-ink);
+  font-weight: 600;
+}
+
+.help-count {
+  margin: 0;
+  font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
+  font-size: 0.8rem;
+  color: var(--ed-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.help-empty {
+  padding: 24px;
+  background: var(--ed-plate);
+  border: 1px solid var(--ed-rule);
+  margin-bottom: 24px;
+}
+
+.help-empty p {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+/* Accordion List */
+.reading-accordion {
+  border-bottom: 1px solid var(--ed-rule);
+}
+
+.reading-page details {
+  border-top: 1px solid var(--ed-rule);
+  scroll-margin-top: 84px;
+  transition: background-color 150ms ease;
+}
+
+.reading-page details[open] {
+  background: var(--ed-surface-subtle);
+  padding-inline: 18px;
+  margin-inline: -18px;
+}
+
+.reading-page summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 0;
+  cursor: pointer;
+  font-family: var(--font-serif, 'EB Garamond', Georgia, serif);
+  font-size: 1.24rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ed-ink);
+  list-style: none;
+}
+
+.reading-page summary::-webkit-details-marker {
+  display: none;
+}
+
+.reading-page summary::after {
+  content: '+';
+  font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
+  font-size: 1.15rem;
+  color: var(--ed-accent);
+  flex-shrink: 0;
+}
+
+.reading-page details[open] summary::after {
+  content: '−';
+}
+
+.reading-page details[open] summary,
+.reading-page summary:hover {
+  color: var(--ed-accent);
+}
+
+.reading-page details p {
+  max-width: 66ch;
+  overflow-wrap: anywhere;
+  font-size: 0.98rem;
+  line-height: 1.66;
+  padding-bottom: 20px;
+  margin: 0;
+}
+
+/* Support Closing Plate */
+.reading-support {
+  margin-top: 48px;
+  padding: 26px 28px;
+  background: var(--ed-plate);
+  border: 1px solid var(--ed-rule);
+  border-left: 2px solid var(--ed-accent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px 32px;
+  flex-wrap: wrap;
+}
+
+.reading-support__body {
+  max-width: 54ch;
+}
+
+.reading-support__body h2 {
+  font-size: 1.48rem;
+  margin-bottom: 6px;
+}
+
+.reading-support__body p {
+  margin: 0;
+  font-size: 0.94rem;
+  color: var(--ed-muted);
+}
+
+/* Digital Nomads — World-Clock Observatory Plate */
+.city-clock {
+  margin-top: 8px;
+  padding: 26px 28px 18px;
+  background: var(--ed-plate);
+  border: 1px solid var(--ed-rule);
+  border-top: 2px solid var(--ed-accent);
+}
+
+.city-clock__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px 28px;
+  flex-wrap: wrap;
+  padding-bottom: 20px;
+}
+
+.city-clock__head h2 {
+  margin-bottom: 6px;
+}
+
+.city-clock__sub {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--ed-muted);
+  max-width: 48ch;
+}
+
+.clock-controls {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.clock-controls label {
+  display: grid;
+  gap: 5px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--ed-muted);
+}
+
+.clock-controls select {
+  padding: 8px 12px;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  background: var(--ed-bg);
+  border: 1px solid var(--ed-rule-strong);
+  border-radius: 5px;
+}
+
+.clock-controls select:hover {
+  border-color: var(--ed-accent);
+}
+
+.clock-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.05fr) minmax(175px, 1.2fr) minmax(0, 2.3fr);
+  align-items: center;
+  gap: 18px;
+  padding: 18px 0;
+  border-top: 1px solid var(--ed-rule);
+}
+
+.clock-city h3 {
+  margin: 0 0 2px;
+  font-size: 1.32rem;
+}
+
+.clock-tz {
+  display: block;
+  font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
+  font-size: 0.75rem;
+  color: var(--ed-muted);
+}
+
+.clock-readout {
+  display: grid;
+  gap: 5px;
+}
+
+.clock-readout time {
+  font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
+  font-size: 0.96rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.clock-band {
+  width: fit-content;
+  font-size: 0.74rem;
+  font-weight: 500;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ed-rule-faint);
+}
+
+.clock-band--day {
+  color: var(--ed-positive);
+  border-color: var(--ed-positive);
+  background: rgba(126, 181, 162, 0.1);
+}
+
+.clock-band--eve {
+  color: var(--ed-accent);
+  border-color: var(--ed-rule-strong);
+  background: var(--ed-surface-subtle);
+}
+
+.clock-band--night {
+  color: var(--ed-negative);
+  border-color: var(--ed-negative);
+  background: rgba(217, 147, 158, 0.1);
+}
+
+/* Calibrated 24-hour Daylight Reference Bar (08:00–18:00 highlighted) */
+.clock-dial-bar {
+  position: relative;
+  height: 5px;
+  background: var(--ed-rule-faint);
+  border-radius: 2px;
+  margin-top: 2px;
+  max-width: 150px;
+}
+
+.clock-dial-bar__day {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 33.33%;
+  width: 41.67%;
+  background: var(--ed-rule);
+  border-radius: 2px;
+}
+
+.clock-dial-bar i {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ed-accent);
+  border: 1.5px solid var(--ed-plate);
+  transform: translate(-50%, -50%);
+}
+
+.reading-page .clock-note {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.58;
+  color: var(--ed-ink-soft);
+}
+
+/* Horological 3-Step Relocation Ledger */
+.nomad-steps {
+  list-style: none;
+  counter-reset: nomad-step;
+  padding: 0;
+  margin: 24px 0 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.nomad-steps li {
+  counter-increment: nomad-step;
+  padding: 20px 20px 22px;
+  background: var(--ed-plate);
+  border: 1px solid var(--ed-rule);
+  border-top: 2px solid var(--ed-accent);
+  font-size: 0.94rem;
+  line-height: 1.62;
+  color: var(--ed-ink-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nomad-steps li::before {
+  content: '0' counter(nomad-step);
+  font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
+  font-size: 0.8rem;
+  color: var(--ed-accent);
+  letter-spacing: 0.06em;
+}
+
+.nomad-steps strong {
+  color: var(--ed-ink);
+  font-family: var(--font-serif, 'EB Garamond', Georgia, serif);
+  font-size: 1.18rem;
+  font-weight: 600;
+}
+
+.reading-footer-links {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 760px) {
+  .city-clock {
+    padding: 20px 18px 14px;
+  }
+  .clock-row {
+    grid-template-columns: 1fr auto;
+    align-items: start;
+    gap: 8px 14px;
+  }
+  .clock-readout {
+    justify-items: end;
+    text-align: right;
+  }
+  .clock-dial-bar {
+    width: 112px;
+  }
+  .clock-note {
+    grid-column: 1 / -1;
+  }
+  .nomad-steps {
+    grid-template-columns: 1fr;
+  }
+  .help-search {
+    padding: 18px 16px;
+  }
+  .help-filters button {
+    padding-inline: 11px;
+  }
+  .reading-page details[open] {
+    padding-inline: 12px;
+    margin-inline: -12px;
+  }
+  .reading-support {
+    padding: 20px 18px;
+  }
+  .reading-hero-actions .mys-mono-btn-primary,
+  .reading-hero-actions .mys-mono-btn-ghost {
+    width: 100%;
+    justify-content: center;
+  }
+}

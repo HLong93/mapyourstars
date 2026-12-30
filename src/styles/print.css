@@ -1,0 +1,110 @@
+.print-only { display: none; }
+
+@media print {
+  /* Respect the selected paper (including A4 and US Letter). Reserve a footer margin. */
+  @page {
+    size: auto;
+    margin: 15mm 15mm 19mm;
+    background: #fff;
+    @bottom-right {
+      content: var(--print-stamp);
+      font: 9pt/1.2 system-ui, sans-serif;
+      color: #000;
+    }
+  }
+  :root { color-scheme: light !important; }
+
+  html, body, #root, .app-shell, .editorial-page-wrap,
+  .studio-overlay, .dossier-wrap, .dossier-panel, .dossier-body, .dossier-view {
+    position: static !important;
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    transform: none !important;
+    backdrop-filter: none !important;
+    animation: none !important;
+    color-scheme: light !important;
+    background: white !important;
+  }
+
+  /* Only the current reading should print, never the map, another layer behind it,
+     the account / consent UI, or an editable form. Keep informational line labels. */
+  body > aside, .no-print, .topbar, .mobile-nav-drawer, .globe-persistent-stage,
+  .birth-popover, .modal-backdrop, .edition-tools, .edition-edit,
+  .app-shell > :not(main, .monograph-backdrop),
+  .app-shell:has(.monograph-backdrop) > main,
+  .app-shell:has(.studio-overlay) > .arrival-page,
+  .studio-overlay > :not(.dossier-wrap), .dossier-panel > :not(.dossier-body),
+  .place-hero__actions, .lifemap-quick-row, .chapter-free-btn, .place-section__head button,
+  .compare-pickers, .compare-frame-row button, .arrival-form, .arrival-intent, .arrival-scroll-cue,
+  .mys-mono-footer, .mys-mono-btn-primary, .mys-mono-btn-ghost {
+    display: none !important;
+  }
+
+  #root .app-shell, #root .app-shell * {
+    color: #000 !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    border-color: #aaa !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  #root .app-shell { background-color: #fff !important; }
+  .print-only { display: block; }
+  /* Engines without page margin boxes get a single in-flow footer instead. */
+  .print-endnote #root::after {
+    display: block;
+    content: var(--print-stamp);
+    margin-top: 4mm;
+    border-top: 1px solid #aaa;
+    padding-top: 2mm;
+    color: #000;
+    font: 9pt/1.2 system-ui, sans-serif;
+    text-align: right;
+  }
+
+  .dossier-view > * + * { margin-top: 4mm; }
+  .dossier-view p, .dossier-view .compare-dim-row { font-size: 10.5pt; line-height: 1.45; }
+  .dossier-view .place-section__title { font-size: 14pt; }
+  .dossier-view .place-hero__name { font-size: 22pt; }
+  .dossier-view .relocated-wheel, .dossier-view .radar-figure { max-width: 80mm; margin-inline: auto; }
+  .dossier-view .radar-svg__label, .relocated-wheel text { fill: #000; }
+  .radar-figure { --brass: #111; --tone-accent-b: #666; --border-subtle: #aaa; }
+  .radar-svg__city-b { stroke-dasharray: 5 3; }
+  .score-ring .score-ring__arc { filter: none; stroke: #222; }
+  #root .radar-legend__swatch { width: 6mm; border-top: 2px solid #111 !important; }
+  #root .radar-legend__swatch--b { border-top: 2px dashed #666 !important; }
+  .relocated-wheel :is(circle, rect, path):not([fill='none'], [fill='transparent']) { fill: white; }
+  .relocated-wheel [stroke]:not([stroke='none']) { stroke: #555; }
+  .relocated-wheel { break-inside: avoid; }
+  #root .compare-bar-fill--a, #root .compare-bar-fill--b, #root .orb-bar__fill, #root .monograph-axis-fill {
+    border-top: 3px solid #222 !important;
+  }
+  .dossier-view :is(.narrative-list, .personal-transit-list, .orb-list, .compare-dims) { display: block; }
+  .dossier-view :is(.narrative-item, .transit-window-card, .orb-item, .compare-dim-row) { margin-block: 3mm; }
+  h1, h2, h3, h4, summary, .place-section__head { break-after: avoid; }
+  p, li { orphans: 3; widows: 3; }
+  .place-hero, .place-verdict, .place-caution-callout, .orb-item, .alter-ego-card,
+  .relocated-wheel-wrap, .relocated-angle, .narrative-item, .transit-window-card,
+  .compare-totals, .compare-dim-row, .radar-figure, .clock-row, .nomad-steps li, details, tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  .nomad-steps {
+    display: block !important;
+  }
+  .nomad-steps li {
+    margin-block: 3mm;
+    padding: 3mm !important;
+  }
+  .clock-band {
+    color: #000 !important;
+    border-color: #555 !important;
+  }
+}

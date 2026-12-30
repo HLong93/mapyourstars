@@ -11,7 +11,9 @@ const priorityNames = new Set([
 ]);
 const priorityPlaces = places.filter(([name]) => priorityNames.has(name));
 
-export default defineConfig(({ isSsrBuild }) => ({
+export default defineConfig(({ isSsrBuild, isPreview }) => ({
+  // The built site consists of real directories, not an SPA fallback.
+  appType: isPreview ? 'mpa' : 'spa',
   plugins: [react()],
   define: { __PRIORITY_PLACES__: JSON.stringify(priorityPlaces) },
   build: {

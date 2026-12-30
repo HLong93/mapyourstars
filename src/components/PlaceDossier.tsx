@@ -20,6 +20,7 @@ import {
   MapPin,
   Orbit,
   Plus,
+  Printer,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -85,6 +86,15 @@ import {
 } from './BirthplaceSearch';
 import { RelocatedWheel } from './RelocatedWheel';
 import type { StudioTheme } from './TopBar';
+
+function PrintReadingButton() {
+  return (
+    <button type="button" className="btn btn--sm no-print" onClick={() => window.print()}>
+      <Printer size={13} aria-hidden="true" />
+      Print / Save as PDF
+    </button>
+  );
+}
 
 export type DossierTab = 'destinies' | 'lifemap' | 'compare' | 'together';
 export type FocusDimension = 'Overall' | Dimension;
@@ -697,6 +707,7 @@ function ConstellationRadar({
         })}
 
         <polygon
+          className="radar-svg__city-b"
           points={polyB}
           fill="var(--tone-accent-b)"
           fillOpacity="0.16"
@@ -1747,6 +1758,7 @@ export const PlaceDossier = memo(function PlaceDossier({
                       <Crosshair size={13} aria-hidden="true" />
                       <span>Center</span>
                     </button>
+                    <PrintReadingButton />
                   </div>
 
                   <div className="lifemap-quick-row">
@@ -3195,6 +3207,7 @@ export const PlaceDossier = memo(function PlaceDossier({
                ================================================================= */}
             {!detailView && activeTab === 'compare' && (
               <div className="dossier-view">
+                <h2 className="print-only">{compareCityA.name} vs. {compareCityB.name}</h2>
                 <div className="compare-pickers">
                   <div className="field">
                     <label className="field__label" htmlFor="compare-a">
@@ -3268,6 +3281,7 @@ export const PlaceDossier = memo(function PlaceDossier({
                   </button>
                 </div>
 
+                <PrintReadingButton />
                 <ConstellationRadar
                   cityAName={compareCityA.name}
                   cityBName={compareCityB.name}

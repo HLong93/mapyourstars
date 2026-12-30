@@ -18,6 +18,7 @@ export type AppRoute =
   | `/lines/${string}`
   | '/celebrities'
   | `/celebrities/${string}`
+  | '/compare-cities'
   | '/relocation-chart-calculator'
   | '/birthday-solar-return-map'
   | '/astrocartography-for-love'
@@ -25,7 +26,9 @@ export type AppRoute =
   | '/best-places-to-live-astrology'
   | '/how-to-read-astrocartography-map'
   | '/sample-report'
-  | '/methodology';
+  | '/methodology'
+  | '/help'
+  | '/for-digital-nomads';
 
 export type NavRoute = AppRoute;
 
@@ -57,6 +60,7 @@ const NAV_ITEMS: { route: NavRoute; label: string }[] = [
   { route: '/how-to-read-astrocartography-map', label: 'Guide' },
   { route: '/sample-report', label: 'Sample' },
   { route: '/methodology', label: 'Method' },
+  { route: '/help', label: 'Help' },
 ];
 
 const GLOBE_STYLES: { id: GlobeStyle; label: string }[] = [
@@ -293,7 +297,7 @@ export function TopBar({
             return (
               <a
                 key={item.route}
-                href={item.route}
+                href={`${item.route}/`}
                 className={`topbar__link ${active ? 'topbar__link--active' : ''}`}
                 aria-current={active ? 'page' : undefined}
                 onClick={(e) => handleLinkClick(e, item.route)}
@@ -373,7 +377,7 @@ export function TopBar({
             return (
               <a
                 key={item.route}
-                href={item.route}
+                href={`${item.route}/`}
                 className={`topbar__link ${active ? 'topbar__link--active' : ''}`}
                 aria-current={active ? 'page' : undefined}
                 onClick={(e) => handleLinkClick(e, item.route)}

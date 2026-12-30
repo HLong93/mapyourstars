@@ -32,7 +32,14 @@ function safeJsonLd(obj) {
   return JSON.stringify(obj).replace(/<\/script/gi, '<\\/script');
 }
 
-function injectHeadMeta(templateHtml, meta, canonicalHref) {
+function socialTags(tags) {
+  return Object.entries(tags).map(([key, value]) => {
+    const attr = key.startsWith('og:') ? 'property' : 'name';
+    return `    <meta ${attr}="${key}" content="${escapeAttr(value)}" />`;
+  }).join('\n');
+}
+
+function injectHeadMeta(templateHtml, meta, canonicalHref, tags) {
   let out = templateHtml;
 
   // Replace <title>
@@ -53,33 +60,9 @@ function injectHeadMeta(templateHtml, meta, canonicalHref) {
     () => `<link rel="canonical" href="${escapeAttr(canonicalHref)}" />`,
   );
 
-  // Replace Open Graph tags
-  out = out.replace(
-    /<meta\s+property="og:type"[\s\S]*?\/?>/i,
-    () => `<meta property="og:type" content="${escapeAttr(meta.ogType)}" />`,
-  );
-  out = out.replace(
-    /<meta\s+property="og:url"[\s\S]*?\/?>/i,
-    () => `<meta property="og:url" content="${escapeAttr(meta.canonical)}" />`,
-  );
-  out = out.replace(
-    /<meta\s+property="og:title"[\s\S]*?\/?>/i,
-    () => `<meta property="og:title" content="${escapeAttr(meta.title)}" />`,
-  );
-  out = out.replace(
-    /<meta\s+property="og:description"[\s\S]*?\/?>/i,
-    () => `<meta property="og:description" content="${escapeAttr(meta.description)}" />`,
-  );
-
-  // Replace Twitter tags
-  out = out.replace(
-    /<meta\s+name="twitter:title"[\s\S]*?\/?>/i,
-    () => `<meta name="twitter:title" content="${escapeAttr(meta.title)}" />`,
-  );
-  out = out.replace(
-    /<meta\s+name="twitter:description"[\s\S]*?\/?>/i,
-    () => `<meta name="twitter:description" content="${escapeAttr(meta.description)}" />`,
-  );
+  // Replace development defaults with the same tags used on client navigation.
+  out = out.replace(/\s*<meta\s+(?:property="og:|name="twitter:)[^>]*>/gi, '');
+  out = out.replace('</head>', () => `${socialTags(tags)}\n  </head>`);
 
   // Strip existing JSON-LD scripts and inject route-specific JSON-LD scripts before </head>
   out = out.replace(
@@ -198,7 +181,7 @@ async function main() {
   }
 
   const ssrModule = await import(pathToFileURL(ssrEntryPath).href);
-  const { renderRoute, ROUTES_MANIFEST } = ssrModule;
+  const { renderRoute, ROUTES_MANIFEST, socialMeta, SITE_ORIGIN } = ssrModule;
   if (typeof renderRoute !== 'function' || !Array.isArray(ROUTES_MANIFEST)) {
     throw new Error('dist-ssr/entry-server.js must export renderRoute and ROUTES_MANIFEST');
   }
@@ -219,7 +202,7 @@ async function main() {
       const target = ROUTES_MANIFEST.find(entry => entry.path === path);
       return target ? `href="${new URL(target.canonical).pathname}${tail ?? ''}"` : attr;
     });
-    const withHead = injectHeadMeta(templateHtml, meta, canonicalHref);
+    const withHead = injectHeadMeta(templateHtml, meta, canonicalHref, socialMeta(meta));
     const finalHtml = injectRootHtml(route.path === '/' ? preloadGlobe(withHead) : withHead, linkedHtml);
 
     const outPath =
@@ -243,6 +226,10 @@ async function main() {
       errors.push('Home page is missing its stylesheet hint');
     }
     if (!hasH1) errors.push(`${route.path}: missing <h1>`);
+    if ((route.kind === 'help' || route.kind === 'for-digital-nomads') &&
+        finalHtml.match(/<h1[\s>]/gi)?.length !== 1) {
+      errors.push(`${route.path}: expected exactly one source <h1>`);
+    }
     if (!hasTitle) errors.push(`${route.path}: missing expected <title>`);
     if (!hasCanonical) errors.push(`${route.path}: missing canonical ${canonicalHref}`);
     if (schemaCount < 1) errors.push(`${route.path}: missing application/ld+json`);
@@ -269,6 +256,21 @@ async function main() {
     });
   }
 
+  // Legal documents ship separately from the atlas and stay out of its sitemap.
+  const legal = {
+    '/privacy/': 'How MapYourStars handles chart data, browser storage, checkout and optional analytics.',
+    '/terms/': 'Read the MapYourStars terms for using the atlas, buying digital reports and requesting refunds.',
+  };
+  for (const [pathname, description] of Object.entries(legal)) {
+    const file = path.join(DIST_DIR, pathname, 'index.html');
+    const html = fs.readFileSync(file, 'utf8');
+    const title = html.match(/<title>([^<]+)<\/title>/)?.[1];
+    if (!title) throw new Error(`Missing title for ${pathname}`);
+    const canonical = SITE_ORIGIN + pathname;
+    const tags = socialMeta({ title, description, canonical, ogType: 'website' });
+    fs.writeFileSync(file, html.replace('</title>', () => `</title>\n    <link rel="canonical" href="${canonical}" />\n    <meta name="description" content="${escapeAttr(description)}" />\n${socialTags(tags)}\n`));
+  }
+
   // Generate identical sitemap.xml in both dist/ and public/
   const sitemapXml = buildSitemapXml(ROUTES_MANIFEST);
   fs.writeFileSync(path.join(DIST_DIR, 'sitemap.xml'), sitemapXml, 'utf8');
@@ -280,17 +282,47 @@ async function main() {
     errors.push('Failed to delete dist-ssr/');
   }
 
-  // Preserve SPA navigation, but never serve or cache the app shell as a missing JS/CSS chunk.
+  // Only fingerprinted bundles are immutable. Never cache a missing asset as JS.
+  // Use a minimal asset-specific 404 in addition to the public not-found page.
   const assetDir = path.join(DIST_DIR, 'assets');
   const bundles = fs.readdirSync(assetDir).filter((file) => /\.(js|css)$/.test(file)).sort();
   fs.writeFileSync(path.join(assetDir, '404.html'), '<!doctype html><title>Asset not found</title>Asset not found\n');
   const cacheRules = bundles.map((file) =>
     '/assets/' + file + '\n  Cache-Control: public, max-age=31536000, immutable\n'
   );
+  for (const file of fs.readdirSync(path.join(DIST_DIR, 'textures')).filter(f => f.endsWith('.webp'))) {
+    cacheRules.push(`/textures/${file}\n  Cache-Control: public, max-age=86400\n`);
+  }
+  // Mark exact static paths for the Pages middleware; path patterns alone
+  // cannot distinguish anonymous requests from query or session traffic.
+  const documents = ROUTES_MANIFEST.map(route => new URL(route.canonical).pathname).concat(Object.keys(legal));
+  for (const pathname of documents) {
+    cacheRules.push(`${pathname}\n  X-Static-Document: ${pathname}\n`);
+  }
   fs.appendFileSync(path.join(DIST_DIR, '_headers'), '\n' + cacheRules.join(''));
 
+  for (const pathname of documents) {
+    const html = fs.readFileSync(path.join(DIST_DIR, pathname, 'index.html'), 'utf8');
+    const head = html.split('</head>')[0];
+    const card = Object.fromEntries([...head.matchAll(/<meta (?:property|name)="((?:og|twitter):[^"]+)" content="([^"]*)"/g)]
+      .map(([, key, value]) => [key, value]));
+    if (card['og:url'] !== SITE_ORIGIN + pathname || !card['og:title'] || !card['og:description'] ||
+        card['twitter:card'] !== 'summary_large_image' || !card['og:image:alt'] ||
+        !['title', 'description', 'image', 'image:alt'].every(key => card[`og:${key}`] === card[`twitter:${key}`])) {
+      errors.push(`${pathname}: missing or inconsistent social metadata`);
+    }
+    const image = new URL(card['og:image']);
+    const png = fs.readFileSync(path.join(DIST_DIR, image.pathname));
+    if (image.origin !== SITE_ORIGIN || png.toString('ascii', 1, 4) !== 'PNG' ||
+        png.readUInt32BE(16) !== 1200 || png.readUInt32BE(20) !== 630) {
+      errors.push(`${pathname}: expected a local 1200x630 PNG`);
+    }
+  }
+
   // Verify required Cloudflare Pages public artifacts remain intact
-  for (const requiredFile of ['index.html', 'assets/404.html', '_redirects', '_headers', 'robots.txt', 'sitemap.xml']) {
+  if (fs.existsSync(path.join(DIST_DIR, '_redirects'))) errors.push('Unexpected dist/_redirects');
+  for (const requiredFile of ['index.html', '404.html', 'assets/404.html', '_routes.json', '_headers',
+    'robots.txt', 'sitemap.xml', 'indexnow-key.txt', 'mapyourstars-home-og-v1.png', 'mapyourstars-tool-og-v1.png']) {
     const full = path.join(DIST_DIR, requiredFile);
     if (!fs.existsSync(full) || fs.statSync(full).size === 0) {
       errors.push(`Missing or empty required dist file: dist/${requiredFile}`);

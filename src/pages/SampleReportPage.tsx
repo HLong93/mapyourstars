@@ -821,12 +821,12 @@ export function SampleReportPage(props: SeoPageProps = {}) {
           </span>
           <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
             <a
-              href="/how-to-read-astrocartography-map"
+              href="/how-to-read-astrocartography-map/"
               onClick={(e) => handleEditorialRoute('/how-to-read-astrocartography-map', props, e)}
             >
               Reading Guide
             </a>
-            <a href="/methodology" onClick={(e) => handleEditorialRoute('/methodology', props, e)}>
+            <a href="/methodology/" onClick={(e) => handleEditorialRoute('/methodology', props, e)}>
               Methodology
             </a>
             <a href="/" onClick={(e) => handleEditorialRoute('/', props, e)}>
