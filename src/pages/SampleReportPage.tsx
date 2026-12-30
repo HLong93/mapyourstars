@@ -29,7 +29,9 @@ import {
 import { PRESET_DISCLAIMER } from '../data/celebrityPresets';
 import rawCities from '../data/relocationCities.json';
 import {
+  SAMPLE_CHAPTER_BADGE,
   computeSampleChapterComparisons,
+  formatSignedDelta,
   getSampleArchivePresets,
   presetToSampleBirthInput,
 } from '../lib/sampleChapter';
@@ -655,10 +657,21 @@ export function SampleReportPage(props: SeoPageProps = {}) {
                   <h3
                     id={`sample-cmp-${item.pair.slug}`}
                     className="monograph-subhead"
-                    style={{ marginTop: 0 }}
+                    style={{ marginTop: 0, marginBottom: 4 }}
                   >
                     {cmp.cityA.city.name} vs {cmp.cityB.city.name}
                   </h3>
+                  <p
+                    style={{
+                      margin: '0 0 10px',
+                      fontFamily: 'var(--font-sans, sans-serif)',
+                      fontSize: '0.82rem',
+                      color: 'var(--mg-muted)',
+                    }}
+                  >
+                    <strong style={{ color: 'var(--mg-bronze)' }}>{SAMPLE_CHAPTER_BADGE}</strong> ·
+                    Archive chart: {preset.name} (Rodden {preset.roddenRating ?? 'AA'})
+                  </p>
                   <p className="monograph-prose" style={{ fontSize: '0.98rem', marginBottom: 10 }}>
                     {item.formattedSummary}
                   </p>
@@ -690,7 +703,7 @@ export function SampleReportPage(props: SeoPageProps = {}) {
                                       : 'var(--mg-muted)',
                               }}
                             >
-                              {row.delta > 0 ? `+${row.delta}` : row.delta}
+                              {formatSignedDelta(row.delta)}
                             </td>
                           </tr>
                         ))}
@@ -703,7 +716,7 @@ export function SampleReportPage(props: SeoPageProps = {}) {
                             {cmp.cityB.overallScore}
                           </td>
                           <td className="num" style={{ fontWeight: 600, color: 'var(--mg-bronze)' }}>
-                            {cmp.overallDelta > 0 ? `+${cmp.overallDelta}` : cmp.overallDelta}
+                            {formatSignedDelta(cmp.overallDelta)}
                           </td>
                         </tr>
                       </tbody>
@@ -715,21 +728,34 @@ export function SampleReportPage(props: SeoPageProps = {}) {
                     style={{
                       display: 'flex',
                       flexWrap: 'wrap',
-                      gap: '10px 18px',
-                      marginTop: 12,
+                      gap: '4px 18px',
+                      marginTop: 8,
                       fontFamily: 'var(--font-sans, sans-serif)',
                       fontSize: '0.86rem',
                     }}
                   >
                     <a
                       href={`${item.pair.path}/`}
-                      style={{ color: 'var(--mg-bronze)', fontWeight: 600, textUnderlineOffset: '3px' }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        minHeight: '40px',
+                        color: 'var(--mg-bronze)',
+                        fontWeight: 600,
+                        textUnderlineOffset: '3px',
+                      }}
                     >
                       Read {cmp.cityA.city.name} vs {cmp.cityB.city.name} comparison guide
                     </a>
                     <a
                       href={`/compare-cities/?pair=${item.pair.slug}`}
-                      style={{ color: 'var(--mg-ink-soft)', textUnderlineOffset: '3px' }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        minHeight: '40px',
+                        color: 'var(--mg-ink-soft)',
+                        textUnderlineOffset: '3px',
+                      }}
                     >
                       Compare {cmp.cityA.city.name} and {cmp.cityB.city.name} free
                     </a>
@@ -821,7 +847,10 @@ export function SampleReportPage(props: SeoPageProps = {}) {
                 )}{' '}
                 includes all 20 Power Cities, 10 Crucible Avoidance Zones, your personal 2026–2027
                 Transit Calendar, ±15m Stability Audit Table and browser Print / Save as PDF layout.
-                The birthday chapter is an optional $7 add-on. Calculations run in your browser
+                {offer.status === 'standard'
+                  ? ' The birthday chapter is an optional $7 add-on.'
+                  : ' The birthday chapter is an optional add-on.'}{' '}
+                Calculations run in your browser
                 across 48 planetary lines (
                 {ZODIAC_GLYPHS[report.leadDiff.relocatedChart.ascSign]} Tropical · Whole Sign).
               </p>

@@ -352,7 +352,7 @@
 .cp-paper-plate h3,
 .cp-paper-plate h4 {
   color: var(--cp-ink);
-  font-family: var(--font-display, 'Bodoni Moda', Georgia, serif);
+  font-family: var(--font-serif, 'EB Garamond', Georgia, serif);
 }
 
 .cp-paper-plate p {

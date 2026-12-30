@@ -1,4 +1,4 @@
-import { Component, useMemo, useState, type ReactNode } from 'react';
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   HERO_FIRST_ANSWER,
   REFERENCE_CLOCK_UTC,
@@ -100,6 +100,14 @@ function SampleChapterSpecimen({
   loadAudit: AuditLoader;
 }) {
   const [auditState, setAuditState] = useState<AuditState>({ status: 'idle' });
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   function handleDetailsToggle(open: boolean) {
     if (!open) return;
@@ -107,9 +115,11 @@ function SampleChapterSpecimen({
     setAuditState({ status: 'loading' });
     void loadAudit(pair.slug)
       .then((data) => {
+        if (!mountedRef.current) return;
         setAuditState({ status: 'ready', data });
       })
       .catch(() => {
+        if (!mountedRef.current) return;
         setAuditState({ status: 'error' });
       });
   }
@@ -544,6 +554,7 @@ export function CityPairPage({
           <p className="mys-mono-prose">{pair.previewBridgeNote}</p>
 
           <ChapterPreviewBoundary
+            key={pair.slug}
             fallback={
               <div className="cp-paper-plate">
                 <div className="cp-paper-top">

@@ -226,11 +226,12 @@ async function run() {
   }
   for (const path of ['/terms/', '/privacy/']) await (await get(path, 200, 'text/html')).body.cancel();
   const probe = `seo-gate-${randomUUID()}`;
-  for (const path of [
+  const notFoundPaths = [
     `/${probe}`, `/${probe}/`, `/lines/${probe}/`, `/${probe}.html`, `/assets/${probe}.js`,
     '/compare-cities/tokyo-vs-lisbon/', '/compare-cities/new-york-vs-tokyo/',
     '/compare-cities/lisbon-vs-lisbon/', '/compare-cities/london-vs-paris/',
-  ]) {
+  ];
+  for (const path of notFoundPaths) {
     const html = await (await get(path, 404, 'text/html')).text();
     assert.doesNotMatch(html, /id="root"|\/assets\/index-.*\.js/i, `${path}: SPA fallback`);
     if (!path.startsWith('/assets/')) assert.match(attr(one(parse(html), 'meta', 'name', 'robots'), 'content'), /\bnoindex\b/i);
@@ -245,7 +246,7 @@ async function run() {
     assert.doesNotMatch(cache, /\bpublic\b|(?:s-)?max-age\s*=\s*[1-9]/i);
     await response.body.cancel();
   }
-  console.log(`SEO gate passed: ${paths.size} canonical pages, six comparison FAQs, AI navigation, 5 real 404s and private API checks.`);
+  console.log(`SEO gate passed: ${paths.size} canonical pages, six comparison FAQs, AI navigation, ${notFoundPaths.length} real 404s and private API checks.`);
 }
 
 await run();

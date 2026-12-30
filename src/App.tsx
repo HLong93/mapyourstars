@@ -2405,6 +2405,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
               const pair = getCityPairByPath(route);
               return pair ? (
                 <CityPairPage
+                  key={pair.slug}
                   slug={pair.slug}
                   onLaunchMap={() => {
                     setAtlasMode('studio');

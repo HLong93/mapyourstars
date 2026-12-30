@@ -163,8 +163,9 @@ describe('Chapter IV parity, anchors, and async failure resilience', () => {
     const sampleHtml = renderRoute('/sample-report/').html.replaceAll('<!-- -->', '');
 
     for (const pair of CITY_PAIRS) {
-      // Unique anchor per table in /sample-report/ plus backlinks to guide and free tool
+      // Unique anchor per table in /sample-report/ plus sample boundary label and backlinks
       expect(sampleHtml.split(`id="${pair.sampleAnchor}"`)).toHaveLength(2);
+      expect(sampleHtml).toContain(SAMPLE_CHAPTER_BADGE);
       expect(sampleHtml).toContain(`href="${pair.path}/"`);
       expect(sampleHtml).toContain(`href="/compare-cities/?pair=${pair.slug}"`);
 
