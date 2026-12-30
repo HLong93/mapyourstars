@@ -2,6 +2,7 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import re
 from subprocess import check_output
 import sys
 from threading import Thread
@@ -210,7 +211,13 @@ def audit_consent(browser, base):
         assert not unexpected, unexpected
         expected = ['page_view', 'task_start', 'task_complete'] if choice == 'yes' else []
         assert [event['name'] for event in events] == expected
-        assert all(event == {'name': event['name'], 'path': '/compare-cities', 'props': {}, 'sid': ''} for event in events)
+        assert all(
+            event['path'] == '/compare-cities'
+            and event['sid'] == ''
+            and set(event['props'].keys()) == {'site_version_id'}
+            and bool(re.fullmatch(r'ver_[a-zA-Z0-9_.-]{1,76}', str(event['props']['site_version_id'])))
+            for event in events
+        ), events
         assert not page.evaluate('Boolean(window.clarity || window.gtag || window.plausible)')
         page.close()
     print('Intercepted local origin: no vendor scripts; first-party events only on explicit opt-in')

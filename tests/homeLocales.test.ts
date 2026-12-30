@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { renderRoute, ROUTES_MANIFEST } from '../src/entry-server';
 import { isAppLink, parseRoute } from '../src/lib/appRoutes';
@@ -5,10 +7,10 @@ import { suggestedHome, translatedHome } from '../src/seo/homeLocales';
 import { getRouteMeta, SITE_ORIGIN } from '../src/seo/routesManifest';
 import sitemap from '../public/sitemap.xml?raw';
 import notFound from '../public/404.html?raw';
-import redirects from '../public/_redirects?raw';
 
 const homes = { en: '/', es: '/es/', de: '/de/', fr: '/fr/', ja: '/ja/', pt: '/pt/' };
-const pages = 27 + Object.keys(homes).length - 1;
+const spaCount = 31;
+const pages = spaCount + Object.keys(homes).length - 1;
 const alternates = Object.entries({ ...homes, 'x-default': '/' }).map(([hreflang, path]) =>
   ({ hreflang, href: SITE_ORIGIN + path }));
 
@@ -79,9 +81,9 @@ describe('localized home documents', () => {
 });
 
 describe('native document vs interactive atlas navigation', () => {
-  it('retains all 27 original SPA routes and atlas query targets', () => {
+  it('retains all 31 English SPA routes and atlas query targets', () => {
     const app = ROUTES_MANIFEST.filter(route => !translatedHome(route.path));
-    expect(app).toHaveLength(27);
+    expect(app).toHaveLength(spaCount);
     for (const route of app) {
       const path = new URL(route.canonical).pathname;
       expect(parseRoute(path)).toBe(route.path);
@@ -105,6 +107,6 @@ describe('native document vs interactive atlas navigation', () => {
     }
     expect(notFound).toContain('content="noindex"');
     expect(notFound).not.toContain('id="root"');
-    expect(redirects).not.toMatch(/^\s*\/\*\s+\/index\.html/m);
+    expect(fs.existsSync(path.resolve(process.cwd(), 'public/_redirects'))).toBe(false);
   });
 });

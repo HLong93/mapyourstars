@@ -2,7 +2,7 @@
 // after Pages has resolved a marked, public document. Never cache API output.
 export async function onRequest({ request, next }) {
   const url = new URL(request.url);
-  if (/^\/(api|metrics)(\/|$)/.test(url.pathname)) return next();
+  if (/^\/(api|metrics|embed|widgets)(\/|$)/.test(url.pathname)) return next();
 
   const response = await next();
   const headers = new Headers(response.headers);

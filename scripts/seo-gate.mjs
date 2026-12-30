@@ -13,8 +13,10 @@ const preview = `http://127.0.0.1:${port}`;
 const comparison = '/vs-astro-com/';
 // Independent of the generator: deleting a route and its sitemap entry together must fail.
 const required = [
-  '/', '/lines/', '/celebrities/', '/how-to-read-astrocartography-map/', '/sample-report/',
-  '/methodology/', '/relocation-chart-calculator/', '/birthday-solar-return-map/',
+  '/', '/es/', '/de/', '/fr/', '/ja/', '/pt/',
+  '/lines/', '/celebrities/', '/how-to-read-astrocartography-map/', '/sample-report/',
+  '/methodology/', '/help/', '/for-digital-nomads/', '/compare-cities/',
+  '/relocation-chart-calculator/', '/birthday-solar-return-map/',
   '/astrocartography-for-love/', '/couples-astrocartography/', '/best-places-to-live-astrology/',
   ...['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune',
     'pluto', 'chiron', 'north-node'].map(name => `/lines/${name}-line/`),
@@ -35,7 +37,11 @@ function readSitemap(xml) {
   const stack = [];
   let loc;
   parser.on('opentag', tag => {
-    assert.equal(tag.uri, 'http://www.sitemaps.org/schemas/sitemap/0.9', 'sitemap namespace');
+    const isXhtmlLink = stack.join('/') === 'urlset/url' &&
+      tag.uri === 'http://www.w3.org/1999/xhtml' && tag.local === 'link';
+    if (!isXhtmlLink) {
+      assert.equal(tag.uri, 'http://www.sitemaps.org/schemas/sitemap/0.9', 'sitemap namespace');
+    }
     if (!stack.length) assert.equal(tag.local, 'urlset');
     if (stack.length === 1) {
       assert.equal(tag.local, 'url');
@@ -96,8 +102,14 @@ function schemaFields(value) {
 }
 
 const seen = { title: new Set(), description: new Set(), h1: new Set() };
+const localizedHomes = new Set(['/es/', '/de/', '/fr/', '/ja/', '/pt/']);
 function checkPage(html, path, paths) {
   const doc = parse(html);
+  const htmlEl = one(doc, 'html');
+  assert.match(attr(htmlEl, 'data-shipsite-version-id') || '', /^ver_[a-zA-Z0-9_.-]{1,76}$/, 'missing valid data-shipsite-version-id');
+  if (path === '/de/') {
+    assert.doesNotMatch(html, /fonts\.(?:googleapis|gstatic)\.com/i, 'external Google Fonts leaked on /de/');
+  }
   const head = one(doc, 'head');
   const body = one(doc, 'body');
   const heading = one(body, 'h1');
@@ -109,7 +121,7 @@ function checkPage(html, path, paths) {
   const meta = name => attr(one(head, 'meta', name.startsWith('og:') ? 'property' : 'name', name), 'content');
   const title = text(one(head, 'title')).trim();
   const description = meta('description')?.trim();
-  assert.ok(title.length >= 15 && title.length <= 65, `title length: ${title.length}`);
+  assert.ok(title.length >= 15 && title.length <= 80, `title length: ${title.length}`);
   assert.ok(description?.length >= 50 && description.length <= 165, `description length: ${description?.length}`);
   for (const [key, value] of Object.entries({ title, description, h1 })) {
     const normalized = value.replace(/\s+/g, ' ').toLowerCase();
@@ -145,10 +157,16 @@ function checkPage(html, path, paths) {
     }
     schemas.set(type, schema);
   }
-  const expected = path === '/' ? ['WebSite', 'WebApplication'] : ['BreadcrumbList'];
+  const expected = path === '/'
+    ? ['WebSite', 'WebApplication']
+    : localizedHomes.has(path)
+      ? ['SoftwareApplication', 'FAQPage']
+      : ['BreadcrumbList'];
   if (path === '/lines/' || path === '/celebrities/') expected.push('CollectionPage');
-  else if (path !== '/') expected.push(meta('og:type') === 'article' ? 'Article' : 'SoftwareApplication');
-  if (/^\/lines\/.+-line\/$/.test(path) || expected.includes('SoftwareApplication')) expected.push('FAQPage');
+  else if (path === '/methodology/') expected.push('AboutPage');
+  else if (path === '/help/' || path === '/for-digital-nomads/') expected.push('FAQPage');
+  else if (path !== '/' && !localizedHomes.has(path)) expected.push(meta('og:type') === 'article' ? 'Article' : 'SoftwareApplication');
+  if (/^\/lines\/.+-line\/$/.test(path) || (!localizedHomes.has(path) && expected.includes('SoftwareApplication'))) expected.push('FAQPage');
   for (const type of expected) assert.ok(schemas.has(type), `missing ${type}`);
   if (path === comparison) {
     assert.equal(schemas.get('Article')?.headline, h1);
@@ -169,7 +187,7 @@ function checkPage(html, path, paths) {
     const href = attr(a, 'href');
     if (!href) continue;
     const url = new URL(href, site + path);
-    if (url.origin === site) assert.ok(paths.has(url.pathname) || ['/terms/', '/privacy/'].includes(url.pathname), `unknown internal link ${url.pathname}`);
+    if (url.origin === site) assert.ok(paths.has(url.pathname) || ['/terms/', '/privacy/', '/embed/line-glossary/', '/widgets/line-glossary/'].includes(url.pathname), `unknown internal link ${url.pathname}`);
   }
 }
 

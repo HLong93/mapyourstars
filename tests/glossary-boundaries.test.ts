@@ -2,21 +2,24 @@ import { describe, expect, it, vi } from 'vitest';
 import { onRequest as card } from '../functions/embed/line-glossary';
 import { onRequest as publisher } from '../functions/widgets/line-glossary';
 import { APP_ROUTES, parseRoute } from '../src/lib/appRoute';
+import { translatedHome } from '../src/seo/homeLocales';
 import { ROUTES_MANIFEST } from '../src/seo/routesManifest';
 
 describe('editorial navigation', () => {
-  it('recognizes every atlas route, including canonical slashes and map queries', () => {
-    expect(APP_ROUTES).toEqual(new Set(ROUTES_MANIFEST.map(route => route.path)));
-    for (const { path, canonical } of ROUTES_MANIFEST) {
+  it('recognizes every English atlas route, including canonical slashes and map queries', () => {
+    const spaRoutes = ROUTES_MANIFEST.filter(route => !translatedHome(route.path));
+    expect(APP_ROUTES).toEqual(new Set(spaRoutes.map(route => route.path)));
+    for (const { path, canonical } of spaRoutes) {
       expect(parseRoute(path)).toBe(path);
       expect(parseRoute(new URL(canonical).pathname)).toBe(path);
     }
     expect(parseRoute('/?planet=Venus')).toBe('/');
   });
 
-  it('leaves independent documents, unregistered paths and external links to the browser', () => {
+  it('leaves independent documents, translated homes, unregistered paths and external links to the browser', () => {
     for (const href of [
       '/widgets/line-glossary/', '/embed/line-glossary/', '/privacy/', '/terms/?from=guide',
+      '/es/', '/de/', '/fr/', '/ja/', '/pt/',
       '/lines/missing/', '/celebrities/missing', '/methodology/not-a-page/', '/assets/missing.js',
       '/missing', '//example.org/', 'https://example.org/lines/', '#angles', '/lines/?from=guide#angles', '',
     ]) expect(parseRoute(href), href).toBeNull();

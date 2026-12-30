@@ -39,8 +39,8 @@ test('queries, credentials, non-document requests and unsafe responses bypass sh
   }
 });
 
-test('payment, event and analytics handlers keep ownership of responses', async () => {
-  for (const path of ['/api/pay/account', '/api/_site/events', '/metrics/healthy']) {
+test('payment, event, analytics and glossary handlers keep ownership of responses', async () => {
+  for (const path of ['/api/pay/account', '/api/_site/events', '/metrics/healthy', '/embed/line-glossary/', '/widgets/line-glossary/']) {
     const response = new Response(null, { headers: { 'Cache-Control': 'private, no-store' } });
     const request = new Request(`https://mapyourstars.com${path}`);
     assert.equal(await onRequest({ request, next: () => response }), response);

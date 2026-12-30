@@ -69,7 +69,6 @@ import {
   type StudioTheme,
 } from './components/TopBar';
 import { ArrivalHero } from './components/ArrivalHero';
-import { isAppLink, parseRoute, TOOL_SLUG_SET } from './lib/appRoutes';
 import type {
   CompanionProfile,
   ContinentFilter,

@@ -23,7 +23,7 @@ navigation = []
 def check_source(request):
     sitemap = ElementTree.fromstring(request.get(BASE + '/sitemap.xml').body())
     urls = [x.text for x in sitemap.findall('.//{*}loc')]
-    assert len(urls) == len(set(urls)) == 27 and not any('/embed/' in u or '/widgets/' in u for u in urls)
+    assert len(urls) == len(set(urls)) == 36 and not any('/embed/' in u or '/widgets/' in u for u in urls)
     assert SITE + '/methodology/' in urls
     for url in urls:
         response = request.get(BASE + urlsplit(url).path, max_redirects=0)
@@ -54,7 +54,7 @@ def check_source(request):
         response = request.get(BASE + path)
         assert response.status == 404 and 'id="root"' not in response.text(), path
         assert 'frame-ancestors *' not in response.headers.get('content-security-policy', '')
-    print('27 canonical source pages, unique H1, JSON-LD, methodology AboutPage, 6 real 404s')
+    print('36 canonical source pages, unique H1, JSON-LD, methodology AboutPage, 6 real 404s')
 
 
 def activate(link, width):

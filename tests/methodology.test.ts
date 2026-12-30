@@ -7,8 +7,9 @@ import { getRouteMeta, ROUTES_MANIFEST } from '../src/seo/routesManifest';
 
 describe('Methodology and the standalone glossary', () => {
   it('keeps the embed out of the atlas route set and describes the existing canonical as AboutPage', () => {
-    expect(ROUTES_MANIFEST).toHaveLength(27);
+    expect(ROUTES_MANIFEST).toHaveLength(36);
     expect(getRouteMeta('/embed/line-glossary/')).toBeFalsy();
+    expect(getRouteMeta('/widgets/line-glossary/')).toBeFalsy();
     const method = getRouteMeta('/methodology/')!;
     expect(method.canonical).toBe('https://mapyourstars.com/methodology/');
     const pages = method.jsonLd.filter(item => item['@type'] === 'AboutPage');

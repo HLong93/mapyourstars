@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { VERSION_ID_RE, injectSiteVersionAttr, resolveSiteVersionId } from './siteVersion.mjs';
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
@@ -46,8 +47,9 @@ function stripExternalGoogleFonts(html) {
     .replace(/\s*<noscript>\s*<\/noscript>\s*/gi, '\n');
 }
 
-function injectHeadMeta(templateHtml, meta, canonicalHref, tags) {
+function injectHeadMeta(templateHtml, meta, canonicalHref, tags, versionId) {
   let out = templateHtml.replace(/<html lang="[^"]+"/, `<html lang="${escapeAttr(meta.lang ?? 'en')}"`);
+  out = injectSiteVersionAttr(out, versionId);
 
   // HLO-548: Zero external Google Fonts on /de/ (strict German ePrivacy / LG Muenchen compliance)
   if (meta.lang === 'de') {
@@ -234,6 +236,7 @@ async function main() {
     throw new Error('dist-ssr/entry-server.js must export renderRoute and ROUTES_MANIFEST');
   }
 
+  const siteVersionId = resolveSiteVersionId();
   const rows = [];
   const errors = [];
 
@@ -250,7 +253,7 @@ async function main() {
       const target = ROUTES_MANIFEST.find(entry => entry.path === path);
       return target ? `href="${new URL(target.canonical).pathname}${tail ?? ''}"` : attr;
     });
-    const withHead = injectHeadMeta(templateHtml, meta, canonicalHref, socialMeta(meta));
+    const withHead = injectHeadMeta(templateHtml, meta, canonicalHref, socialMeta(meta), siteVersionId);
     const finalHtml = injectRootHtml(route.path === '/' ? preloadGlobe(withHead) : withHead, linkedHtml);
 
     const outPath =
@@ -284,6 +287,10 @@ async function main() {
     }
     if (meta.lang === 'de' && /fonts\.googleapis\.com|fonts\.gstatic\.com/i.test(finalHtml)) {
       errors.push(`${route.path}: /de/ must not reference external Google Fonts (HLO-548)`);
+    }
+    const versionMatch = finalHtml.match(/<html\b[^>]*\bdata-shipsite-version-id="([^"]+)"/i);
+    if (!versionMatch || !VERSION_ID_RE.test(versionMatch[1])) {
+      errors.push(`${route.path}: missing valid data-shipsite-version-id attribute`);
     }
 
     // Allow only the full product name, in the sourced, independent comparison.
@@ -411,6 +418,7 @@ async function main() {
     );
   }
   console.log(`\nVite entry script preserved: ${mainAssetMatch[0]}`);
+  console.log(`Version marker stamped: ${siteVersionId}`);
   console.log(`Updated: dist/sitemap.xml & public/sitemap.xml (${ROUTES_MANIFEST.length} URLs)`);
   console.log(`Cleaned up: dist-ssr/\n`);
 

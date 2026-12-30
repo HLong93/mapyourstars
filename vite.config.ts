@@ -2,8 +2,11 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { parseRoute } from './src/lib/appRoutes';
 import { translatedHome } from './src/seo/homeLocales';
+import { injectSiteVersionAttr, resolveSiteVersionId } from './scripts/siteVersion.mjs';
 import places from './src/data/birthplaces.json';
 import destinations from './src/data/relocationCities.json';
+
+const siteVersionId = resolveSiteVersionId();
 
 // Use the canonical tuples (including identically named towns in other
 // countries). Only the first 100 entries and atlas destinations go in the app.
@@ -19,6 +22,9 @@ export default defineConfig(({ isSsrBuild }) => ({
   appType: 'mpa',
   plugins: [react(), {
     name: 'mapyourstars-dev-pages',
+    transformIndexHtml(html) {
+      return injectSiteVersionAttr(html, siteVersionId);
+    },
     configurePreviewServer(server) {
       // Match Pages' directory redirects for existing slashless atlas links.
       server.middlewares.use((req, res, next) => {

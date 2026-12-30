@@ -31,7 +31,7 @@ def check_static(browser, origin):
     page = ctx.new_page()
     tree = ElementTree.fromstring(ctx.request.get(origin + '/sitemap.xml').body())
     paths = {urlsplit(loc.text).path for loc in tree.findall('{*}url/{*}loc')}
-    assert len(paths) == 32 and set(HOMES.values()) <= paths
+    assert len(paths) == 36 and set(HOMES.values()) <= paths
     for row in tree.findall('{*}url'):
         expected = ALTERNATES if urlsplit(row.findtext('{*}loc')).path in HOMES.values() else {}
         links = row.findall('{http://www.w3.org/1999/xhtml}link')
@@ -55,7 +55,7 @@ def check_static(browser, origin):
             assert [q['acceptedAnswer']['text'] for q in faq['mainEntity']] == page.locator('details p').all_text_contents()
     for target in links:
         url = urlsplit(target)
-        assert not url.netloc and url.path in paths | {'/privacy/', '/terms/'}, target
+        assert not url.netloc and url.path in paths | {'/privacy/', '/terms/', '/embed/line-glossary/', '/widgets/line-glossary/'}, target
         if url.fragment:
             page.goto(origin + target)
             expect(page.locator('#' + url.fragment)).to_have_count(1)
@@ -265,7 +265,7 @@ def check_navigation(browser, origin, width, height, shots, live_fonts):
         page.wait_for_function('''() => [...document.querySelectorAll('canvas[data-engine]')]
           .some(c => c.width > 0 && c.height > 0 && c.getContext('webgl2')?.isContextLost() === false)''')
         assert_head(page, '/')
-        expect(page.locator('.language-hint')).to_have_count(0)
+        expect(page.locator('.language-hint a')).to_have_attribute('href', '/ja/')
         if lang == 'pt':
             if shots:
                 page.screenshot(path=shots / f'globe-{width}.png')
@@ -287,7 +287,7 @@ def check_navigation(browser, origin, width, height, shots, live_fonts):
     expect(page.locator('h1')).to_contain_text('Privacy')
     expect(page.locator('main')).to_contain_text('Language suggestion notices use no cookies or browser storage')
     page.goto(origin + '/')
-    page.locator('.arrival-footer a[href="/lines"]').click()
+    page.locator('.arrival-footer a[href="/lines/"]').click()
     assert_head(page, '/lines/')
     page.locator('.editorial-page-wrap a[href="/lines/venus-line/"]').first.click()
     assert_head(page, '/lines/venus-line/')

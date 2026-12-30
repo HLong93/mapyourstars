@@ -22,6 +22,7 @@ export type EditorialRoute =
   | '/'
   | '/how-to-read-astrocartography-map'
   | '/sample-report'
+  | '/vs-astro-com'
   | '/methodology';
 
 export interface SeoPageProps {
