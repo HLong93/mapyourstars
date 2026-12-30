@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" role="img" aria-label="MapYourStars Nocturne Obsidian and champagne-gold astrolabe emblem">
+  <defs>
+    <linearGradient id="mys-sky" x1="12%" y1="8%" x2="88%" y2="92%">
+      <stop offset="0%" stop-color="#0D1C3B" />
+      <stop offset="55%" stop-color="#09152D" />
+      <stop offset="100%" stop-color="#050B18" />
+    </linearGradient>
+    <radialGradient id="mys-aura" cx="50%" cy="50%" r="44%">
+      <stop offset="0%" stop-color="#F3C466" stop-opacity="0.22" />
+      <stop offset="60%" stop-color="#E0BE78" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#09152D" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="mys-gold" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#FCE4A3" />
+      <stop offset="50%" stop-color="#F3C466" />
+      <stop offset="100%" stop-color="#C99842" />
+    </linearGradient>
+  </defs>
+
+  <!-- Nocturne Obsidian housing -->
+  <rect x="12" y="12" width="488" height="488" rx="96" fill="url(#mys-sky)" />
+  <rect x="12" y="12" width="488" height="488" rx="96" fill="url(#mys-aura)" />
+  <rect x="16" y="16" width="480" height="480" rx="92" stroke="#E0BE78" stroke-opacity="0.34" stroke-width="6" />
+
+  <!-- Subtle diagonal degree pips -->
+  <g stroke="#E0BE78" stroke-opacity="0.45" stroke-width="7" stroke-linecap="round">
+    <line x1="122" y1="122" x2="142" y2="142" />
+    <line x1="390" y1="122" x2="370" y2="142" />
+    <line x1="122" y1="390" x2="142" y2="370" />
+    <line x1="390" y1="390" x2="370" y2="370" />
+  </g>
+
+  <!-- Champagne-gold astrolabe rings and tilted ecliptic orbit -->
+  <g stroke="url(#mys-gold)" stroke-linecap="round">
+    <circle cx="256" cy="256" r="176" stroke-width="15" />
+    <circle cx="256" cy="256" r="108" stroke-width="6" stroke-opacity="0.52" stroke-dasharray="14 18" />
+    <ellipse cx="256" cy="256" rx="176" ry="70" transform="rotate(-24 256 256)" stroke-width="12" />
+    <!-- Cardinal meridian axis ticks -->
+    <path d="M256 44V112M256 400V468M44 256H112M400 256H468" stroke-width="15" />
+  </g>
+
+  <!-- Radiant pale-gold polar star center -->
+  <circle cx="256" cy="256" r="34" fill="#FFF0BB" />
+  <path d="M256 206L266 246L306 256L266 266L256 306L246 266L206 256L246 246Z" fill="#FFFDF2" />
+</svg>
