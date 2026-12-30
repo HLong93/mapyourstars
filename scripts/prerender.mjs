@@ -40,8 +40,20 @@ function socialTags(tags) {
   }).join('\n');
 }
 
+function stripExternalGoogleFonts(html) {
+  return html
+    .replace(/\s*<link[^>]+href="https:\/\/fonts\.googleapis\.com[^"]*"[^>]*>\s*/gi, '\n')
+    .replace(/\s*<link[^>]+href="https:\/\/fonts\.gstatic\.com[^"]*"[^>]*>\s*/gi, '\n')
+    .replace(/\s*<noscript>\s*<\/noscript>\s*/gi, '\n');
+}
+
 function injectHeadMeta(templateHtml, meta, canonicalHref, tags) {
-  let out = templateHtml;
+  let out = templateHtml.replace(/<html lang="[^"]+"/, `<html lang="${escapeAttr(meta.lang ?? 'en')}"`);
+
+  // HLO-548: Zero external Google Fonts on /de/ (strict German ePrivacy / LG Muenchen compliance)
+  if (meta.lang === 'de') {
+    out = stripExternalGoogleFonts(out);
+  }
 
   // Replace <title>
   out = out.replace(
@@ -55,11 +67,12 @@ function injectHeadMeta(templateHtml, meta, canonicalHref, tags) {
     () => `<meta name="description" content="${escapeAttr(meta.description)}" />`,
   );
 
-  // Replace <link rel="canonical" ...>
-  out = out.replace(
-    /<link\s+rel="canonical"[\s\S]*?\/?>/i,
-    () => `<link rel="canonical" href="${escapeAttr(canonicalHref)}" />`,
-  );
+  const links = [
+    `<link rel="canonical" href="${escapeAttr(canonicalHref)}" />`,
+    ...(meta.alternates ?? []).map(({ hreflang, href }) =>
+      `<link rel="alternate" hreflang="${escapeAttr(hreflang)}" href="${escapeAttr(href)}" />`),
+  ];
+  out = out.replace(/<link\s+rel="canonical"[\s\S]*?\/?>/i, () => links.join('\n    '));
 
   // Replace development defaults with the same tags used on client navigation.
   out = out.replace(/\s*<meta\s+(?:property="og:|name="twitter:)[^>]*>/gi, '');
@@ -119,11 +132,14 @@ function preloadGlobe(html) {
 function buildSitemapXml(routes) {
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
   ];
   for (const route of routes) {
     lines.push('  <url>');
     lines.push(`    <loc>${escapeHtml(route.canonical)}</loc>`);
+    for (const { hreflang, href } of route.alternates ?? []) {
+      lines.push(`    <xhtml:link rel="alternate" hreflang="${escapeAttr(hreflang)}" href="${escapeAttr(href)}" />`);
+    }
     lines.push(`    <lastmod>${escapeHtml(route.lastmod)}</lastmod>`);
     lines.push(`    <changefreq>${escapeHtml(route.changefreq)}</changefreq>`);
     lines.push(`    <priority>${escapeHtml(route.priority)}</priority>`);
@@ -267,6 +283,9 @@ async function main() {
     if (route.path !== '/' && pullsThreeVendor) {
       errors.push(`${route.path}: SEO page HTML references three-vendor`);
     }
+    if (meta.lang === 'de' && /fonts\.googleapis\.com|fonts\.gstatic\.com/i.test(finalHtml)) {
+      errors.push(`${route.path}: /de/ must not reference external Google Fonts (HLO-548)`);
+    }
 
     // Allow only the full product name, in the sourced, independent comparison.
     const nominativeUse = route.path === '/vs-astro-com' &&
@@ -318,7 +337,7 @@ async function main() {
   }
 
   // Only fingerprinted bundles are immutable. Never cache a missing asset as JS.
-  // Missing JS/CSS chunks have their own small error page, not the site-wide 404.
+  // The root 404 disables the Pages SPA fallback. Missing assets have a smaller error page.
   const assetDir = path.join(DIST_DIR, 'assets');
   const bundles = fs.readdirSync(assetDir).filter((file) => /\.(js|css)$/.test(file)).sort();
   fs.writeFileSync(path.join(assetDir, '404.html'), '<!doctype html><title>Asset not found</title>Asset not found\n');

@@ -69,6 +69,7 @@ import {
   type StudioTheme,
 } from './components/TopBar';
 import { ArrivalHero } from './components/ArrivalHero';
+import { isAppLink, parseRoute, TOOL_SLUG_SET } from './lib/appRoutes';
 import type {
   CompanionProfile,
   ContinentFilter,
@@ -273,9 +274,9 @@ function decodeSyncFragment(hash: string): SyncTravelerCompact[] | null {
   }
 }
 
-export function App() {
+export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   const [route, setRoute] = useState<AppRoute | null>(() =>
-    typeof window !== 'undefined' ? parseRoute(window.location.pathname) : '/',
+    initialRoute ?? (typeof window !== 'undefined' ? parseRoute(window.location.pathname) : '/'),
   );
   const [globeStyle, setGlobeStyle] = useState<GlobeStyle>(loadSavedGlobeStyle);
   const lastDarkStyleRef = useRef<'cosmos' | 'orbit'>(
@@ -477,7 +478,9 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [atlasMode]);
 
-  // Sync globeStyle & theme to document root, meta theme-color & localStorage
+  // Apply the loaded style on mount, but don't write defaults or re-save loaded data.
+  const previousStyle = useRef(globeStyle);
+  const previousLifeMap = useRef(lifeMapEntries);
   useEffect(() => {
     if (globeStyle === 'cosmos' || globeStyle === 'orbit') {
       lastDarkStyleRef.current = globeStyle;
@@ -487,6 +490,8 @@ export function App() {
     if (meta) {
       meta.setAttribute('content', theme === 'parchment' ? '#F4ECE0' : '#050914');
     }
+    if (previousStyle.current === globeStyle) return;
+    previousStyle.current = globeStyle;
     try {
       window.localStorage.setItem(GLOBE_STYLE_STORAGE_KEY, globeStyle);
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
@@ -495,8 +500,10 @@ export function App() {
     }
   }, [globeStyle, theme]);
 
-  // Persist Life Map entries locally
+  // Persist Life Map entries only after an edit, including removing the last one.
   useEffect(() => {
+    if (previousLifeMap.current === lifeMapEntries) return;
+    previousLifeMap.current = lifeMapEntries;
     try {
       window.localStorage.setItem(LIFEMAP_STORAGE_KEY, JSON.stringify(lifeMapEntries));
     } catch {
@@ -678,7 +685,8 @@ export function App() {
   // Browser history navigation sync
   useEffect(() => {
     const onPopState = () => {
-      setRoute(parseRoute(window.location.pathname));
+      const next = parseRoute(window.location.pathname);
+      if (next) setRoute(next);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -690,7 +698,7 @@ export function App() {
     const expected = route === '/' ? '/' : route + '/';
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     // First paint already has the correct head from the static export.
-    if (canonical && new URL(canonical.href).pathname === expected) return;
+    if (!import.meta.env.DEV && canonical && new URL(canonical.href).pathname === expected) return;
     let current = true;
     void import('./seo/updatePageMeta').then(({ updatePageMeta }) => {
       if (current) updatePageMeta(route);
@@ -722,7 +730,12 @@ export function App() {
   const navigate = useCallback(
     (nextTarget: string) => {
       const parsed = parseRoute(nextTarget);
-      if (!parsed) return false;
+      if (!parsed || nextTarget.includes('#')) {
+        if (nextTarget.startsWith('/') && !nextTarget.startsWith('//')) {
+          window.location.assign(nextTarget);
+        }
+        return false;
+      }
       const queryIndex = nextTarget.indexOf('?');
       const search = queryIndex < 0 ? '' : nextTarget.slice(queryIndex);
       const publicPath = parsed === '/' ? parsed : parsed + '/';
@@ -2252,9 +2265,9 @@ export function App() {
           onClick={(e) => {
             if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             const anchor = (e.target as Element).closest('a');
-            if (!anchor || anchor.target || anchor.hasAttribute('download')) return;
+            if (!anchor || (anchor.target && anchor.target !== '_self') || anchor.hasAttribute('download')) return;
             const href = anchor.getAttribute('href');
-            if (!href || route === '/compare-cities') return;
+            if (!href || route === '/compare-cities' || !parseRoute(href)) return;
             if (navigate(href)) e.preventDefault();
           }}
         >

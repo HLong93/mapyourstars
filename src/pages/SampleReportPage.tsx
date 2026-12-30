@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowRight, CalendarClock, ShieldCheck, Sparkles } from 'lucide-react';
 import {
   DIMENSIONS,
@@ -57,6 +57,10 @@ function formatPlanetName(planet: keyof typeof PLANET_COLORS): string {
 
 export function SampleReportPage(props: SeoPageProps = {}) {
   const { theme } = props;
+  // The lazy client page replaces the pre-rendered fragment target.
+  useEffect(() => {
+    if (location.hash === '#personal') document.getElementById('personal')?.scrollIntoView();
+  }, []);
   const archiveSamples = useMemo(() => {
     const matched = SAMPLE_IDS.map((id) =>
       CELEBRITY_PRESETS.find((p) => p.id === id),
@@ -757,16 +761,16 @@ export function SampleReportPage(props: SeoPageProps = {}) {
             </div>
 
             {/* Complete Edition Scope & Archival Colophon */}
-            <aside className="monograph-colophon" aria-label="Full monograph scope and disclaimer">
+            <aside id="personal" style={{ scrollMarginTop: '90px' }} className="monograph-colophon" aria-label="Full monograph scope and disclaimer">
               <h3>Complete 30-Page Monograph Scope &amp; Cultural Self-Reflection Notice</h3>
               <p style={{ margin: '0 0 10px' }}>
                 Every personal sky includes a complimentary full-fidelity <strong>Chapter I</strong>{' '}
                 monograph preview. Commissioning the complete one-time digital edition (
                 <strong>$19 Personal</strong> / <strong>$29 Couples &amp; Shared Horizons</strong>,
-                zero subscriptions, 14-day refund) unlocks all seven chapters—all 20 Power Cities,
+                no subscription, <a href="/terms/">refund terms</a>) includes all 20 Power Cities,
                 10 Crucible Avoidance Zones, your personal 2026–2027 Transit Calendar, ±15m
-                Stability Audit Table, Relocated Solar Return Birthday Map, and A4 print-to-PDF
-                export—computed 100% privately in your browser across 48 planetary lines (
+                Stability Audit Table and A4 print-to-PDF export. The birthday chapter is an
+                optional $7 add-on. Calculations run in your browser across 48 planetary lines (
                 {ZODIAC_GLYPHS[report.leadDiff.relocatedChart.ascSign]} Tropical · Whole Sign).
               </p>
               <p style={{ margin: 0 }}>

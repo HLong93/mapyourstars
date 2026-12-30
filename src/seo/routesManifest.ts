@@ -3,6 +3,8 @@ import { comparison } from './astroComparison';
 import { CELEBRITY_PRESETS } from '../data/celebrityPresets';
 import { PLANET_COLORS } from '../data/interpretations';
 import { HELP_ARTICLES, NOMAD_FAQS } from '../data/readingFaqs';
+import { localizedHomes } from '../data/localizedHomes';
+import { HOMES, TRANSLATIONS, type HomeLanguage } from './homeLocales';
 
 export const SITE_ORIGIN = 'https://mapyourstars.com';
 export const SITE_NAME = 'MapYourStars';
@@ -62,6 +64,8 @@ export interface FaqEntry {
 export interface RouteMeta {
   path: string;
   kind: RouteKind;
+  lang?: HomeLanguage;
+  alternates?: readonly { hreflang: string; href: string }[];
   title: string;
   description: string;
   canonical: string;
@@ -831,12 +835,19 @@ const TOOL_SEO_COPY: Record<
 };
 
 /* ============================================================================
-   Complete Static Route Manifest
+   Static manifest: the original atlas and editorial routes, plus translated homes
    ============================================================================ */
+
+const HOME_ALTERNATES = [
+  ...HOMES.map(({ lang, path }) => ({ hreflang: lang, href: pageUrl(path) })),
+  { hreflang: 'x-default', href: pageUrl('/') },
+];
 
 const HOME_ROUTE: RouteMeta = {
   path: '/',
   kind: 'home',
+  lang: 'en',
+  alternates: HOME_ALTERNATES,
   title: 'MapYourStars — Photorealistic 3D Celestial Astrocartography Atlas',
   description:
     'Explore 48 planetary lines on a free 3D astrocartography globe or 2D atlas. Compare cities, crossings and relocated charts calculated in your browser.',
@@ -844,7 +855,7 @@ const HOME_ROUTE: RouteMeta = {
   ogType: 'website',
   changefreq: 'weekly',
   priority: '1.0',
-  lastmod: SITE_LASTMOD,
+  lastmod: '2026-12-30',
   jsonLd: [
     {
       '@context': 'https://schema.org',
@@ -880,6 +891,36 @@ const HOME_ROUTE: RouteMeta = {
     },
   ],
 };
+
+const LOCALIZED_HOME_ROUTES = TRANSLATIONS.map(({ lang, path }): RouteMeta => {
+  const { title, description, faqs } = localizedHomes[lang];
+  const canonical = pageUrl(path);
+  return {
+    ...HOME_ROUTE,
+    lang,
+    path: normalizePathname(path),
+    title,
+    description,
+    canonical,
+    jsonLd: [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'SoftwareApplication',
+        name: SITE_NAME,
+        url: canonical,
+        description,
+        inLanguage: lang,
+        applicationCategory: 'LifestyleApplication',
+        operatingSystem: 'Web',
+        offers: [
+          { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+          { '@type': 'Offer', name: 'Personal', price: '19', priceCurrency: 'USD', url: pageUrl('/sample-report') },
+        ],
+      },
+      { ...buildFaqSchema(faqs), inLanguage: lang, url: canonical },
+    ],
+  };
+});
 
 const LINES_HUB_ROUTE: RouteMeta = {
   path: '/lines',
@@ -1159,6 +1200,7 @@ const EVERGREEN_ROUTES: RouteMeta[] = [
 
 export const ROUTES_MANIFEST: readonly RouteMeta[] = [
   HOME_ROUTE,
+  ...LOCALIZED_HOME_ROUTES,
   LINES_HUB_ROUTE,
   ...PLANET_ROUTES,
   ...TOOL_ROUTES,

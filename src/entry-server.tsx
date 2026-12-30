@@ -1,4 +1,6 @@
 import { renderToString } from 'react-dom/server';
+import { HomeLanguages } from './components/HomeLanguages';
+import { LocalizedHome } from './pages/LocalizedHome';
 import {
   PLANET_COLORS,
   PLANET_ORDER,
@@ -128,7 +130,10 @@ function SsrTopNav({ activePath }: { activePath: string }) {
 function SsrHomeArrival() {
   return (
     <div className="mys-mono-page" data-theme="nocturne">
-      <style>{'html{font-size:14.5px;background:#050914}body{margin:0}' + EDITORIAL_THEME_CSS}</style>
+      <style>{`html{font-size:14.5px;background:#050914}body{margin:0}
+        .home-languages{display:flex;flex-wrap:wrap;gap:1rem}
+        .home-languages a[aria-current]{color:var(--ed-accent);text-decoration:underline}
+        ${EDITORIAL_THEME_CSS}`}</style>
       <SsrTopNav activePath="/" />
 
       <main className="mys-mono-main" style={{ maxWidth: '980px' }}>
@@ -331,6 +336,7 @@ function SsrHomeArrival() {
       </main>
 
       <footer className="mys-mono-footer">
+        <HomeLanguages current="en" />
 <div style={{display:"flex",gap:"1rem",flexWrap:"wrap"}}><a href="/terms/">Terms &amp; refunds</a> <a href="/privacy/">Privacy</a> <a href="mailto:hello@mapyourstars.com">Support</a></div>
         <span>
           © {new Date().getFullYear()} MapYourStars · Private local-first VSOP87 astronomy.
@@ -352,7 +358,7 @@ function SsrHomeArrival() {
 function renderRouteComponent(meta: RouteMeta) {
   switch (meta.kind) {
     case 'home':
-      return <SsrHomeArrival />;
+      return meta.lang && meta.lang !== 'en' ? <LocalizedHome lang={meta.lang} /> : <SsrHomeArrival />;
     case 'lines-hub':
       return <LinesHubPage theme="nocturne" />;
     case 'planet-line':
