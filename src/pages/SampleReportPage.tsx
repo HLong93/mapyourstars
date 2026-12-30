@@ -31,12 +31,13 @@ import rawCities from '../data/relocationCities.json';
 import {
   SAMPLE_CHAPTER_BADGE,
   computeSampleChapterComparisons,
+  describeDeltaLeader,
   formatSignedDelta,
   getSampleArchivePresets,
   presetToSampleBirthInput,
 } from '../lib/sampleChapter';
 import { extractAuditRow } from '../lib/sampleChapterAudit';
-import { usePersonalOffer } from '../lib/personalOffer';
+import { usePersonalOffer, type PersonalOfferView } from '../lib/personalOffer';
 import { RelocatedWheel } from '../components/RelocatedWheel';
 import {
   MonographAstrolabeCrest,
@@ -59,9 +60,15 @@ function formatPlanetName(planet: keyof typeof PLANET_COLORS): string {
   return PLANET_COLORS[planet]?.label ?? planet;
 }
 
-export function SampleReportPage(props: SeoPageProps = {}) {
-  const { theme } = props;
-  const offer = usePersonalOffer();
+export interface SampleReportPageProps extends SeoPageProps {
+  ownsReport?: boolean;
+  offerOverride?: PersonalOfferView;
+}
+
+export function SampleReportPage(props: SampleReportPageProps) {
+  const { theme, ownsReport = false, offerOverride } = props;
+  const liveOffer = usePersonalOffer(ownsReport);
+  const offer = offerOverride ?? liveOffer;
 
   // The lazy client page replaces the pre-rendered fragment target; restore deep-link position.
   useEffect(() => {
@@ -635,7 +642,11 @@ export function SampleReportPage(props: SeoPageProps = {}) {
                   Verification Ledgers &amp; Full Monograph Scope
                 </div>
                 <h2 id="sample-ch4-title" className="monograph-chapter__title">
-                  Head-to-Head Comparisons &amp; ±15m Birth-Time Audit
+                  Head-to-Head Comparisons &amp;{' '}
+                  <span style={{ fontFamily: "var(--font-serif, 'EB Garamond', Georgia, serif)" }}>
+                    ±
+                  </span>
+                  15m Birth-Time Audit
                 </h2>
                 <p className="monograph-chapter__intro">
                   Side-by-side comparison across Lisbon, Tokyo, and New York followed by a live
@@ -676,24 +687,40 @@ export function SampleReportPage(props: SeoPageProps = {}) {
                     {item.formattedSummary}
                   </p>
 
-                  <div className="monograph-table-wrap">
-                    <table className="monograph-table monograph-table--compare">
+                  <div className="monograph-table-wrap monograph-table-wrap--compare">
+                    <table
+                      className="monograph-table monograph-table--compare"
+                      aria-label={`${cmp.cityA.city.name} (A) vs ${cmp.cityB.city.name} (B) dimension comparison`}
+                    >
                       <thead>
                         <tr>
-                          <th>Dimension</th>
-                          <th className="num">{cmp.cityA.city.name}</th>
-                          <th className="num">{cmp.cityB.city.name}</th>
-                          <th className="num">Delta (A − B)</th>
+                          <th scope="col">Dimension</th>
+                          <th scope="col" className="num">
+                            {cmp.cityA.city.name} (A)
+                          </th>
+                          <th scope="col" className="num">
+                            {cmp.cityB.city.name} (B)
+                          </th>
+                          <th scope="col" className="num">
+                            Delta (A − B)
+                          </th>
                         </tr>
                       </thead>
                       <tbody>
                         {cmp.dimensionDiffs.map((row) => (
                           <tr key={row.dimension}>
-                            <td>{row.dimension}</td>
-                            <td className="num">{row.scoreA}</td>
-                            <td className="num">{row.scoreB}</td>
+                            <th scope="row" className="monograph-compare-dim">
+                              {row.dimension}
+                            </th>
+                            <td className="num" data-label={`${cmp.cityA.city.name} (A)`}>
+                              {row.scoreA} / 100
+                            </td>
+                            <td className="num" data-label={`${cmp.cityB.city.name} (B)`}>
+                              {row.scoreB} / 100
+                            </td>
                             <td
-                              className="num"
+                              className="num monograph-compare-delta"
+                              data-label="Delta (A − B)"
                               style={{
                                 color:
                                   row.delta > 0
@@ -703,20 +730,58 @@ export function SampleReportPage(props: SeoPageProps = {}) {
                                       : 'var(--mg-muted)',
                               }}
                             >
-                              {formatSignedDelta(row.delta)}
+                              <span className="monograph-delta-stack">
+                                <span className="monograph-delta-val">
+                                  {formatSignedDelta(row.delta)}{' '}
+                                  {Math.abs(row.delta) === 1 ? 'pt' : 'pts'}
+                                </span>
+                                <span className="monograph-delta-dir">
+                                  {describeDeltaLeader(
+                                    row.delta,
+                                    cmp.cityA.city.name,
+                                    cmp.cityB.city.name,
+                                  )}
+                                </span>
+                              </span>
                             </td>
                           </tr>
                         ))}
-                        <tr>
-                          <td style={{ fontWeight: 600 }}>Composite overall</td>
-                          <td className="num" style={{ fontWeight: 600 }}>
-                            {cmp.cityA.overallScore}
+                        <tr className="monograph-compare-overall">
+                          <th scope="row" className="monograph-compare-dim">
+                            Composite overall
+                          </th>
+                          <td
+                            className="num"
+                            data-label={`${cmp.cityA.city.name} (A)`}
+                            style={{ fontWeight: 600 }}
+                          >
+                            {cmp.cityA.overallScore} / 100
                           </td>
-                          <td className="num" style={{ fontWeight: 600 }}>
-                            {cmp.cityB.overallScore}
+                          <td
+                            className="num"
+                            data-label={`${cmp.cityB.city.name} (B)`}
+                            style={{ fontWeight: 600 }}
+                          >
+                            {cmp.cityB.overallScore} / 100
                           </td>
-                          <td className="num" style={{ fontWeight: 600, color: 'var(--mg-bronze)' }}>
-                            {formatSignedDelta(cmp.overallDelta)}
+                          <td
+                            className="num monograph-compare-delta"
+                            data-label="Delta (A − B)"
+                            style={{ fontWeight: 600, color: 'var(--mg-bronze)' }}
+                          >
+                            <span className="monograph-delta-stack">
+                              <span className="monograph-delta-val">
+                                {formatSignedDelta(cmp.overallDelta)}{' '}
+                                {Math.abs(cmp.overallDelta) === 1 ? 'pt' : 'pts'}
+                              </span>
+                              <span className="monograph-delta-dir">
+                                {describeDeltaLeader(
+                                  cmp.overallDelta,
+                                  cmp.cityA.city.name,
+                                  cmp.cityB.city.name,
+                                )}
+                              </span>
+                            </span>
                           </td>
                         </tr>
                       </tbody>
@@ -765,7 +830,13 @@ export function SampleReportPage(props: SeoPageProps = {}) {
             })}
 
             {/* ±15m Birth-Time Stability Verification Table */}
-            <h3 className="monograph-subhead">Birth-Time Stability Verification (±15 minutes)</h3>
+            <h3 className="monograph-subhead">
+              Birth-Time Stability Verification (
+              <span style={{ fontFamily: "var(--font-serif, 'EB Garamond', Georgia, serif)" }}>
+                ±
+              </span>
+              15 minutes)
+            </h3>
             <p className="monograph-prose" style={{ fontSize: '0.98rem' }}>
               Across all {report.rankedCount} global cities,{' '}
               <strong>{report.sensitivitySummary.highCount}</strong> hold steady (spread ≤ 5),{' '}
@@ -775,36 +846,47 @@ export function SampleReportPage(props: SeoPageProps = {}) {
               <strong>{report.sensitivitySummary.averageSpread.toFixed(1)}</strong> points.
             </p>
 
-            <div className="monograph-table-wrap">
-              <table className="monograph-table">
+            <div className="monograph-table-wrap monograph-table-wrap--audit">
+              <table
+                className="monograph-table monograph-table--audit"
+                aria-label="±15 minute birth-time stability verification"
+              >
                 <thead>
                   <tr>
-                    <th>City</th>
-                    <th className="num">Nominal Rank</th>
-                    <th className="num">−15m</th>
-                    <th className="num">Nominal</th>
-                    <th className="num">+15m</th>
-                    <th className="num">Spread</th>
-                    <th>Stability</th>
+                    <th scope="col">City</th>
+                    <th scope="col" className="num">Nominal Rank</th>
+                    <th scope="col" className="num">−15m</th>
+                    <th scope="col" className="num">Nominal</th>
+                    <th scope="col" className="num">+15m</th>
+                    <th scope="col" className="num">Spread</th>
+                    <th scope="col">Stability</th>
                   </tr>
                 </thead>
                 <tbody>
                   {report.verificationRows.map((row) => (
                     <tr key={row.cityId}>
-                      <td>
+                      <th scope="row" className="monograph-audit-city">
                         <strong>{row.cityName}</strong>,{' '}
-                        <span style={{ color: 'var(--mg-muted)' }}>{row.country}</span>
+                        <span style={{ color: 'var(--mg-muted)', fontWeight: 400 }}>
+                          {row.country}
+                        </span>
+                      </th>
+                      <td className="num" data-label="Nominal rank">
+                        #{row.primaryRank}
                       </td>
-                      <td className="num">#{row.primaryRank}</td>
-                      <td className="num">{row.minus15 ?? '—'}</td>
-                      <td className="num" style={{ fontWeight: 600 }}>
+                      <td className="num" data-label="−15m">
+                        {row.minus15 ?? '—'}
+                      </td>
+                      <td className="num" data-label="Nominal" style={{ fontWeight: 600 }}>
                         {row.nominal}
                       </td>
-                      <td className="num">{row.plus15 ?? '—'}</td>
-                      <td className="num">
+                      <td className="num" data-label="+15m">
+                        {row.plus15 ?? '—'}
+                      </td>
+                      <td className="num" data-label="Spread">
                         {row.scoreSpread} {row.scoreSpread === 1 ? 'pt' : 'pts'}
                       </td>
-                      <td>
+                      <td data-label="Stability">
                         <span className={`monograph-pill monograph-pill--${row.stability}`}>
                           {row.stability}
                         </span>
@@ -859,6 +941,9 @@ export function SampleReportPage(props: SeoPageProps = {}) {
                 projections with original editorial commentary strictly for cultural
                 self-reflection, creative exploration, and travel inspiration. It does not
                 constitute immigration, legal, medical, psychological, career, or financial advice.
+              </p>
+              <p style={{ margin: '0 0 12px', fontSize: '0.9rem' }}>
+                {offer.reenterNote}
               </p>
               <div
                 className="no-print"

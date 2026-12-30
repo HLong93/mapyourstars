@@ -24,8 +24,17 @@ type MeasurementWindow = Window & {
 
 const endpoint = '/api/_site/events';
 const sessionKey = 'shipsite:analytics-visit';
+const CONSENT_STORAGE_KEY = 'analytics-choice-v2';
+const COMPARE_TOOL_PATH = '/compare-cities';
+const NO_TELEMETRY_CONTENT_PATHS = new Set<string>([
+  '/compare-cities/lisbon-vs-tokyo',
+  '/compare-cities/tokyo-vs-new-york',
+  '/sample-report',
+]);
+
 let installed = false;
 let consent: boolean | undefined;
+let explicitlyBlocked = false;
 let currentPath: PagePath | undefined;
 let reportedPath: PagePath | undefined;
 let firstView = true;
@@ -34,15 +43,75 @@ let startedAt: number | undefined;
 let hasStarted = false;
 let finishedJob: Props | undefined;
 
+export function normalizeAnalyticsPath(path: string | null | undefined): string {
+  if (!path) return '';
+  const stripped = path.split(/[?#]/, 1)[0].replace(/\/+$/, '');
+  return stripped || '/';
+}
+
+export function isScopedNoTelemetryRoute(path: string | null | undefined): boolean {
+  return NO_TELEMETRY_CONTENT_PATHS.has(normalizeAnalyticsPath(path));
+}
+
+export function isCompareToolRoute(path: string | null | undefined): boolean {
+  return normalizeAnalyticsPath(path) === COMPARE_TOOL_PATH;
+}
+
+function isActiveNoTelemetry(): boolean {
+  return isScopedNoTelemetryRoute(location.pathname) || isScopedNoTelemetryRoute(currentPath);
+}
+
+function isActiveCompareTool(): boolean {
+  return isCompareToolRoute(location.pathname) || isCompareToolRoute(currentPath);
+}
+
+function isActiveScopedStrict(): boolean {
+  return isActiveNoTelemetry() || isActiveCompareTool();
+}
+
+function readStrictStoredConsent(): boolean {
+  try {
+    return localStorage.getItem(CONSENT_STORAGE_KEY) === 'yes';
+  } catch {
+    return false;
+  }
+}
+
+function hasStricterPrivacySignal(): boolean {
+  const win = window as MeasurementWindow & {
+    doNotTrack?: string;
+    __SHIPSITE_ANALYTICS_CONSENT__?: boolean;
+    __shipsiteAnalyticsConsent?: boolean;
+  };
+  const nav = navigator as Navigator & {
+    globalPrivacyControl?: boolean;
+    msDoNotTrack?: string;
+  };
+  if (nav.globalPrivacyControl) return true;
+  if ([nav.doNotTrack, win.doNotTrack, nav.msDoNotTrack].some((v) => /^(1|yes)$/i.test(String(v ?? '')))) {
+    return true;
+  }
+  if (win.__SHIPSITE_ANALYTICS_CONSENT__ === false || win.__shipsiteAnalyticsConsent === false) {
+    return true;
+  }
+  return false;
+}
+
 function mode(): Mode {
   return (window as MeasurementWindow).runtimePrivacy?.analytics ?? 'aggregate';
 }
 
 function allowed(): boolean {
   if (!installed || typeof window === 'undefined' || window.location.origin !== 'https://mapyourstars.com') return false;
+  // Scoped city-pair guides and sample report emit zero analytics requests in all consent states.
+  if (isActiveNoTelemetry()) return false;
+  const policy = mode();
+  if (isActiveCompareTool()) {
+    if (policy === 'none' || hasStricterPrivacySignal() || explicitlyBlocked) return false;
+    return consent === true && readStrictStoredConsent();
+  }
   const privacy = navigator as Navigator & { globalPrivacyControl?: boolean };
   if (privacy.globalPrivacyControl || navigator.doNotTrack === '1' || consent === false) return false;
-  const policy = mode();
   return policy === 'aggregate' || (policy === 'session' && consent === true);
 }
 
@@ -66,13 +135,9 @@ function sessionId(): string {
   }
 }
 
-function isComparisonDocument(): boolean {
-  return location.pathname.replace(/\/+$/, '') === '/compare-cities';
-}
-
 function loadPlausible(): void {
-  // This form uses first-party events only. Never auto-observe its URL or DOM.
-  if (!allowed() || isComparisonDocument()) return;
+  // Scoped comparison tool, city-pair guides, and sample report never load Plausible.
+  if (!allowed() || isActiveScopedStrict()) return;
   const { src, domain } = analyticsTags.plausible;
   if (Array.from(document.scripts).some((script) => script.src === src)) return;
   // The standard script automatically observes the document URL. Do not load it
@@ -125,9 +190,10 @@ function track(name: EventName, props: Props = {}, unloading = false): void {
   if (!allowed() || !currentPath) return;
   const path = currentPath;
   const target = window as MeasurementWindow;
-  const sid = sessionId();
-  if (mode() === 'session' && !sid) return;
-  const firstParty = { ...props };
+  const compareTool = isCompareToolRoute(path) || isCompareToolRoute(location.pathname);
+  const sid = compareTool ? '' : sessionId();
+  if (!compareTool && mode() === 'session' && !sid) return;
+  const firstParty: Props = compareTool ? {} : { ...props };
   if (sid) {
     attemptId ||= randomId();
     firstParty.attempt_id = attemptId;
@@ -155,6 +221,8 @@ function track(name: EventName, props: Props = {}, unloading = false): void {
   } catch {
     // Measurement is best effort; it must never interrupt the atlas.
   }
+  // Scoped routes never forward events to third-party analytics vendors.
+  if (compareTool) return;
   // The standard Plausible and GA4 loaders own automatic page views. Never
   // initialize or configure another vendor, or send first-party identifiers.
   if (name !== 'page_view') {
@@ -170,7 +238,7 @@ function track(name: EventName, props: Props = {}, unloading = false): void {
 function reportView(): void {
   if (!allowed() || !currentPath || currentPath === reportedPath) return;
   reportedPath = currentPath;
-  const props = firstView && currentPath !== '/compare-cities' ? entranceProps() : {};
+  const props = firstView && !isCompareToolRoute(currentPath) ? entranceProps() : {};
   firstView = false;
   track('page_view', props);
 }
@@ -193,13 +261,17 @@ export function allowMeasurement(value: boolean): void {
     finishedJob = undefined;
     hasStarted = false;
     attemptId = '';
-    if (mode() === 'session') {
+    if (mode() === 'session' && !isActiveScopedStrict()) {
       try {
         sessionStorage.removeItem(sessionKey);
         sessionStorage.removeItem('shipsite:analytics-landing');
         localStorage.removeItem('shipsite:analytics-first-day');
       } catch { /* storage blocked */ }
     }
+    return;
+  }
+  if (isActiveScopedStrict()) {
+    // Never load vendors or retroactively backfill prior views when consent changes to yes.
     return;
   }
   loadPlausible();
@@ -209,23 +281,38 @@ export function allowMeasurement(value: boolean): void {
 export function installSiteEvents(): void {
   if (installed || typeof window === 'undefined' || location.origin !== 'https://mapyourstars.com') return;
   installed = true;
-  // The comparison document never loads the replay/consent widget. Respect an
-  // existing opt-in, but do not measure an anonymous first visit to this tool.
-  if (isComparisonDocument()) {
-    const key = 'analytics-choice-v2';
-    try { consent = localStorage.getItem(key) === 'yes'; }
-    catch { consent = false; }
-    window.addEventListener('storage', event => {
-      if (event.key === key || event.key === null) allowMeasurement(event.newValue === 'yes');
+  // The comparison tool respects an explicit opt-in without measuring unset/declined visits
+  // or loading third-party scripts; the three scoped content pages emit zero telemetry.
+  if (isCompareToolRoute(location.pathname)) {
+    consent = readStrictStoredConsent();
+    window.addEventListener('storage', (event) => {
+      if (event.key === CONSENT_STORAGE_KEY || event.key === null) {
+        const next = event.key === CONSENT_STORAGE_KEY ? event.newValue === 'yes' : readStrictStoredConsent();
+        allowMeasurement(next);
+      }
     });
+  } else if (isScopedNoTelemetryRoute(location.pathname)) {
+    consent = false;
   }
   window.addEventListener('shipsite:analytics-consent', (event) => {
     const detail: unknown = (event as CustomEvent<unknown>).detail;
-    if (typeof detail === 'boolean') allowMeasurement(detail);
+    if (typeof detail === 'boolean') {
+      explicitlyBlocked = !detail;
+      allowMeasurement(detail);
+    }
   });
   window.addEventListener('pagehide', () => finishJob('leave'));
   window.addEventListener('pageshow', (event) => {
     if (!event.persisted) return;
+    if (isActiveNoTelemetry()) return;
+    if (isActiveCompareTool()) {
+      const active = !explicitlyBlocked && readStrictStoredConsent();
+      if (!active) {
+        allowMeasurement(false);
+        return;
+      }
+      consent = true;
+    }
     firstView = false;
     reportedPath = undefined;
     reportView();
@@ -235,11 +322,11 @@ export function installSiteEvents(): void {
 
 /** Only the existing funnel event and route; never send inputs, places or scores. */
 export function reportComparison(event: 'task_start' | 'task_complete' | 'task_error'): void {
-  if (consent === true && currentPath === '/compare-cities') track(event);
+  if (isCompareToolRoute(currentPath) && allowed()) track(event);
 }
 
 export function startAtlasTask(): void {
-  if (!allowed() || startedAt !== undefined) return;
+  if (isActiveScopedStrict() || !allowed() || startedAt !== undefined) return;
   finishJob(finishedJob?.outcome === 'error' ? 'retry' : 'another');
   startedAt = performance.now();
   track('task_start', hasStarted ? { retry: true } : {});
@@ -250,7 +337,7 @@ export function finishAtlasTask(reason?: 'timezone_error' | 'no_result' | 'studi
   if (startedAt === undefined) return;
   const ms = Math.max(0, Math.round(performance.now() - startedAt));
   startedAt = undefined;
-  if (!allowed()) return;
+  if (isActiveScopedStrict() || !allowed()) return;
   finishedJob = reason ? { outcome: 'error', reason, ms, lane: 'device' } : { outcome: 'ok', ms, lane: 'device' };
   if (reason) track('task_error', { reason });
   else track('task_complete');
@@ -260,10 +347,12 @@ export function finishJob(next: NextAction): void {
   if (!finishedJob) return;
   const job = finishedJob;
   finishedJob = undefined;
+  if (isActiveScopedStrict()) return;
   track('tool_job', { ...job, next }, next === 'leave');
 }
 
 export function reportPosterExport(): void {
+  if (isActiveScopedStrict()) return;
   finishJob('download');
   track('export', { format: 'png' });
 }

@@ -697,7 +697,7 @@ export const TOOL_FAQS: Record<ToolSlug, readonly FaqEntry[]> = {
     },
     {
       question: 'Is the comparison free, and where does my birth information go?',
-      answer: 'Compare as many pairs as you like for free. This tool calculates in your browser without uploading or saving your birth details. Clear my data removes the current inputs and results. The optional $19 one-time personal report ranks all 291 atlas cities and includes full interpretations.',
+      answer: 'Compare as many pairs as you like for free. This tool calculates in your browser without uploading or saving your birth details. Clear my data removes the current inputs and results. The optional one-time Personal report ranks all 291 atlas cities and includes full interpretations.',
     },
   ],
   'best-places-to-live-astrology': [

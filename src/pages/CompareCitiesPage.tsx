@@ -5,7 +5,7 @@ import { CITY_PAIRS, getCityPairFromSearch } from '../data/cityPairs';
 import rawCities from '../data/relocationCities.json';
 import { formatUtcOffset, type CityLocation, type TimezoneResolution } from '../engine';
 import { birthSky, pairError, resolveBirth, type Fold, type Comparison } from '../engine/twoCityScorer';
-import { usePersonalOffer } from '../lib/personalOffer';
+import { usePersonalOffer, type PersonalOfferView } from '../lib/personalOffer';
 import { reportComparison } from '../lib/siteEvents';
 import { SITE_ORIGIN, TOOL_FAQS } from '../seo/routesManifest';
 import CityComparison from './CityComparison';
@@ -89,17 +89,33 @@ function SharePreview({ result, sample }: { result: Comparison; sample: boolean 
   );
 }
 
-export default function CompareCitiesPage({ ownsReport = false }: { ownsReport?: boolean }) {
-  const offer = usePersonalOffer(ownsReport);
+function resolveInitialPair(): readonly [CityLocation, CityLocation] {
+  if (typeof window === 'undefined') return initialPair;
+  const matched = getCityPairFromSearch(window.location.search);
+  if (!matched) return initialPair;
+  const nextA = atlas.get(matched.aId);
+  const nextB = atlas.get(matched.bId);
+  return nextA && nextB ? [nextA, nextB] : initialPair;
+}
+
+export default function CompareCitiesPage({
+  ownsReport = false,
+  offerOverride,
+}: {
+  ownsReport?: boolean;
+  offerOverride?: PersonalOfferView;
+}) {
+  const liveOffer = usePersonalOffer(ownsReport);
+  const offer = offerOverride ?? liveOffer;
   const [birth, setBirth] = useState<typeof empty>(empty);
   const [selected, setSelected] = useState(false);
   const [sampleInput, setSampleInput] = useState(false);
   const [resetKey, setResetKey] = useState(0);
   const [foldTime, setFoldTime] = useState<TimezoneResolution | null>(null);
   const [fold, setFold] = useState<Fold>();
-  const [defaultPair, setDefaultPair] = useState<readonly [CityLocation, CityLocation]>(initialPair);
-  const [a, setA] = useState<Destination>(initialPair[0]);
-  const [b, setB] = useState<Destination>(initialPair[1]);
+  const [defaultPair, setDefaultPair] = useState<readonly [CityLocation, CityLocation]>(resolveInitialPair);
+  const [a, setA] = useState<Destination>(() => defaultPair[0]);
+  const [b, setB] = useState<Destination>(() => defaultPair[1]);
   const [sky, setSky] = useState<Sky | null>(sampleSky);
   const [error, setError] = useState<string | null>(() => sky ? null : unavailable);
   const output = useRef<HTMLElement>(null);

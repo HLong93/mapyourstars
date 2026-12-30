@@ -21,12 +21,19 @@ import {
   resolvePersonalOffer,
 } from '../src/lib/personalOffer';
 import {
+  isCompareToolRoute,
+  isScopedNoTelemetryRoute,
+  normalizeAnalyticsPath,
+} from '../src/lib/siteEvents';
+import {
   SAMPLE_CHAPTER_BADGE,
   computeSampleChapterPair,
   getSampleArchivePresets,
 } from '../src/lib/sampleChapter';
 import { computeSamplePairAudit } from '../src/lib/sampleChapterAudit';
 import { CityPairPage } from '../src/pages/CityPairPage';
+import CompareCitiesPage from '../src/pages/CompareCitiesPage';
+import { SampleReportPage } from '../src/pages/SampleReportPage';
 import { getRouteMeta, SITE_ORIGIN } from '../src/seo/routesManifest';
 
 describe('city-pair whitelist and Intl reference clocks', () => {
@@ -163,11 +170,16 @@ describe('Chapter IV parity, anchors, and async failure resilience', () => {
     const sampleHtml = renderRoute('/sample-report/').html.replaceAll('<!-- -->', '');
 
     for (const pair of CITY_PAIRS) {
-      // Unique anchor per table in /sample-report/ plus sample boundary label and backlinks
+      // Unique anchor per table in /sample-report/ plus sample boundary label, A/B data-labels, and backlinks
       expect(sampleHtml.split(`id="${pair.sampleAnchor}"`)).toHaveLength(2);
       expect(sampleHtml).toContain(SAMPLE_CHAPTER_BADGE);
       expect(sampleHtml).toContain(`href="${pair.path}/"`);
       expect(sampleHtml).toContain(`href="/compare-cities/?pair=${pair.slug}"`);
+      expect(sampleHtml).toContain(`data-label="Delta (A − B)"`);
+      expect(sampleHtml).toContain('monograph-table--audit');
+      expect(sampleHtml).toContain('data-label="Nominal rank"');
+      expect(sampleHtml).toContain('data-label="Spread"');
+      expect(sampleHtml).toContain('data-label="Stability"');
 
       // Default preset parity between CityPairPage and SampleReportPage
       const chapter = computeSampleChapterPair(pair.slug);
@@ -175,10 +187,14 @@ describe('Chapter IV parity, anchors, and async failure resilience', () => {
       const escapedSummary = chapter.formattedSummary.replaceAll('&', '&amp;');
       expect(sampleHtml).toContain(escapedSummary);
       expect(pairHtml).toContain(escapedSummary);
+      expect(sampleHtml).toContain(`${chapter.cityA.name} (A)`);
+      expect(sampleHtml).toContain(`${chapter.cityB.name} (B)`);
 
       for (const row of chapter.comparison.dimensionDiffs) {
         expect(pairHtml).toContain(`${row.scoreA} / 100`);
         expect(pairHtml).toContain(`${row.scoreB} / 100`);
+        expect(sampleHtml).toContain(`${row.scoreA} / 100`);
+        expect(sampleHtml).toContain(`${row.scoreB} / 100`);
       }
 
       const audit = computeSamplePairAudit(pair.slug);
@@ -190,12 +206,18 @@ describe('Chapter IV parity, anchors, and async failure resilience', () => {
       }
     }
 
-    // Switching to second preset (Albert Einstein) changes computed comparisons deterministically
+    // Verify exact Taylor Swift (-15 / +19) and Albert Einstein (-32 / +19) overall deltas
     const [taylor, einstein] = getSampleArchivePresets();
     expect(taylor.id).toBe('taylor-swift');
     expect(einstein.id).toBe('albert-einstein');
     const taylorLisbon = computeSampleChapterPair('lisbon-vs-tokyo', taylor);
+    const taylorTokyoNy = computeSampleChapterPair('tokyo-vs-new-york', taylor);
     const einsteinLisbon = computeSampleChapterPair('lisbon-vs-tokyo', einstein);
+    const einsteinTokyoNy = computeSampleChapterPair('tokyo-vs-new-york', einstein);
+    expect(taylorLisbon.comparison.overallDelta).toBe(-15);
+    expect(taylorTokyoNy.comparison.overallDelta).toBe(19);
+    expect(einsteinLisbon.comparison.overallDelta).toBe(-32);
+    expect(einsteinTokyoNy.comparison.overallDelta).toBe(19);
     expect(einsteinLisbon.formattedSummary).not.toBe(taylorLisbon.formattedSummary);
   });
 
@@ -236,14 +258,56 @@ describe('/compare-cities/ integration and unified Personal pricing contract', (
     expect(html).toContain('Keep comparing for free');
   });
 
-  it('resolves all four Personal offer states consistently across tool, sample, and city-pair surfaces', () => {
+  it('keeps raw SSR / no-JS HTML price-neutral across all four scoped routes before /api/pay/plan resolves', () => {
+    const scopedRoutes = [
+      '/compare-cities/',
+      '/compare-cities/lisbon-vs-tokyo/',
+      '/compare-cities/tokyo-vs-new-york/',
+      '/sample-report/',
+    ];
+
+    for (const route of scopedRoutes) {
+      const { html } = renderRoute(route);
+      expect(html, `${route} SSR must emit neutral badge`).toContain(FALLBACK_PERSONAL_LABEL);
+      expect(html, `${route} SSR must retain Start my personal map CTA`).toContain('Start my personal map');
+      expect(html, `${route} SSR must link to /?intent=fresh-start`).toContain('href="/?intent=fresh-start"');
+      expect(html, `${route} SSR must retain Keep comparing for free`).toContain('Keep comparing for free');
+      expect(html, `${route} SSR must never advertise unverified $19`).not.toContain('$19');
+      expect(html, `${route} SSR must never advertise unverified $29`).not.toContain('$29');
+      expect(html, `${route} SSR must never advertise unverified $7`).not.toContain('$7');
+    }
+  });
+
+  it('resolves all Personal offer states and priority rules consistently across all four pages', () => {
     const emptyHosted = {
       isLiveConfigured: false,
       priceVariant: 'standard' as const,
       urls: { personal: null, couples: null, circle: null },
     };
+    const standardHosted = {
+      isLiveConfigured: true,
+      priceVariant: 'standard' as const,
+      urls: { personal: 'https://checkout.example.com/personal', couples: null, circle: null },
+    };
 
-    // 1. Unpurchased, verified standard $19
+    // 0. Loading / SSR / pending / timed-out -> ALWAYS neutral (even if static standard tier or hosted URL exists)
+    for (const cfg of [emptyHosted, standardHosted]) {
+      const pending = resolvePersonalOffer({
+        billing: { phase: 'loading', ready: false, products: [], access: [] },
+        variant: 'standard',
+        checkoutConfig: cfg,
+      });
+      expect(pending).toMatchObject({
+        status: 'unverified',
+        badgeLabel: FALLBACK_PERSONAL_LABEL,
+        priceDisplay: null,
+        ownsPersonal: false,
+        ctaLabel: 'Start my personal map',
+        ctaHref: '/?intent=fresh-start',
+      });
+    }
+
+    // 1. Unpurchased, verified standard $19 (via Waffo)
     const standard = resolvePersonalOffer({
       billing: { phase: 'loaded', ready: true, products: ['personal', 'couples'], access: [] },
       variant: 'standard',
@@ -258,19 +322,59 @@ describe('/compare-cities/ integration and unified Personal pricing contract', (
       ctaHref: '/?intent=fresh-start',
     });
 
-    // 2. Purchased / owned (via personal or higher tier access)
-    const owned = resolvePersonalOffer({
-      billing: { phase: 'loaded', ready: true, products: ['personal'], access: ['personal'] },
+    // 1b. Waffo ready:false must still check independent hosted channel rather than falsely marking unavailable
+    const hostedStandardWhenWaffoUnready = resolvePersonalOffer({
+      billing: { phase: 'loaded', ready: false, products: [], access: [] },
       variant: 'standard',
-      checkoutConfig: emptyHosted,
+      checkoutConfig: standardHosted,
     });
-    expect(owned).toMatchObject({
-      status: 'owned',
-      badgeLabel: OWNED_PERSONAL_LABEL,
-      ownsPersonal: true,
-      ctaLabel: 'Open my report',
-      ctaHref: '/?intent=fresh-start',
+    expect(hostedStandardWhenWaffoUnready).toMatchObject({
+      status: 'standard',
+      badgeLabel: STANDARD_PERSONAL_LABEL,
+      priceDisplay: '$19',
+      ownsPersonal: false,
     });
+
+    // 2. Purchased / owned ALWAYS outranks loading, failure, unavailable, non-standard, or missing tiers
+    const ownedCases = [
+      resolvePersonalOffer({
+        billing: { phase: 'loaded', ready: true, products: ['personal'], access: ['personal'] },
+        variant: 'standard',
+        checkoutConfig: emptyHosted,
+      }),
+      resolvePersonalOffer({
+        billing: { phase: 'loading', ready: false, products: [], access: ['personal'] },
+        variant: 'standard',
+        checkoutConfig: emptyHosted,
+      }),
+      resolvePersonalOffer({
+        billing: { phase: 'failed', ready: false, products: [], access: ['personal'] },
+        variant: 'standard',
+        checkoutConfig: emptyHosted,
+      }),
+      resolvePersonalOffer({
+        billing: { phase: 'loaded', ready: false, products: [], access: ['personal'] },
+        variant: 'mid',
+        checkoutConfig: emptyHosted,
+        tiers: [],
+      }),
+      resolvePersonalOffer({
+        billing: { phase: 'failed', ready: false, products: [], access: [] },
+        variant: 'standard',
+        checkoutConfig: emptyHosted,
+        ownsReportOverride: true,
+      }),
+    ];
+    for (const owned of ownedCases) {
+      expect(owned).toMatchObject({
+        status: 'owned',
+        badgeLabel: OWNED_PERSONAL_LABEL,
+        priceDisplay: null,
+        ownsPersonal: true,
+        ctaLabel: 'Open my report',
+        ctaHref: '/?intent=fresh-start',
+      });
+    }
 
     // 3a. Non-standard price variant conflicting with live Waffo $19 catalog -> View Personal options (never $19)
     const nonStandardConflict = resolvePersonalOffer({
@@ -278,8 +382,11 @@ describe('/compare-cities/ integration and unified Personal pricing contract', (
       variant: 'mid',
       checkoutConfig: emptyHosted,
     });
-    expect(nonStandardConflict.badgeLabel).toBe(FALLBACK_PERSONAL_LABEL);
-    expect(nonStandardConflict.badgeLabel).not.toContain('$19');
+    expect(nonStandardConflict).toMatchObject({
+      status: 'unverified',
+      badgeLabel: FALLBACK_PERSONAL_LABEL,
+      priceDisplay: null,
+    });
 
     // 3b. Non-standard hosted checkout variant -> displays verified non-standard price (never $19)
     const nonStandardHosted = resolvePersonalOffer({
@@ -299,7 +406,31 @@ describe('/compare-cities/ integration and unified Personal pricing contract', (
     });
     expect(nonStandardHosted.badgeLabel).not.toContain('$19');
 
-    // 4a. Unpurchasable (checkout not ready / SKU omitted) -> View Personal options
+    // 3c. Hosted variant mismatch or malformed tier display -> fallback neutral
+    const hostedVariantMismatch = resolvePersonalOffer({
+      billing: { phase: 'loaded', ready: false, products: [], access: [] },
+      variant: 'mid',
+      checkoutConfig: standardHosted,
+    });
+    expect(hostedVariantMismatch).toMatchObject({
+      status: 'unverified',
+      badgeLabel: FALLBACK_PERSONAL_LABEL,
+      priceDisplay: null,
+    });
+
+    const missingTier = resolvePersonalOffer({
+      billing: { phase: 'loaded', ready: true, products: ['personal'], access: [] },
+      variant: 'standard',
+      checkoutConfig: emptyHosted,
+      tiers: [],
+    });
+    expect(missingTier).toMatchObject({
+      status: 'unverified',
+      badgeLabel: FALLBACK_PERSONAL_LABEL,
+      priceDisplay: null,
+    });
+
+    // 4a. Unpurchasable (checkout not ready / SKU omitted and no hosted URL) -> View Personal options
     const unavailable = resolvePersonalOffer({
       billing: { phase: 'loaded', ready: false, products: [], access: [] },
       variant: 'standard',
@@ -312,23 +443,96 @@ describe('/compare-cities/ integration and unified Personal pricing contract', (
       ctaLabel: 'Start my personal map',
     });
 
-    // 4b. Billing failed -> View Personal options
+    // 4b. Billing failed without existing ownership -> View Personal options (failure never grants ownership)
     const failed = resolvePersonalOffer({
       billing: { phase: 'failed', ready: false, products: [], access: [] },
       variant: 'standard',
       checkoutConfig: emptyHosted,
     });
-    expect(failed.badgeLabel).toBe(FALLBACK_PERSONAL_LABEL);
-    expect(failed.badgeLabel).not.toContain('$19');
+    expect(failed).toMatchObject({
+      status: 'unverified',
+      badgeLabel: FALLBACK_PERSONAL_LABEL,
+      priceDisplay: null,
+      ownsPersonal: false,
+      ctaLabel: 'Start my personal map',
+    });
 
-    // Verify CityPairPage renders each resolved state faithfully
-    for (const view of [standard, owned, nonStandardHosted, unavailable]) {
-      const html = renderToStaticMarkup(
-        createElement(CityPairPage, { slug: 'lisbon-vs-tokyo', offerOverride: view }),
-      );
-      expect(html).toContain(view.badgeLabel);
-      expect(html).toContain(view.ctaLabel);
-      expect(html).toContain('Keep comparing for free');
+    // Verify all 4 pages render every resolved state faithfully
+    const allStates = [failed, standard, ownedCases[0], nonStandardHosted, unavailable];
+    const renderFourPages = (view: (typeof allStates)[number]) => [
+      {
+        name: '/compare-cities/lisbon-vs-tokyo/',
+        html: renderToStaticMarkup(createElement(CityPairPage, { slug: 'lisbon-vs-tokyo', offerOverride: view })),
+      },
+      {
+        name: '/compare-cities/tokyo-vs-new-york/',
+        html: renderToStaticMarkup(createElement(CityPairPage, { slug: 'tokyo-vs-new-york', offerOverride: view })),
+      },
+      {
+        name: '/compare-cities/',
+        html: renderToStaticMarkup(createElement(CompareCitiesPage, { offerOverride: view })),
+      },
+      {
+        name: '/sample-report/',
+        html: renderToStaticMarkup(createElement(SampleReportPage, { offerOverride: view })),
+      },
+    ];
+
+    for (const view of allStates) {
+      for (const { name, html } of renderFourPages(view)) {
+        expect(html, `${name} [${view.status}] badge`).toContain(view.badgeLabel);
+        expect(html, `${name} [${view.status}] cta`).toContain(view.ctaLabel);
+        expect(html, `${name} [${view.status}] href`).toContain('href="/?intent=fresh-start"');
+        expect(html, `${name} [${view.status}] keep comparing`).toContain('Keep comparing for free');
+        expect(html, `${name} [${view.status}] reenter note`).toContain(view.reenterNote);
+        if (view.status !== 'standard') {
+          expect(html, `${name} [${view.status}] must not show $19`).not.toContain('$19');
+        }
+        if (view.status === 'owned') {
+          expect(html, `${name} [owned] must not show $14.90`).not.toContain('$14.90');
+        }
+      }
+    }
+  });
+
+  it('scopes strict analytics routing rules exclusively to the four target routes without changing global routes', () => {
+    expect(normalizeAnalyticsPath('/compare-cities/?pair=lisbon-vs-tokyo')).toBe('/compare-cities');
+    expect(normalizeAnalyticsPath('/compare-cities/lisbon-vs-tokyo/?utm_source=qa')).toBe(
+      '/compare-cities/lisbon-vs-tokyo',
+    );
+    expect(normalizeAnalyticsPath('/sample-report/#tokyo-vs-new-york')).toBe('/sample-report');
+
+    // Exact 3 no-telemetry content pages
+    for (const p of [
+      '/compare-cities/lisbon-vs-tokyo',
+      '/compare-cities/lisbon-vs-tokyo/',
+      '/compare-cities/lisbon-vs-tokyo/?utm_source=qa',
+      '/compare-cities/tokyo-vs-new-york',
+      '/compare-cities/tokyo-vs-new-york/',
+      '/sample-report',
+      '/sample-report/',
+      '/sample-report/#lisbon-vs-tokyo',
+      '/sample-report/#tokyo-vs-new-york',
+    ]) {
+      expect(isScopedNoTelemetryRoute(p), p).toBe(true);
+      expect(isCompareToolRoute(p), p).toBe(false);
+    }
+
+    // Exact tool route (with or without trailing slash / pair query)
+    for (const p of [
+      '/compare-cities',
+      '/compare-cities/',
+      '/compare-cities/?pair=lisbon-vs-tokyo',
+      '/compare-cities/?pair=tokyo-vs-new-york',
+    ]) {
+      expect(isCompareToolRoute(p), p).toBe(true);
+      expect(isScopedNoTelemetryRoute(p), p).toBe(false);
+    }
+
+    // Non-scoped site routes remain untouched
+    for (const p of ['/', '/help/', '/methodology/', '/lines/', '/es/', '/de/']) {
+      expect(isScopedNoTelemetryRoute(p), p).toBe(false);
+      expect(isCompareToolRoute(p), p).toBe(false);
     }
   });
 });

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useBilling } from '../billing';
 import {
+  formatPriceCents,
   getCheckoutConfig,
   getPricingTiers,
   resolvePriceVariant,
@@ -81,35 +82,12 @@ export function resolvePersonalOffer({
     };
   }
 
-  const personalTier = tiers.find((tier) => tier.id === 'personal');
-  const validTier =
-    Boolean(personalTier) &&
-    Number.isFinite(personalTier?.priceCents) &&
-    (personalTier?.priceCents ?? 0) > 0;
-
-  if (!personalTier || !validTier) {
-    return {
-      status: 'unverified',
-      badgeLabel: FALLBACK_PERSONAL_LABEL,
-      priceDisplay: null,
-      ownsPersonal: false,
-      ctaLabel: 'Start my personal map',
-      ctaHref: '/?intent=fresh-start',
-      reenterNote:
-        'Birth details stay in your browser and are not carried across pages—enter them again in the atlas to generate your map.',
-    };
-  }
-
-  const isStandardTier =
-    variant === 'standard' &&
-    personalTier.priceCents === STANDARD_PERSONAL_CENTS &&
-    personalTier.priceDisplay === '$19';
-
   const reenterNote =
     'Birth details stay in your browser and are not carried across pages—enter them again in the atlas to generate your map.';
 
-  // Failed billing verification: never advertise a fixed dollar amount when active checkout is unverified.
-  if (billing.phase === 'failed') {
+  // SSR / initial mount / pending / timed-out / failed billing verification:
+  // Never advertise a dollar amount until /api/pay/plan has loaded and verified live purchasability.
+  if (billing.phase !== 'loaded') {
     return {
       status: 'unverified',
       badgeLabel: FALLBACK_PERSONAL_LABEL,
@@ -121,52 +99,51 @@ export function resolvePersonalOffer({
     };
   }
 
+  const personalTier = tiers.find((tier) => tier.id === 'personal');
+  const validTier =
+    Boolean(personalTier) &&
+    Number.isFinite(personalTier?.priceCents) &&
+    (personalTier?.priceCents ?? 0) > 0 &&
+    personalTier?.priceDisplay === formatPriceCents(personalTier?.priceCents ?? 0);
+
+  if (!personalTier || !validTier) {
+    return {
+      status: 'unverified',
+      badgeLabel: FALLBACK_PERSONAL_LABEL,
+      priceDisplay: null,
+      ownsPersonal: false,
+      ctaLabel: 'Start my personal map',
+      ctaHref: '/?intent=fresh-start',
+      reenterNote,
+    };
+  }
+
+  const isStandardTier =
+    variant === 'standard' &&
+    personalTier.priceCents === STANDARD_PERSONAL_CENTS &&
+    personalTier.priceDisplay === '$19';
+
+  const waffoPersonalActive = billing.ready && billing.products.includes('personal');
   const hostedPersonalActive =
     checkoutConfig.isLiveConfigured && Boolean(checkoutConfig.urls.personal);
 
-  // Loaded billing snapshot: cross-check live Waffo catalog and hosted checkout configuration.
-  if (billing.phase === 'loaded') {
-    const waffoPersonalActive = billing.ready && billing.products.includes('personal');
+  if (!waffoPersonalActive && !hostedPersonalActive) {
+    return {
+      status: 'unavailable',
+      badgeLabel: FALLBACK_PERSONAL_LABEL,
+      priceDisplay: null,
+      ownsPersonal: false,
+      ctaLabel: 'Start my personal map',
+      ctaHref: '/?intent=fresh-start',
+      reenterNote,
+    };
+  }
 
-    if (!waffoPersonalActive && !hostedPersonalActive) {
-      return {
-        status: 'unavailable',
-        badgeLabel: FALLBACK_PERSONAL_LABEL,
-        priceDisplay: null,
-        ownsPersonal: false,
-        ctaLabel: 'Start my personal map',
-        ctaHref: '/?intent=fresh-start',
-        reenterNote,
-      };
-    }
-
-    if (waffoPersonalActive) {
-      // Live Waffo catalog uses the fixed $19 (1900 cents) Personal SKU.
-      // Only show the standard "$19 one-time" copy when checkout.ts agrees.
-      if (isStandardTier) {
-        return {
-          status: 'standard',
-          badgeLabel: STANDARD_PERSONAL_LABEL,
-          priceDisplay: personalTier.priceDisplay,
-          ownsPersonal: false,
-          ctaLabel: 'Start my personal map',
-          ctaHref: '/?intent=fresh-start',
-          reenterNote,
-        };
-      }
-      return {
-        status: 'unverified',
-        badgeLabel: FALLBACK_PERSONAL_LABEL,
-        priceDisplay: null,
-        ownsPersonal: false,
-        ctaLabel: 'Start my personal map',
-        ctaHref: '/?intent=fresh-start',
-        reenterNote,
-      };
-    }
-
-    // Hosted checkout link active without Waffo conflict
-    if (isStandardTier) {
+  if (waffoPersonalActive) {
+    // Live Waffo catalog uses the fixed $19 (1900 cents) Personal SKU.
+    // Only show the standard "$19 one-time" copy when checkout.ts and any hosted config agree.
+    const hostedVariantConflict = hostedPersonalActive && checkoutConfig.priceVariant !== 'standard';
+    if (isStandardTier && !hostedVariantConflict) {
       return {
         status: 'standard',
         badgeLabel: STANDARD_PERSONAL_LABEL,
@@ -177,11 +154,10 @@ export function resolvePersonalOffer({
         reenterNote,
       };
     }
-
     return {
-      status: 'non-standard',
-      badgeLabel: `Personal report · ${personalTier.priceDisplay} one-time`,
-      priceDisplay: personalTier.priceDisplay,
+      status: 'unverified',
+      badgeLabel: FALLBACK_PERSONAL_LABEL,
+      priceDisplay: null,
       ownsPersonal: false,
       ctaLabel: 'Start my personal map',
       ctaHref: '/?intent=fresh-start',
@@ -189,9 +165,19 @@ export function resolvePersonalOffer({
     };
   }
 
-  // SSR / initial loading snapshot before /api/pay/plan resolves:
-  // Emit standard copy only when checkout.ts resolves to the standard $19 catalog tier;
-  // non-standard variants never advertise $19.
+  // Hosted checkout link active independently (e.g. Waffo ready: false).
+  if (checkoutConfig.priceVariant !== variant) {
+    return {
+      status: 'unverified',
+      badgeLabel: FALLBACK_PERSONAL_LABEL,
+      priceDisplay: null,
+      ownsPersonal: false,
+      ctaLabel: 'Start my personal map',
+      ctaHref: '/?intent=fresh-start',
+      reenterNote,
+    };
+  }
+
   if (isStandardTier) {
     return {
       status: 'standard',
@@ -205,9 +191,9 @@ export function resolvePersonalOffer({
   }
 
   return {
-    status: 'unverified',
-    badgeLabel: FALLBACK_PERSONAL_LABEL,
-    priceDisplay: null,
+    status: 'non-standard',
+    badgeLabel: `Personal report · ${personalTier.priceDisplay} one-time`,
+    priceDisplay: personalTier.priceDisplay,
     ownsPersonal: false,
     ctaLabel: 'Start my personal map',
     ctaHref: '/?intent=fresh-start',
