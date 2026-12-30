@@ -226,6 +226,10 @@ async function main() {
       errors.push('Home page is missing its stylesheet hint');
     }
     if (!hasH1) errors.push(`${route.path}: missing <h1>`);
+    if ((route.kind === 'help' || route.kind === 'for-digital-nomads') &&
+        finalHtml.match(/<h1[\s>]/gi)?.length !== 1) {
+      errors.push(`${route.path}: expected exactly one source <h1>`);
+    }
     if (!hasTitle) errors.push(`${route.path}: missing expected <title>`);
     if (!hasCanonical) errors.push(`${route.path}: missing canonical ${canonicalHref}`);
     if (schemaCount < 1) errors.push(`${route.path}: missing application/ld+json`);
@@ -279,6 +283,7 @@ async function main() {
   }
 
   // Only fingerprinted bundles are immutable. Never cache a missing asset as JS.
+  // Use a minimal asset-specific 404 in addition to the public not-found page.
   const assetDir = path.join(DIST_DIR, 'assets');
   const bundles = fs.readdirSync(assetDir).filter((file) => /\.(js|css)$/.test(file)).sort();
   fs.writeFileSync(path.join(assetDir, '404.html'), '<!doctype html><title>Asset not found</title>Asset not found\n');

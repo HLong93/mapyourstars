@@ -13,6 +13,7 @@ import {
 } from './seo/routesManifest';
 import { EDITORIAL_THEME_CSS, HowToReadPage } from './pages/HowToReadPage';
 import { SampleReportPage } from './pages/SampleReportPage';
+import { DigitalNomadsPage, HelpPage } from './pages/ReadingPages';
 import { MethodologyPage } from './pages/MethodologyPage';
 import { LinesHubPage } from './pages/LinesHubPage';
 import { PlanetLineGuidePage } from './pages/PlanetLineGuidePage';
@@ -31,6 +32,7 @@ const SSR_NAV_LINKS: readonly { href: string; label: string }[] = [
   { href: '/celebrities', label: 'Celebrities' },
   { href: '/sample-report', label: 'Sample' },
   { href: '/methodology', label: 'Method' },
+  { href: '/help', label: 'Help' },
 ] as const;
 
 function SsrTopNav({ activePath }: { activePath: string }) {
@@ -338,6 +340,8 @@ function SsrHomeArrival() {
           <a href="/celebrities">Celebrities</a>
           <a href="/sample-report">Sample Report</a>
           <a href="/methodology">Methodology</a>
+          <a href="/help/">Help Center</a>
+          <a href="/for-digital-nomads/">For digital nomads</a>
         </div>
       </footer>
     </div>
@@ -363,6 +367,10 @@ function renderRouteComponent(meta: RouteMeta) {
       return <HowToReadPage theme="nocturne" />;
     case 'sample-report':
       return <SampleReportPage theme="nocturne" />;
+    case 'help':
+      return <HelpPage theme="nocturne" />;
+    case 'for-digital-nomads':
+      return <DigitalNomadsPage theme="nocturne" />;
     case 'methodology':
       return <MethodologyPage theme="nocturne" />;
   }

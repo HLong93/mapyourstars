@@ -1431,40 +1431,14 @@
    @media print — Crisp Archival A4 / Letter PDF Pagination
    ============================================================================ */
 @media print {
-  @page {
-    size: A4;
-    margin: 16mm 15mm;
-  }
-
-  html,
-  body,
-  #root,
-  .app-shell,
-  .editorial-page-wrap {
-    height: auto !important;
-    min-height: 0 !important;
-    overflow: visible !important;
-    background: #ffffff !important;
-    color: #1a1510 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-  }
-
-  /* Hide all interactive site chrome, 3D globe canvas, studio HUD & reader controls */
-  .site-header,
-  .topbar,
-  .globe-persistent-stage,
-  .studio-overlay,
-  .arrival-page,
-  .birth-popover,
-  .mobile-nav-drawer,
+  /* Site chrome and paper size are handled globally, even before this chunk loads. */
   .monograph-toolbar,
   .monograph-toc,
   .monograph-sample-bar,
   .monograph-sample-cta,
   .monograph-sample-footer,
   .monograph-no-print,
-  .no-print {
+  .monograph-veil {
     display: none !important;
   }
 
@@ -1552,7 +1526,8 @@
     break-after: page;
   }
 
-  .monograph-chapter:last-child {
+  .monograph-chapter:last-child,
+  .monograph-chapter:has(+ :is(.no-print, .monograph-veil):last-child) {
     page-break-after: auto;
     break-after: auto;
   }
@@ -1620,35 +1595,6 @@
     print-color-adjust: exact;
   }
 
-  .monograph-veil {
-    background: #faf6ee !important;
-    color: #1a1510 !important;
-    border: 1px solid #7d5824 !important;
-    box-shadow: none !important;
-    padding: 18px !important;
-    break-inside: avoid !important;
-  }
-
-  .monograph-veil__title,
-  .monograph-veil__item-title {
-    color: #14100b !important;
-  }
-
-  .monograph-veil__lead,
-  .monograph-veil__item-desc,
-  .monograph-veil__trust {
-    color: #55483a !important;
-  }
-
-  .monograph-veil__kicker,
-  .monograph-veil__num {
-    color: #7d5824 !important;
-  }
-
-  .monograph-veil__actions {
-    display: none !important;
-  }
-
   .monograph-table-wrap {
     overflow: visible !important;
   }
@@ -1680,8 +1626,6 @@
 .edition-shortlist h3 { font-size:1.12rem; margin-bottom:.5rem; }
 .edition-shortlist hr { margin:1.6rem 0 0; border:none; border-top:1px solid var(--mg-rule-strong); }
 @media print {
-  :root, html, body { color-scheme:light !important; background:#fff !important; }
-  @page { background:#fff; }
   .edition-shortlist > div { font-size:10pt; padding-top:1.5mm; }
   .edition-shortlist p { margin-block:1.8mm; }
   .edition-shortlist hr { margin-top:10mm; }

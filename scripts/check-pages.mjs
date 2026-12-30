@@ -7,7 +7,7 @@ const base = `http://127.0.0.1:${port}`;
 const cdn = 'Cloudflare-CDN-Cache-Control';
 const sitemap = readFileSync('dist/sitemap.xml', 'utf8');
 const paths = [...sitemap.matchAll(/<loc>https:\/\/mapyourstars\.com(\/[^<]*)<\/loc>/g)].map(m => m[1]);
-assert.equal(new Set(paths).size, 27);
+assert.equal(new Set(paths).size, 30);
 paths.push('/privacy/', '/terms/');
 
 async function check(path, status, options) {

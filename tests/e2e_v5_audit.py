@@ -446,9 +446,10 @@ def audit_static_routes(report: dict[str, Any]) -> None:
 
     # Legal notices are static files, not indexed calculator/editorial routes.
     expected_files = {r.lstrip('/') + 'index.html' for r in routes} | {'privacy/index.html', 'terms/index.html'}
-    if len(routes) != 28 or len(set(routes)) != 28 or '/compare-cities/' not in routes or set(disk_index_files) != expected_files:
+    required_batch1 = {'/compare-cities/', '/help/', '/for-digital-nomads/'}
+    if len(routes) != 30 or len(set(routes)) != 30 or not required_batch1.issubset(routes) or set(disk_index_files) != expected_files:
         report["failures"].append(
-            f"Expected 28 unique sitemap URLs including /compare-cities/ plus two legal files; "
+            f"Expected 30 unique sitemap URLs including {sorted(required_batch1)} plus two legal files; "
             f"got sitemap={len(routes)}, disk difference={set(disk_index_files) ^ expected_files}"
         )
     if missing_files or missing_h1 or missing_canonical or missing_jsonld or seo_three_leaks:

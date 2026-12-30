@@ -26,7 +26,9 @@ export type AppRoute =
   | '/best-places-to-live-astrology'
   | '/how-to-read-astrocartography-map'
   | '/sample-report'
-  | '/methodology';
+  | '/methodology'
+  | '/help'
+  | '/for-digital-nomads';
 
 export type NavRoute = AppRoute;
 
@@ -58,6 +60,7 @@ const NAV_ITEMS: { route: NavRoute; label: string }[] = [
   { route: '/how-to-read-astrocartography-map', label: 'Guide' },
   { route: '/sample-report', label: 'Sample' },
   { route: '/methodology', label: 'Method' },
+  { route: '/help', label: 'Help' },
 ];
 
 const GLOBE_STYLES: { id: GlobeStyle; label: string }[] = [

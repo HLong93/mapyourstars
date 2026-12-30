@@ -132,6 +132,8 @@ const MonographReader = lazy(() => import('./components/MonographReader'));
 const BirthdayMapPanel = lazy(() => import('./components/BirthdayMapPanel'));
 const GroupTripModal = lazy(() => import('./components/GroupTripModal'));
 const HowToReadPage = lazy(() => import('./pages/HowToReadPage'));
+const HelpPage = lazy(() => import('./pages/ReadingPages').then(m => ({ default: m.HelpPage })));
+const DigitalNomadsPage = lazy(() => import('./pages/ReadingPages').then(m => ({ default: m.DigitalNomadsPage })));
 const SampleReportPage = lazy(() => import('./pages/SampleReportPage'));
 const MethodologyPage = lazy(() => import('./pages/MethodologyPage'));
 const LinesHubPage = lazy(() => import('./pages/LinesHubPage'));
@@ -203,6 +205,7 @@ function parseRoute(pathname: string): AppRoute {
   if (normalized === '/sample-report') return normalized;
   if (normalized === '/compare-cities') return normalized;
   if (normalized === '/methodology') return normalized;
+  if (normalized === '/help' || normalized === '/for-digital-nomads') return normalized;
   if (normalized === '/lines') return normalized;
   if (normalized === '/celebrities') return normalized;
   if (normalized.startsWith('/lines/')) {
@@ -2296,8 +2299,11 @@ export function App() {
             const anchor = (e.target as HTMLElement | null)?.closest('a');
             if (!anchor) return;
             const href = anchor.getAttribute('href');
-            if (!href || !href.startsWith('/') || route === '/compare-cities') return;
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            if (!href || !href.startsWith('/') || href.startsWith('//') || route === '/compare-cities') return;
+            // Leave static documents, fragments and unknown paths to the browser (including real 404s).
+            const path = href.split('?')[0];
+            if (href.includes('#') || (path !== '/' && parseRoute(path) === '/')) return;
+            if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
             navigate(href);
           }}
@@ -2309,6 +2315,8 @@ export function App() {
               </div>
             }
           >
+            {route === '/help' && <HelpPage theme={theme} />}
+            {route === '/for-digital-nomads' && <DigitalNomadsPage theme={theme} />}
             {route === '/how-to-read-astrocartography-map' && (
               <HowToReadPage
                 onLaunchMap={() => {
