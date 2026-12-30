@@ -21,6 +21,7 @@ import { CelebritiesHubPage } from './pages/CelebritiesHubPage';
 import { CelebrityStoryPage } from './pages/CelebrityStoryPage';
 
 export { ROUTES_MANIFEST, getRouteMeta };
+export { socialMeta, SITE_ORIGIN } from './seo/routesManifest';
 export type { RouteMeta };
 
 const SSR_NAV_LINKS: readonly { href: string; label: string }[] = [

@@ -1327,7 +1327,7 @@ export function HowToReadPage(props: SeoPageProps = {}) {
             <div className="mys-mono-grid-2">
               <div className="mys-mono-rule-item">
                 <h3>
-                  <a href="/lines" style={{ color: 'var(--ed-accent)', textDecoration: 'none' }}>
+                  <a href="/lines/" style={{ color: 'var(--ed-accent)', textDecoration: 'none' }}>
                     All 48 Planetary Lines Index →
                   </a>
                 </h3>
@@ -1339,7 +1339,7 @@ export function HowToReadPage(props: SeoPageProps = {}) {
               <div className="mys-mono-rule-item">
                 <h3>
                   <a
-                    href="/relocation-chart-calculator"
+                    href="/relocation-chart-calculator/"
                     style={{ color: 'var(--ed-accent)', textDecoration: 'none' }}
                   >
                     Relocation Chart Calculator →
@@ -1353,7 +1353,7 @@ export function HowToReadPage(props: SeoPageProps = {}) {
               <div className="mys-mono-rule-item">
                 <h3>
                   <a
-                    href="/celebrities"
+                    href="/celebrities/"
                     style={{ color: 'var(--ed-accent)', textDecoration: 'none' }}
                   >
                     Rodden-Rated Celebrity Archive →
@@ -1367,7 +1367,7 @@ export function HowToReadPage(props: SeoPageProps = {}) {
               <div className="mys-mono-rule-item">
                 <h3>
                   <a
-                    href="/birthday-solar-return-map"
+                    href="/birthday-solar-return-map/"
                     style={{ color: 'var(--ed-accent)', textDecoration: 'none' }}
                   >
                     Birthday Solar Return Map →
@@ -1381,7 +1381,7 @@ export function HowToReadPage(props: SeoPageProps = {}) {
               <div className="mys-mono-rule-item">
                 <h3>
                   <a
-                    href="/astrocartography-for-love"
+                    href="/astrocartography-for-love/"
                     style={{ color: 'var(--ed-accent)', textDecoration: 'none' }}
                   >
                     Astrocartography for Love &amp; Couples →
@@ -1389,7 +1389,7 @@ export function HowToReadPage(props: SeoPageProps = {}) {
                 </h3>
                 <p className="mys-mono-muted" style={{ margin: 0, fontSize: '0.92rem' }}>
                   Explore Venus, Moon, and Descendant sanctuaries or compare 2–6 charts in{' '}
-                  <a href="/couples-astrocartography" style={{ color: 'var(--ed-accent)' }}>
+                  <a href="/couples-astrocartography/" style={{ color: 'var(--ed-accent)' }}>
                     Couples Together Mode
                   </a>
                   .
@@ -1398,7 +1398,7 @@ export function HowToReadPage(props: SeoPageProps = {}) {
               <div className="mys-mono-rule-item">
                 <h3>
                   <a
-                    href="/best-places-to-live-astrology"
+                    href="/best-places-to-live-astrology/"
                     style={{ color: 'var(--ed-accent)', textDecoration: 'none' }}
                   >
                     Best Places to Live by Astrology →
@@ -1440,13 +1440,13 @@ export function HowToReadPage(props: SeoPageProps = {}) {
           astronomy.
         </span>
         <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
-          <a href="/lines">All 48 Lines</a>
-          <a href="/celebrities">Celebrities</a>
-          <a href="/relocation-chart-calculator">Relocation Calculator</a>
-          <a href="/sample-report" onClick={(e) => handleEditorialRoute('/sample-report', props, e)}>
+          <a href="/lines/">All 48 Lines</a>
+          <a href="/celebrities/">Celebrities</a>
+          <a href="/relocation-chart-calculator/">Relocation Calculator</a>
+          <a href="/sample-report/" onClick={(e) => handleEditorialRoute('/sample-report', props, e)}>
             Sample Report
           </a>
-          <a href="/methodology" onClick={(e) => handleEditorialRoute('/methodology', props, e)}>
+          <a href="/methodology/" onClick={(e) => handleEditorialRoute('/methodology', props, e)}>
             Methodology
           </a>
           <a href="/" onClick={(e) => handleEditorialRoute('/', props, e)}>

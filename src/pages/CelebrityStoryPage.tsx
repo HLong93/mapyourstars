@@ -201,7 +201,7 @@ export function CelebrityStoryPage(props: CelebrityStoryPageProps = {}) {
               MapYourStars
             </a>
             <span aria-hidden="true">/</span>
-            <a href="/celebrities" style={{ color: 'var(--ed-muted)', textDecoration: 'none' }}>
+            <a href="/celebrities/" style={{ color: 'var(--ed-muted)', textDecoration: 'none' }}>
               Celebrity Archive
             </a>
             <span aria-hidden="true">/</span>
@@ -245,7 +245,7 @@ export function CelebrityStoryPage(props: CelebrityStoryPageProps = {}) {
                 <Globe size={15} aria-hidden="true" />
                 Explore {preset.name}&rsquo;s Live 3D Sky →
               </a>
-              <a href="/celebrities" className="mys-mono-btn-ghost">
+              <a href="/celebrities/" className="mys-mono-btn-ghost">
                 All Archive Charts
               </a>
             </div>
@@ -531,7 +531,7 @@ export function CelebrityStoryPage(props: CelebrityStoryPageProps = {}) {
                 <div key={other.id} className="mys-mono-rule-item">
                   <h3 style={{ fontSize: '1.16rem', marginBottom: '4px' }}>
                     <a
-                      href={`/celebrities/${other.id}`}
+                      href={`/celebrities/${other.id}/`}
                       style={{ color: 'var(--ed-ink)', textDecoration: 'none' }}
                     >
                       {other.name}{' '}
@@ -542,7 +542,7 @@ export function CelebrityStoryPage(props: CelebrityStoryPageProps = {}) {
                     {other.role} · {other.city}, {other.country}
                   </p>
                   <a
-                    href={`/celebrities/${other.id}`}
+                    href={`/celebrities/${other.id}/`}
                     style={{
                       color: 'var(--ed-accent)',
                       textDecoration: 'none',
@@ -585,10 +585,10 @@ export function CelebrityStoryPage(props: CelebrityStoryPageProps = {}) {
           © {new Date().getFullYear()} MapYourStars · {PRESET_DISCLAIMER}
         </span>
         <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
-          <a href="/celebrities">All Celebrities</a>
-          <a href="/lines">All 48 Lines</a>
-          <a href="/sample-report">Sample Report</a>
-          <a href="/methodology">Methodology</a>
+          <a href="/celebrities/">All Celebrities</a>
+          <a href="/lines/">All 48 Lines</a>
+          <a href="/sample-report/">Sample Report</a>
+          <a href="/methodology/">Methodology</a>
         </div>
       </footer>
     </div>

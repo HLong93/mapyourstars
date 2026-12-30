@@ -208,7 +208,7 @@ export function CelebritiesHubPage(props: SeoPageProps = {}) {
                   <div>
                     <h2 style={{ fontSize: '1.5rem', margin: 0 }}>
                       <a
-                        href={`/celebrities/${preset.id}`}
+                        href={`/celebrities/${preset.id}/`}
                         style={{ color: 'var(--ed-ink)', textDecoration: 'none' }}
                       >
                         {preset.name}
@@ -266,7 +266,7 @@ export function CelebritiesHubPage(props: SeoPageProps = {}) {
                   }}
                 >
                   <a
-                    href={`/celebrities/${preset.id}`}
+                    href={`/celebrities/${preset.id}/`}
                     style={{
                       color: 'var(--ed-accent)',
                       textDecoration: 'none',
@@ -354,10 +354,10 @@ export function CelebritiesHubPage(props: SeoPageProps = {}) {
           astronomy.
         </span>
         <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
-          <a href="/lines">All 48 Lines</a>
-          <a href="/how-to-read-astrocartography-map">Reading Guide</a>
-          <a href="/sample-report">Sample Report</a>
-          <a href="/methodology">Methodology</a>
+          <a href="/lines/">All 48 Lines</a>
+          <a href="/how-to-read-astrocartography-map/">Reading Guide</a>
+          <a href="/sample-report/">Sample Report</a>
+          <a href="/methodology/">Methodology</a>
         </div>
       </footer>
     </div>

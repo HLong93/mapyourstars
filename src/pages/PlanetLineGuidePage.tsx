@@ -575,7 +575,7 @@ export function PlanetLineGuidePage(props: PlanetLineGuidePageProps = {}) {
               MapYourStars
             </a>
             <span aria-hidden="true">/</span>
-            <a href="/lines" style={{ color: 'var(--ed-muted)', textDecoration: 'none' }}>
+            <a href="/lines/" style={{ color: 'var(--ed-muted)', textDecoration: 'none' }}>
               Planetary Lines
             </a>
             <span aria-hidden="true">/</span>
@@ -619,7 +619,7 @@ export function PlanetLineGuidePage(props: PlanetLineGuidePageProps = {}) {
                 <Globe size={15} aria-hidden="true" />
                 Open My {palette.label} Lines on 3D Earth →
               </a>
-              <a href="/lines" className="mys-mono-btn-ghost">
+              <a href="/lines/" className="mys-mono-btn-ghost">
                 <Compass size={15} aria-hidden="true" />
                 All 48 Planetary Lines
               </a>
@@ -855,7 +855,7 @@ export function PlanetLineGuidePage(props: PlanetLineGuidePageProps = {}) {
                       <tr key={ex.preset.id}>
                         <td>
                           <a
-                            href={`/celebrities/${ex.preset.id}`}
+                            href={`/celebrities/${ex.preset.id}/`}
                             style={{ color: 'var(--ed-accent)', textDecoration: 'none', fontWeight: 500 }}
                           >
                             {ex.preset.name}
@@ -881,7 +881,7 @@ export function PlanetLineGuidePage(props: PlanetLineGuidePageProps = {}) {
               <p className="mys-mono-muted" style={{ fontSize: '0.84rem', marginTop: '10px' }}>
                 {PRESET_DISCLAIMER} Explore{' '}
                 <a
-                  href={`/celebrities/${leadExample.preset.id}`}
+                  href={`/celebrities/${leadExample.preset.id}/`}
                   style={{ color: 'var(--ed-accent)' }}
                 >
                   {leadExample.preset.name}&rsquo;s complete archive breakdown
@@ -908,7 +908,7 @@ export function PlanetLineGuidePage(props: PlanetLineGuidePageProps = {}) {
                 A planetary corridor that feels exhilarating for a ten-day creative trip can register
                 very differently across a three-year lease. Match your time horizon—and always pair
                 your line check with a{' '}
-                <a href="/relocation-chart-calculator" style={{ color: 'var(--ed-accent)' }}>
+                <a href="/relocation-chart-calculator/" style={{ color: 'var(--ed-accent)' }}>
                   relocated Whole-Sign chart
                 </a>{' '}
                 and ±15-minute birth-time audit.
@@ -1032,11 +1032,11 @@ export function PlanetLineGuidePage(props: PlanetLineGuidePageProps = {}) {
           locational astronomy.
         </span>
         <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
-          <a href="/lines">All 48 Lines</a>
-          <a href="/how-to-read-astrocartography-map">Reading Guide</a>
-          <a href="/relocation-chart-calculator">Relocation Calculator</a>
-          <a href="/celebrities">Celebrities</a>
-          <a href="/methodology">Methodology</a>
+          <a href="/lines/">All 48 Lines</a>
+          <a href="/how-to-read-astrocartography-map/">Reading Guide</a>
+          <a href="/relocation-chart-calculator/">Relocation Calculator</a>
+          <a href="/celebrities/">Celebrities</a>
+          <a href="/methodology/">Methodology</a>
         </div>
       </footer>
     </div>

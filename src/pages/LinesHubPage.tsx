@@ -278,7 +278,7 @@ export function LinesHubPage(props: SeoPageProps = {}) {
                 <Sparkles size={15} aria-hidden="true" />
                 Plot My 48 Lines on 3D Earth
               </a>
-              <a href="/how-to-read-astrocartography-map" className="mys-mono-btn-ghost">
+              <a href="/how-to-read-astrocartography-map/" className="mys-mono-btn-ghost">
                 <Compass size={15} aria-hidden="true" />
                 How to Read Angles &amp; Orbs
               </a>
@@ -523,7 +523,7 @@ export function LinesHubPage(props: SeoPageProps = {}) {
               <div className="mys-mono-rule-item">
                 <h3>
                   <a
-                    href="/relocation-chart-calculator"
+                    href="/relocation-chart-calculator/"
                     style={{ color: 'var(--ed-ink)', textDecoration: 'none' }}
                   >
                     Relocation Chart Calculator →
@@ -537,7 +537,7 @@ export function LinesHubPage(props: SeoPageProps = {}) {
               <div className="mys-mono-rule-item">
                 <h3>
                   <a
-                    href="/birthday-solar-return-map"
+                    href="/birthday-solar-return-map/"
                     style={{ color: 'var(--ed-ink)', textDecoration: 'none' }}
                   >
                     Birthday Solar Return Map →
@@ -551,7 +551,7 @@ export function LinesHubPage(props: SeoPageProps = {}) {
               <div className="mys-mono-rule-item">
                 <h3>
                   <a
-                    href="/astrocartography-for-love"
+                    href="/astrocartography-for-love/"
                     style={{ color: 'var(--ed-ink)', textDecoration: 'none' }}
                   >
                     Astrocartography for Love →
@@ -565,7 +565,7 @@ export function LinesHubPage(props: SeoPageProps = {}) {
               <div className="mys-mono-rule-item">
                 <h3>
                   <a
-                    href="/celebrities"
+                    href="/celebrities/"
                     style={{ color: 'var(--ed-ink)', textDecoration: 'none' }}
                   >
                     Rodden-Rated Celebrity Archive →
@@ -604,11 +604,11 @@ export function LinesHubPage(props: SeoPageProps = {}) {
           astronomy.
         </span>
         <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
-          <a href="/how-to-read-astrocartography-map">Reading Guide</a>
-          <a href="/celebrities">Celebrities</a>
-          <a href="/best-places-to-live-astrology">Best Places</a>
-          <a href="/sample-report">Sample Report</a>
-          <a href="/methodology">Methodology</a>
+          <a href="/how-to-read-astrocartography-map/">Reading Guide</a>
+          <a href="/celebrities/">Celebrities</a>
+          <a href="/best-places-to-live-astrology/">Best Places</a>
+          <a href="/sample-report/">Sample Report</a>
+          <a href="/methodology/">Methodology</a>
         </div>
       </footer>
     </div>
