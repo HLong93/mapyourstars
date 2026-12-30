@@ -1,4 +1,5 @@
 import type { Planet } from '../engine/types';
+import { comparison } from './astroComparison';
 import { CELEBRITY_PRESETS } from '../data/celebrityPresets';
 import { PLANET_COLORS } from '../data/interpretations';
 import { HELP_ARTICLES, NOMAD_FAQS } from '../data/readingFaqs';
@@ -47,6 +48,7 @@ export type RouteKind =
   | 'celebrities-hub'
   | 'celebrity-story'
   | 'how-to-read'
+  | 'comparison'
   | 'sample-report'
   | 'methodology'
   | 'help'
@@ -726,64 +728,64 @@ const PLANET_SEO_COPY: Record<
   { title: string; description: string }
 > = {
   Sun: {
-    title: 'Sun Line in Astrocartography: MC, IC, ASC & DSC Guide | MapYourStars',
+    title: 'Sun Line in Astrocartography: MC, IC, ASC & DSC Guide',
     description:
-      'Complete Sun line astrocartography guide covering Sun MC, IC, ASC, and DSC angles, 0–350 km orb decay, Rodden AA examples, visit vs. relocate advice, and 3D map launch.',
+      'Read your Sun MC, IC, ASC and DSC lines with a 0–350 km distance guide, Rodden AA examples and an interactive 3D astrocartography map.',
   },
   Moon: {
-    title: 'Moon Line in Astrocartography: Sanctuary, Home & Angles | MapYourStars',
+    title: 'Moon Line in Astrocartography: Sanctuary, Home & Angles',
     description:
-      'Explore Moon MC, IC, ASC, and DSC lines in astrocartography—emotional belonging, sanctuary rhythms, raised-cosine orb table, real chart examples, and relocation guide.',
+      'Explore Moon MC, IC, ASC and DSC lines in astrocartography through themes of home and belonging, a distance table and real chart examples.',
   },
   Mercury: {
-    title: 'Mercury Line in Astrocartography: Voice, Ideas & Angles | MapYourStars',
+    title: 'Mercury Line in Astrocartography: Voice, Ideas & Angles',
     description:
       'Understand Mercury MC, IC, ASC, and DSC lines for writing, business, learning, and nomad life—complete with orb decay weights, Rodden AA calculation, and FAQs.',
   },
   Venus: {
-    title: 'Venus Line in Astrocartography: Love, Beauty & Abundance | MapYourStars',
+    title: 'Venus Line in Astrocartography: Love, Beauty & Abundance',
     description:
       'Deep guide to Venus MC, IC, ASC, and DSC lines in astrocartography—magnetism, romantic horizons, creative ease, 0–350 km orb curve, and when to visit vs. relocate.',
   },
   Mars: {
-    title: 'Mars Line in Astrocartography: Drive, Ambition & Friction | MapYourStars',
+    title: 'Mars Line in Astrocartography: Drive, Ambition & Friction',
     description:
       'Honest astrocartography guide to Mars MC, IC, ASC, and DSC lines—high-voltage momentum, crucible caution boundaries, orb distance decay, and pacing strategies.',
   },
   Jupiter: {
-    title: 'Jupiter Line in Astrocartography: Luck, Wealth & Expansion | MapYourStars',
+    title: 'Jupiter Line in Astrocartography: Luck, Wealth & Expansion',
     description:
       'Complete Jupiter line guide for MC, IC, ASC, and DSC angles—abundance corridors, international reach, raised-cosine orb attenuation, Rodden AA examples, and 3D map.',
   },
   Saturn: {
-    title: 'Saturn Line in Astrocartography: Mastery, Limits & Roots | MapYourStars',
+    title: 'Saturn Line in Astrocartography: Mastery, Limits & Roots',
     description:
       'Grounded guide to Saturn MC, IC, ASC, and DSC lines in astrocartography—durable career authority, crucible warnings, 0–350 km orb decay, and timing when to relocate.',
   },
   Uranus: {
-    title: 'Uranus Line in Astrocartography: Freedom & Breakthroughs | MapYourStars',
+    title: 'Uranus Line in Astrocartography: Freedom & Breakthroughs',
     description:
-      'Explore Uranus MC, IC, ASC, and DSC lines in astrocartography—sudden career pivots, creative originality, nomadic reinvention, orb weights, and visit vs. live guidance.',
+      'Explore Uranus MC, IC, ASC and DSC lines in astrocartography, from creative shifts to reinvention, with orb weights, chart examples and a live globe.',
   },
   Neptune: {
-    title: 'Neptune Line in Astrocartography: Art, Wonder & Boundaries | MapYourStars',
+    title: 'Neptune Line in Astrocartography: Art, Wonder & Boundaries',
     description:
-      'Nuanced Neptune line guide covering MC, IC, ASC, and DSC angles—cinematic creativity, coastal retreat energy, practical contract boundaries, orb decay, and real examples.',
+      'Read Neptune MC, IC, ASC and DSC lines in astrocartography through themes of creative flow, imagination, coastal retreats and personal boundaries.',
   },
   Pluto: {
-    title: 'Pluto Line in Astrocartography: Power, Depth & Reinvention | MapYourStars',
+    title: 'Pluto Line in Astrocartography: Power, Depth & Reinvention',
     description:
       'Unflinching astrocartography guide to Pluto MC, IC, ASC, and DSC lines—deep transformation, crucible scoring, 0–350 km orb weights, Rodden AA distances, and FAQs.',
   },
   Chiron: {
-    title: 'Chiron Line in Astrocartography: Honest Repair & Wisdom | MapYourStars',
+    title: 'Chiron Line in Astrocartography: Honest Repair & Wisdom',
     description:
       'Deterministic Chiron MC, IC, ASC, and DSC astrocartography guide powered by J2000 Keplerian orbits—emotional healing, mentoring authority, orb weights, and FAQs.',
   },
   NorthNode: {
-    title: 'North Node Line in Astrocartography: Calling & Trajectory | MapYourStars',
+    title: 'North Node Line in Astrocartography: Calling & Trajectory',
     description:
-      'Complete True North Node MC, IC, ASC, and DSC guide calculated via Meeus lunar-node astronomy—future calling, fateful allies, orb distance table, and 3D Earth launch.',
+      'Explore True North Node MC, IC, ASC and DSC lines with Meeus lunar-node calculations, a distance table and the interactive 3D globe.',
   },
 };
 
@@ -792,25 +794,25 @@ const TOOL_SEO_COPY: Record<
   { title: string; description: string; breadcrumbLabel: string }
 > = {
   'relocation-chart-calculator': {
-    title: 'Free Relocation Chart Calculator (Whole-Sign ASC & MC) | MapYourStars',
+    title: 'Free Relocation Chart Calculator (Whole-Sign ASC & MC)',
     description:
-      'Calculate your relocated birth chart instantly in your browser. Compare natal vs. relocated Whole-Sign Rising signs, Midheaven shifts, and house changes with VSOP87 precision.',
+      'Calculate a relocated birth chart in your browser. Compare natal and relocated rising signs, Midheaven shifts and Whole-Sign house placements.',
     breadcrumbLabel: 'Relocation Chart Calculator',
   },
   'birthday-solar-return-map': {
     title: 'Birthday Solar Return Map Calculator (2026–2027) | MapYourStars',
     description:
-      'Find your best birthday travel cities with deterministic VSOP87 Relocated Solar Return maps. Compute your exact UTC solar return instant and compare Love, Career & Peace destinations.',
+      'Calculate your solar return time in UTC, map the lines for your birthday and compare destinations by Love, Career and Peace scores.',
     breadcrumbLabel: 'Birthday Solar Return Map',
   },
   'astrocartography-for-love': {
-    title: 'Astrocartography for Love: Venus, Moon & DSC Sanctuary Map | MapYourStars',
+    title: 'Astrocartography for Love: Venus, Moon & DSC Map',
     description:
-      'Discover where love softens and magnetism flows on your astrocartography map. Explore Venus DSC, Moon IC, Sun DSC, and paran latitude bands on an interactive 3D Earth.',
+      'Explore Venus DSC, Moon IC, Sun DSC and paran latitude bands on a 3D astrocartography map. Compare cities through the Love lens.',
     breadcrumbLabel: 'Astrocartography for Love',
   },
   'couples-astrocartography': {
-    title: 'Couples & Group Astrocartography Compatibility Map (2–6) | MapYourStars',
+    title: 'Couples & Group Astrocartography Compatibility Map (2–6)',
     description:
       'Overlay 2 to 6 birth charts on one living 3D Earth. Discover balanced shared sanctuaries, Echo Planets, and private hash-link invites with zero server storage.',
     breadcrumbLabel: 'Couples Astrocartography',
@@ -821,9 +823,9 @@ const TOOL_SEO_COPY: Record<
     breadcrumbLabel: 'Compare Two Cities',
   },
   'best-places-to-live-astrology': {
-    title: 'Best Places to Live by Astrology: 291-City Relocation Atlas | MapYourStars',
+    title: 'Best Places to Live by Astrology: 291-City Relocation Atlas',
     description:
-      'Rank 291 global destinations across Career, Love, Wealth, Peace, and Nomad dimensions using 48 planetary lines, lifestyle filters, ±15m stability audits, and Chapter I free preview.',
+      'Compare 291 cities across Career, Love, Wealth, Peace and Nomad scores using 48 planetary lines, lifestyle filters and a ±15-minute birth-time check.',
     breadcrumbLabel: 'Best Places to Live Astrology',
   },
 };
@@ -837,7 +839,7 @@ const HOME_ROUTE: RouteMeta = {
   kind: 'home',
   title: 'MapYourStars — Photorealistic 3D Celestial Astrocartography Atlas',
   description:
-    'Explore your personal sky across a living photorealistic 3D Earth and Vellum 2D atlas. Compute 48 planetary lines (12 bodies × MC/IC/ASC/DSC incl. Chiron & North Node), paran crossings, relocated birth charts, and 2027 transits locally with deterministic VSOP87 astronomy.',
+    'Explore 48 planetary lines on a free 3D astrocartography globe or 2D atlas. Compare cities, crossings and relocated charts calculated in your browser.',
   canonical: pageUrl('/'),
   ogType: 'website',
   changefreq: 'weekly',
@@ -884,7 +886,7 @@ const LINES_HUB_ROUTE: RouteMeta = {
   kind: 'lines-hub',
   title: '48 Astrocartography Lines: ASC, DSC, MC & IC Meanings',
   description:
-    'Interactive index of all 48 planetary lines in astrocartography—12 celestial bodies (Sun through Pluto, Chiron, and True North Node) across MC, IC, ASC, and DSC angles.',
+    'Browse all 48 astrocartography lines for 12 celestial bodies, including Chiron and the True North Node, across MC, IC, ASC and DSC angles.',
   canonical: pageUrl('/lines'),
   ogType: 'website',
   changefreq: 'monthly',
@@ -987,9 +989,9 @@ const TOOL_ROUTES: RouteMeta[] = TOOL_SLUGS.map((toolSlug) => {
 const CELEBRITIES_HUB_ROUTE: RouteMeta = {
   path: '/celebrities',
   kind: 'celebrities-hub',
-  title: 'Celebrity Astrocartography Archive (Rodden AA & A Charts) | MapYourStars',
+  title: 'Celebrity Astrocartography Archive (Rodden AA & A Charts)',
   description:
-    'Explore deterministic 48-line astrocartography breakdowns for Rodden-rated public archive charts including Taylor Swift, Albert Einstein, Princess Diana, and Frida Kahlo.',
+    'Explore Rodden-rated astrocartography charts for Taylor Swift, Albert Einstein, Princess Diana and Frida Kahlo with 48 lines on an interactive map.',
   canonical: pageUrl('/celebrities'),
   ogType: 'website',
   changefreq: 'monthly',
@@ -1016,8 +1018,8 @@ const CELEBRITY_ROUTES: RouteMeta[] = CELEBRITY_SLUGS.map((slug) => {
     CELEBRITY_PRESETS.find((p) => p.id === slug) ?? CELEBRITY_PRESETS[0];
   const rating = preset.roddenRating ?? 'AA';
   const path = `/celebrities/${slug}`;
-  const title = `${preset.name} Astrocartography Map (Rodden ${rating} Chart) | MapYourStars`;
-  const description = `Deterministic 48-line astrocartography breakdown for ${preset.name} (${preset.birthDate}, ${preset.city}; Rodden ${rating}): Top 5 Power Sanctuaries, Top 3 Crucible Zones, relocated angles, and live 3D sky.`;
+  const title = `${preset.name} Astrocartography Map (Rodden ${rating} Chart)`;
+  const description = `Explore the 48-line astrocartography map for ${preset.name} (Rodden ${rating}), including ranked cities, relocated angles and an interactive 3D globe.`;
   return {
     path,
     kind: 'celebrity-story',
@@ -1078,9 +1080,9 @@ const EVERGREEN_ROUTES: RouteMeta[] = [
   {
     path: '/how-to-read-astrocartography-map',
     kind: 'how-to-read',
-    title: 'How to Read an Astrocartography Map (MC, IC, ASC, DSC & Orbs) | MapYourStars',
+    title: 'How to Read an Astrocartography Map (MC, IC, ASC, DSC & Orbs)',
     description:
-      'Complete field guide to reading an astrocartography map: MC, IC, ASC, and DSC angles, all 12 celestial bodies, 350 km cosine orb attenuation, paran crossings, relocated charts, and ±15m birth-time drift.',
+      'Learn to read MC, IC, ASC and DSC lines on an astrocartography map. Check line distances, crossings, relocated charts and birth-time uncertainty.',
     canonical: pageUrl('/how-to-read-astrocartography-map'),
     ogType: 'article',
     changefreq: 'monthly',
@@ -1105,9 +1107,9 @@ const EVERGREEN_ROUTES: RouteMeta[] = [
   {
     path: '/sample-report',
     kind: 'sample-report',
-    title: 'Sample Astrocartography Relocation Report & Monograph | MapYourStars',
+    title: 'Sample Astrocartography Relocation Report | MapYourStars',
     description:
-      'Inspect a live browser-computed specimen Celestial Monograph across 48 planetary lines and 291 destinations—featuring engraved regional plates, Top Matches, Crucible Zones, 2026–2027 transits, and ±15m stability audits.',
+      'Preview a sample astrocartography report with city rankings, regional maps, 2026–2027 transits and a birth-time check. Read Chapter I free.',
     canonical: pageUrl('/sample-report'),
     ogType: 'article',
     changefreq: 'monthly',
@@ -1163,6 +1165,22 @@ export const ROUTES_MANIFEST: readonly RouteMeta[] = [
   CELEBRITIES_HUB_ROUTE,
   ...CELEBRITY_ROUTES,
   ...EVERGREEN_ROUTES,
+  {
+    path: comparison.path,
+    kind: 'comparison',
+    title: comparison.title,
+    description: comparison.description,
+    canonical: pageUrl(comparison.path),
+    ogType: 'article',
+    changefreq: 'monthly',
+    priority: '0.8',
+    lastmod: comparison.modified,
+    jsonLd: [
+      buildBreadcrumb([{ name: 'Home', path: '/' }, { name: comparison.title, path: comparison.path }]),
+      buildArticleSchema(comparison.title, comparison.description, comparison.path, comparison.modified),
+      buildFaqSchema(comparison.faqs),
+    ],
+  },
 ];
 
 const ROUTE_BY_PATH = new Map<string, RouteMeta>(

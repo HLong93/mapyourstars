@@ -455,6 +455,8 @@ export function MethodologyPage(props: SeoPageProps = {}) {
         <span>© {new Date().getFullYear()} MapYourStars</span>
         <a href="/how-to-read-astrocartography-map/"
           onClick={e => handleEditorialRoute('/how-to-read-astrocartography-map', props, e)}>Reading guide</a>
+        <a href="/vs-astro-com/"
+          onClick={e => handleEditorialRoute('/vs-astro-com', props, e)}>MapYourStars vs Astro.com</a>
         <a href="/terms/">Terms &amp; refunds</a>
         <a href="/privacy/">Privacy</a>
         <a href="mailto:hello@mapyourstars.com">Support</a>

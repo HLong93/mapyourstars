@@ -137,6 +137,7 @@ const HelpPage = lazy(() => import('./pages/ReadingPages').then(m => ({ default:
 const DigitalNomadsPage = lazy(() => import('./pages/ReadingPages').then(m => ({ default: m.DigitalNomadsPage })));
 const SampleReportPage = lazy(() => import('./pages/SampleReportPage'));
 const MethodologyPage = lazy(() => import('./pages/MethodologyPage'));
+const AstroComparisonPage = lazy(() => import('./pages/AstroComparisonPage'));
 const LinesHubPage = lazy(() => import('./pages/LinesHubPage'));
 const PlanetLineGuidePage = lazy(() => import('./pages/PlanetLineGuidePage'));
 const ToolLandingPage = lazy(() => import('./pages/ToolLandingPage'));
@@ -2294,6 +2295,7 @@ export function App() {
                 theme={theme}
               />
             )}
+            {route === '/vs-astro-com' && <AstroComparisonPage theme={theme} />}
             {route === '/methodology' && (
               <MethodologyPage
                 onLaunchMap={() => {
