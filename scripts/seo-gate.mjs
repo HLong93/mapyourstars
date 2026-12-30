@@ -1,0 +1,239 @@
+// After `npm run build`, serve dist with `npx wrangler pages dev dist --port 8788`.
+// Only use loopback: never follow redirects, crawl a third party or call a live checkout.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { parse } from 'parse5';
+import robotsParser from 'robots-parser';
+import { SaxesParser } from 'saxes';
+
+const site = 'https://mapyourstars.com';
+const port = process.env.SEO_PORT || '8788';
+assert.match(port, /^\d{1,5}$/);
+const preview = `http://127.0.0.1:${port}`;
+const comparison = '/vs-astro-com/';
+// Independent of the generator: deleting a route and its sitemap entry together must fail.
+const required = [
+  '/', '/es/', '/de/', '/fr/', '/ja/', '/pt/',
+  '/lines/', '/celebrities/', '/how-to-read-astrocartography-map/', '/sample-report/',
+  '/methodology/', '/help/', '/for-digital-nomads/', '/compare-cities/',
+  '/relocation-chart-calculator/', '/birthday-solar-return-map/',
+  '/astrocartography-for-love/', '/couples-astrocartography/', '/best-places-to-live-astrology/',
+  ...['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune',
+    'pluto', 'chiron', 'north-node'].map(name => `/lines/${name}-line/`),
+  ...['taylor-swift', 'albert-einstein', 'princess-diana', 'frida-kahlo'].map(name => `/celebrities/${name}/`),
+  comparison,
+];
+
+async function get(path, status, type) {
+  const response = await fetch(preview + path, { redirect: 'manual', signal: AbortSignal.timeout(10000) });
+  assert.equal(response.status, status, `${path}: expected ${status}, got ${response.status}`);
+  assert.equal(response.headers.get('content-type')?.split(';')[0], type, `${path}: expected ${type}`);
+  return response;
+}
+
+function readSitemap(xml) {
+  const parser = new SaxesParser({ xmlns: true });
+  const paths = new Set();
+  const stack = [];
+  let loc;
+  parser.on('opentag', tag => {
+    const isXhtmlLink = stack.join('/') === 'urlset/url' &&
+      tag.uri === 'http://www.w3.org/1999/xhtml' && tag.local === 'link';
+    if (!isXhtmlLink) {
+      assert.equal(tag.uri, 'http://www.sitemaps.org/schemas/sitemap/0.9', 'sitemap namespace');
+    }
+    if (!stack.length) assert.equal(tag.local, 'urlset');
+    if (stack.length === 1) {
+      assert.equal(tag.local, 'url');
+      loc = undefined;
+    }
+    if (tag.local === 'loc') {
+      assert.equal(stack.join('/'), 'urlset/url');
+      assert.equal(loc, undefined, 'duplicate loc in url');
+      loc = '';
+    }
+    stack.push(tag.local);
+  });
+  parser.on('text', text => { if (stack.at(-1) === 'loc') loc += text; });
+  parser.on('closetag', () => {
+    if (stack.pop() !== 'url') return;
+    assert.ok(loc, 'missing sitemap loc');
+    const { pathname } = new URL(loc);
+    assert.match(pathname, /^\/(?:[a-z0-9-]+\/)*$/);
+    assert.equal(loc, site + pathname, `non-canonical sitemap URL: ${loc}`);
+    assert.ok(!paths.has(pathname), `duplicate sitemap URL: ${loc}`);
+    paths.add(pathname);
+  });
+  parser.write(xml).close();
+  for (const path of required) assert.ok(paths.has(path), `sitemap missing ${path}`);
+  return paths;
+}
+
+const attr = (node, key) => node.attrs?.find(a => a.name === key)?.value;
+const hidden = node => attr(node, 'hidden') !== undefined || attr(node, 'aria-hidden') === 'true' ||
+  /display\s*:\s*none|visibility\s*:\s*hidden/i.test(attr(node, 'style'));
+function text(node) {
+  if (node.nodeName === '#text') return node.value;
+  if (hidden(node) || ['style', 'script', 'template', 'noscript'].includes(node.tagName)) return '';
+  return (node.childNodes || []).map(text).join('');
+}
+function find(node, tag, key, value) {
+  const results = [];
+  function visit(n) {
+    if (n.tagName === tag && (!key || attr(n, key) === value)) results.push(n);
+    for (const child of n.childNodes || []) visit(child);
+  }
+  visit(node);
+  return results;
+}
+function one(node, tag, key, value) {
+  const matches = find(node, tag, key, value);
+  assert.equal(matches.length, 1, `expected one ${tag} ${value || ''}, found ${matches.length}`);
+  return matches[0];
+}
+
+function schemaFields(value) {
+  assert.ok(value != null && (typeof value !== 'string' || value.trim()), 'empty JSON-LD field');
+  if (typeof value !== 'object') return;
+  assert.ok(Object.keys(value).length, 'empty JSON-LD object or array');
+  assert.ok(!('aggregateRating' in value || 'reviewRating' in value ||
+    ['Rating', 'AggregateRating'].includes(value['@type'])), 'unreviewed rating markup');
+  Object.values(value).forEach(schemaFields);
+}
+
+const seen = { title: new Set(), description: new Set(), h1: new Set() };
+const localizedHomes = new Set(['/es/', '/de/', '/fr/', '/ja/', '/pt/']);
+function checkPage(html, path, paths) {
+  const doc = parse(html);
+  const htmlEl = one(doc, 'html');
+  assert.match(attr(htmlEl, 'data-shipsite-version-id') || '', /^ver_[a-zA-Z0-9_.-]{1,76}$/, 'missing valid data-shipsite-version-id');
+  if (path === '/de/') {
+    assert.doesNotMatch(html, /fonts\.(?:googleapis|gstatic)\.com/i, 'external Google Fonts leaked on /de/');
+  }
+  const head = one(doc, 'head');
+  const body = one(doc, 'body');
+  const heading = one(body, 'h1');
+  for (let node = heading; node; node = node.parentNode) assert.ok(!hidden(node), 'hidden H1');
+  const h1 = text(heading).trim();
+  assert.ok(/[\p{L}\p{N}]/u.test(h1) && !/^(404|not found|page not found|placeholder|untitled|todo|game name)\b/i.test(h1), 'invalid H1');
+  const main = find(body, 'main').length ? one(body, 'main') : one(body, 'article');
+  assert.ok(text(main).replace(/\s/g, '').length >= 180, 'empty or short page body');
+  const meta = name => attr(one(head, 'meta', name.startsWith('og:') ? 'property' : 'name', name), 'content');
+  const title = text(one(head, 'title')).trim();
+  const description = meta('description')?.trim();
+  assert.ok(title.length >= 15 && title.length <= 80, `title length: ${title.length}`);
+  assert.ok(description?.length >= 50 && description.length <= 165, `description length: ${description?.length}`);
+  for (const [key, value] of Object.entries({ title, description, h1 })) {
+    const normalized = value.replace(/\s+/g, ' ').toLowerCase();
+    assert.ok(!seen[key].has(normalized), `duplicate ${key}`);
+    seen[key].add(normalized);
+  }
+  assert.equal(attr(one(head, 'link', 'rel', 'canonical'), 'href'), site + path, 'canonical mismatch');
+  assert.match(meta('robots'), /\bindex\b/i);
+  for (const tag of find(head, 'meta')) {
+    if (/^(robots|googlebot|bingbot)$/i.test(attr(tag, 'name'))) {
+      assert.doesNotMatch(attr(tag, 'content'), /\b(noindex|none)\b/i);
+    }
+  }
+  assert.equal(meta('og:url'), site + path);
+  assert.equal(meta('og:title'), title);
+  assert.equal(meta('og:description'), description);
+
+  const schemas = new Map();
+  for (const script of find(doc, 'script', 'type', 'application/ld+json')) {
+    const schema = JSON.parse(script.childNodes.map(n => n.value).join(''));
+    schemaFields(schema);
+    assert.equal(schema['@context'], 'https://schema.org');
+    const type = schema['@type'];
+    assert.ok(typeof type === 'string' && !schemas.has(type), 'missing or duplicate JSON-LD type');
+    if (type === 'Article') assert.equal(schema.mainEntityOfPage, site + path);
+    if (type === 'FAQPage') {
+      assert.ok(Array.isArray(schema.mainEntity));
+      for (const q of schema.mainEntity) {
+        assert.equal(q['@type'], 'Question');
+        assert.equal(q.acceptedAnswer?.['@type'], 'Answer');
+        assert.ok(q.name && q.acceptedAnswer.text, 'incomplete FAQ');
+      }
+    }
+    schemas.set(type, schema);
+  }
+  const expected = path === '/'
+    ? ['WebSite', 'WebApplication']
+    : localizedHomes.has(path)
+      ? ['SoftwareApplication', 'FAQPage']
+      : ['BreadcrumbList'];
+  if (path === '/lines/' || path === '/celebrities/') expected.push('CollectionPage');
+  else if (path === '/methodology/') expected.push('AboutPage');
+  else if (path === '/help/' || path === '/for-digital-nomads/') expected.push('FAQPage');
+  else if (path !== '/' && !localizedHomes.has(path)) expected.push(meta('og:type') === 'article' ? 'Article' : 'SoftwareApplication');
+  if (/^\/lines\/.+-line\/$/.test(path) || (!localizedHomes.has(path) && expected.includes('SoftwareApplication'))) expected.push('FAQPage');
+  for (const type of expected) assert.ok(schemas.has(type), `missing ${type}`);
+  if (path === comparison) {
+    assert.equal(schemas.get('Article')?.headline, h1);
+    const faqs = schemas.get('FAQPage')?.mainEntity;
+    assert.equal(faqs?.length, 6, 'expected six FAQs');
+    const section = one(main, 'section', 'aria-labelledby', 'comparison-faq');
+    assert.deepEqual(find(section, 'h3').map(text), faqs.map(q => q.name));
+    assert.deepEqual(find(section, 'p').map(text), faqs.map(q => q.acceptedAnswer.text));
+    const copy = text(main);
+    assert.ok(faqs.every(q => copy.includes(q.name) && copy.includes(q.acceptedAnswer.text)), 'hidden FAQ');
+    one(main, 'a', 'href', 'https://www.astro.com/cgi/aclch.cgi?btyp=acm');
+    assert.match(copy, /solely to identify the service/);
+    assert.match(copy, /not affiliated with, sponsored by or endorsed by Astrodienst/);
+    one(main, 'a', 'href', '/?planet=Venus');
+    assert.ok(find(main, 'a', 'href', '/sample-report/').some(a => text(a).includes('$19')), 'missing report preview');
+  }
+  for (const a of find(body, 'a')) {
+    const href = attr(a, 'href');
+    if (!href) continue;
+    const url = new URL(href, site + path);
+    if (url.origin === site) assert.ok(paths.has(url.pathname) || ['/terms/', '/privacy/', '/embed/line-glossary/', '/widgets/line-glossary/'].includes(url.pathname), `unknown internal link ${url.pathname}`);
+  }
+}
+
+async function run() {
+  const paths = readSitemap(await (await get('/sitemap.xml', 200, 'application/xml')).text());
+  const robots = robotsParser(site + '/robots.txt', await (await get('/robots.txt', 200, 'text/plain')).text());
+  assert.deepEqual(robots.getSitemaps(), [site + '/sitemap.xml']);
+  const llms = await (await get('/llms.txt', 200, 'text/plain')).text();
+  assert.match(llms, /^# MapYourStars\s/);
+  const links = [...llms.matchAll(/\]\(([^)]+)\)/g)].map(m => m[1]);
+  for (const path of ['/', comparison, '/methodology/', '/sample-report/']) assert.ok(links.includes(site + path), `llms.txt missing ${path}`);
+  for (const link of links) assert.ok(paths.has(new URL(link).pathname) && link === site + new URL(link).pathname, 'non-canonical llms.txt link');
+  for (const bot of ['OAI-SearchBot', 'PerplexityBot']) {
+    for (const path of [...paths, '/llms.txt', '/sitemap.xml']) assert.ok(robots.isAllowed(site + path, bot), `${bot} blocked on ${path}`);
+    for (const path of ['/api/pay/plan', '/metrics/healthy', '/my-map/', '/private-report/',
+      '/?birthdate=test', '/?x=1&birthtime=test', '/?birthplace=test']) {
+      assert.equal(robots.isAllowed(site + path, bot), false, `${bot} allowed on ${path}`);
+    }
+  }
+  for (const bot of ['GPTBot', 'ClaudeBot', 'Applebot-Extended', 'CCBot', 'Bytespider', 'Google-Extended']) {
+    assert.equal(robots.isAllowed(site + comparison, bot), false, `${bot} training policy changed`);
+  }
+  for (const path of paths) {
+    const response = await get(path, 200, 'text/html');
+    assert.doesNotMatch(response.headers.get('x-robots-tag') || '', /\b(noindex|none)\b/i, `${path}: noindex header`);
+    try { checkPage(await response.text(), path, paths); }
+    catch (error) { throw new Error(`${path}: ${error.message}`, { cause: error }); }
+  }
+  for (const path of ['/terms/', '/privacy/']) await (await get(path, 200, 'text/html')).body.cancel();
+  const probe = `seo-gate-${randomUUID()}`;
+  for (const path of [`/${probe}`, `/${probe}/`, `/lines/${probe}/`, `/${probe}.html`, `/assets/${probe}.js`]) {
+    const html = await (await get(path, 404, 'text/html')).text();
+    assert.doesNotMatch(html, /id="root"|\/assets\/index-.*\.js/i, `${path}: SPA fallback`);
+    if (!path.startsWith('/assets/')) assert.match(attr(one(parse(html), 'meta', 'name', 'robots'), 'content'), /\bnoindex\b/i);
+  }
+  const key = await (await get('/indexnow-key.txt', 200, 'text/plain')).text();
+  assert.ok(/^[a-zA-Z0-9-]{8,128}$/.test(key.trim()), 'IndexNow key format');
+  for (const [route, status] of Object.entries({ plan: 200, status: 200, checkout: 405, webhook: 405, use: 405 })) {
+    const response = await get(`/api/pay/${route}`, status, 'application/json');
+    const cache = response.headers.get('cache-control') || '';
+    assert.match(response.headers.get('x-robots-tag') || '', /\bnoindex\b/i, `indexable API: ${route}`);
+    assert.match(cache, /\bno-store\b/i);
+    assert.doesNotMatch(cache, /\bpublic\b|(?:s-)?max-age\s*=\s*[1-9]/i);
+    await response.body.cancel();
+  }
+  console.log(`SEO gate passed: ${paths.size} canonical pages, six comparison FAQs, AI navigation, 5 real 404s and private API checks.`);
+}
+
+await run();

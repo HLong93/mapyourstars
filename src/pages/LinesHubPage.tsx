@@ -267,9 +267,9 @@ export function LinesHubPage(props: SeoPageProps = {}) {
           <header style={{ paddingBottom: '12px' }}>
             <h1>All 48 astrocartography lines: 12 bodies × 4 angles</h1>
             <p className="mys-mono-lead">
-              Every birth instant projects twelve celestial bodies—the ten classical planets via
-              VSOP87 plus Chiron (J2000 Keplerian orbit) and the True North Node (Meeus lunar
-              ephemeris)—across four terrestrial angles: Midheaven (MC), Imum Coeli (IC), Ascendant
+              For one birth instant, the atlas maps the Sun, the Moon, the seven planets besides
+              Earth, Pluto, Chiron and the True North Node across four angles: Midheaven (MC),
+              Imum Coeli (IC), Ascendant
               (ASC), and Descendant (DSC). Filter by life focus below or open any complete planet
               monograph.
             </p>
@@ -281,6 +281,9 @@ export function LinesHubPage(props: SeoPageProps = {}) {
               <a href="/how-to-read-astrocartography-map/" className="mys-mono-btn-ghost">
                 <Compass size={15} aria-hidden="true" />
                 How to Read Angles &amp; Orbs
+              </a>
+              <a href="/widgets/line-glossary/" className="mys-mono-btn-ghost">
+                Embed the planet line glossary
               </a>
             </div>
           </header>

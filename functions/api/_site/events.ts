@@ -8,7 +8,11 @@ interface EventDatabase {
 
 interface EventContext {
   request: Request;
-  env: { DB?: EventDatabase };
+  env: {
+    DB?: EventDatabase;
+    SHIPSITE_VERSION_ID?: string;
+    CF_PAGES_COMMIT_SHA?: string;
+  };
 }
 
 type Scalar = string | number | boolean;
@@ -28,6 +32,16 @@ const tags = new Set([
 const entranceTags = new Set(['utm_source', 'utm_medium', 'utm_campaign', 'utm_content']);
 const tagPattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$/;
 const reasonPattern = /^[a-z][a-z0-9_]{0,39}$/;
+const versionPattern = /^ver_[a-zA-Z0-9_.-]{1,76}$/;
+const commitShaPattern = /^[0-9a-f]{7,40}$/i;
+
+function resolveEnvVersion(env: EventContext['env']): string | undefined {
+  const explicit = env.SHIPSITE_VERSION_ID?.trim();
+  if (explicit && versionPattern.test(explicit)) return explicit;
+  const sha = env.CF_PAGES_COMMIT_SHA?.trim();
+  if (sha && commitShaPattern.test(sha)) return `ver_mys_${sha.slice(0, 12).toLowerCase()}`;
+  return undefined;
+}
 
 // Short-lived, bounded per-isolate counters; visitor addresses never enter D1.
 const counters = new Map<string, { until: number; count: number }>();
@@ -163,6 +177,10 @@ export async function onRequestPost({ request, env }: EventContext): Promise<Res
   }
   const props = eventProps(name, body.props === undefined ? {} : body.props);
   if (!props) return error(400, 'invalid_props');
+  if (props.site_version_id === undefined) {
+    const fallbackVersion = resolveEnvVersion(env);
+    if (fallbackVersion) props.site_version_id = fallbackVersion;
+  }
   if (request.headers.get('x-shipsite-probe') === '1' || request.headers.has('x-shipsite-qa-visit')) props.probe = 1;
 
   // Only the site's provisioned event binding is eligible, with no fallback.

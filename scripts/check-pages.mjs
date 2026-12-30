@@ -7,7 +7,7 @@ const base = `http://127.0.0.1:${port}`;
 const cdn = 'Cloudflare-CDN-Cache-Control';
 const sitemap = readFileSync('dist/sitemap.xml', 'utf8');
 const paths = [...sitemap.matchAll(/<loc>https:\/\/mapyourstars\.com(\/[^<]*)<\/loc>/g)].map(m => m[1]);
-assert.equal(new Set(paths).size, 30);
+assert.equal(new Set(paths).size, 36);
 paths.push('/privacy/', '/terms/');
 
 async function check(path, status, options) {
@@ -32,7 +32,7 @@ for (const path of paths) {
     assert.equal(html.split(`="${key}"`).length, 2, `${path}: ${key}`);
   }
   for (const [, href] of html.matchAll(/<a\b[^>]*\shref="(\/[^"?#]*)/g)) {
-    assert.ok(paths.includes(href) || href.startsWith('/api/'), `${path}: ${href}`);
+    assert.ok(paths.includes(href) || href.startsWith('/api/') || href === '/embed/line-glossary/' || href === '/widgets/line-glossary/', `${path}: ${href}`);
   }
   if (path !== '/') {
     const redirect = await check(path.slice(0, -1) + '?test=slash', 308);
@@ -41,7 +41,7 @@ for (const path of paths) {
   }
   noStore(await check(path + '?test=private', 200, { method: 'HEAD' }));
 }
-console.log('27 canonical documents + 2 legal pages, redirects, links, query bypass and social tags OK');
+console.log('36 canonical documents + 2 legal pages, redirects, links, query bypass and social tags OK');
 
 for (const path of ['/seo-check-154', '/lines/not-a-planet/', '/celebrities/missing/', '/unknown/deep/path']) {
   const res = await check(path, 404);

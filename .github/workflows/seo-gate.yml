@@ -1,0 +1,40 @@
+name: SEO regression gate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  seo-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Build the prerendered site
+        run: |
+          npm ci --no-audit --no-fund --registry=https://registry.npmjs.org/ --replace-registry-host=always
+          npm run build
+          git diff --exit-code -- public/sitemap.xml
+      - name: Check source HTML and HTTP behavior on local Pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          node_modules/.bin/wrangler pages dev dist --ip 127.0.0.1 --port 8788 --log-level error &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 --max-time 5 \
+            http://127.0.0.1:8788/sitemap.xml -o /dev/null
+          node scripts/seo-gate.mjs

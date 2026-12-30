@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { VERSION_ID_RE, injectSiteVersionAttr, resolveSiteVersionId } from './siteVersion.mjs';
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
@@ -38,9 +40,21 @@ function socialTags(tags) {
     return `    <meta ${attr}="${key}" content="${escapeAttr(value)}" />`;
   }).join('\n');
 }
+function stripExternalGoogleFonts(html) {
+  return html
+    .replace(/\s*<link[^>]+href="https:\/\/fonts\.googleapis\.com[^"]*"[^>]*>\s*/gi, '\n')
+    .replace(/\s*<link[^>]+href="https:\/\/fonts\.gstatic\.com[^"]*"[^>]*>\s*/gi, '\n')
+    .replace(/\s*<noscript>\s*<\/noscript>\s*/gi, '\n');
+}
 
-function injectHeadMeta(templateHtml, meta, canonicalHref, tags) {
-  let out = templateHtml;
+function injectHeadMeta(templateHtml, meta, canonicalHref, tags, versionId) {
+  let out = templateHtml.replace(/<html lang="[^"]+"/, `<html lang="${escapeAttr(meta.lang ?? 'en')}"`);
+  out = injectSiteVersionAttr(out, versionId);
+
+  // HLO-548: Zero external Google Fonts on /de/ (strict German ePrivacy / LG Muenchen compliance)
+  if (meta.lang === 'de') {
+    out = stripExternalGoogleFonts(out);
+  }
 
   // Replace <title>
   out = out.replace(
@@ -54,11 +68,12 @@ function injectHeadMeta(templateHtml, meta, canonicalHref, tags) {
     () => `<meta name="description" content="${escapeAttr(meta.description)}" />`,
   );
 
-  // Replace <link rel="canonical" ...>
-  out = out.replace(
-    /<link\s+rel="canonical"[\s\S]*?\/?>/i,
-    () => `<link rel="canonical" href="${escapeAttr(canonicalHref)}" />`,
-  );
+  const links = [
+    `<link rel="canonical" href="${escapeAttr(canonicalHref)}" />`,
+    ...(meta.alternates ?? []).map(({ hreflang, href }) =>
+      `<link rel="alternate" hreflang="${escapeAttr(hreflang)}" href="${escapeAttr(href)}" />`),
+  ];
+  out = out.replace(/<link\s+rel="canonical"[\s\S]*?\/?>/i, () => links.join('\n    '));
 
   // Replace development defaults with the same tags used on client navigation.
   out = out.replace(/\s*<meta\s+(?:property="og:|name="twitter:)[^>]*>/gi, '');
@@ -118,11 +133,14 @@ function preloadGlobe(html) {
 function buildSitemapXml(routes) {
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
   ];
   for (const route of routes) {
     lines.push('  <url>');
     lines.push(`    <loc>${escapeHtml(route.canonical)}</loc>`);
+    for (const { hreflang, href } of route.alternates ?? []) {
+      lines.push(`    <xhtml:link rel="alternate" hreflang="${escapeAttr(hreflang)}" href="${escapeAttr(href)}" />`);
+    }
     lines.push(`    <lastmod>${escapeHtml(route.lastmod)}</lastmod>`);
     lines.push(`    <changefreq>${escapeHtml(route.changefreq)}</changefreq>`);
     lines.push(`    <priority>${escapeHtml(route.priority)}</priority>`);
@@ -131,6 +149,38 @@ function buildSitemapXml(routes) {
   lines.push('</urlset>');
   lines.push('');
   return lines.join('\n');
+}
+
+// Keep clipboard access on the publisher page and framing on the card only.
+// Hash the built documents after HTML newline normalization; replace the atlas CSP.
+function writeGlossaryHeaders() {
+  writeDocumentHeaders('/embed/line-glossary/', {
+    frames: "frame-ancestors *; sandbox allow-scripts; frame-src 'none'",
+    clipboard: '()', robots: 'noindex, nofollow',
+  });
+  writeDocumentHeaders('/widgets/line-glossary/', {
+    frames: "frame-ancestors 'none'; frame-src 'self'",
+    clipboard: '(self)', robots: 'noindex, follow',
+  });
+}
+
+function writeDocumentHeaders(route, { frames, clipboard, robots }) {
+  const html = fs.readFileSync(path.join(DIST_DIR, route, 'index.html'), 'utf8').replace(/\r\n?/g, '\n');
+  const hash = (tag) => {
+    const matches = [...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'g'))];
+    if (matches.length !== 1) throw new Error(`Expected one inline ${tag} in ${route}`);
+    return `'sha256-${createHash('sha256').update(matches[0][1]).digest('base64')}'`;
+  };
+  fs.appendFileSync(path.join(DIST_DIR, '_headers'), `
+${route}
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; ${frames}; script-src ${hash('script')}; style-src ${hash('style')}; connect-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), clipboard-read=(), clipboard-write=${clipboard}
+  X-Robots-Tag: ${robots}
+  Cache-Control: public, max-age=300
+`);
 }
 
 function scanDistForForbiddenFiles(dir) {
@@ -186,6 +236,7 @@ async function main() {
     throw new Error('dist-ssr/entry-server.js must export renderRoute and ROUTES_MANIFEST');
   }
 
+  const siteVersionId = resolveSiteVersionId();
   const rows = [];
   const errors = [];
 
@@ -202,7 +253,7 @@ async function main() {
       const target = ROUTES_MANIFEST.find(entry => entry.path === path);
       return target ? `href="${new URL(target.canonical).pathname}${tail ?? ''}"` : attr;
     });
-    const withHead = injectHeadMeta(templateHtml, meta, canonicalHref, socialMeta(meta));
+    const withHead = injectHeadMeta(templateHtml, meta, canonicalHref, socialMeta(meta), siteVersionId);
     const finalHtml = injectRootHtml(route.path === '/' ? preloadGlobe(withHead) : withHead, linkedHtml);
 
     const outPath =
@@ -214,7 +265,7 @@ async function main() {
     fs.writeFileSync(outPath, finalHtml, 'utf8');
 
     // Per-route strict checks
-    const hasH1 = /<h1[\s>][\s\S]*?<\/h1>/i.test(finalHtml);
+    const hasH1 = (finalHtml.match(/<h1[\s>]/gi) ?? []).length === 1;
     const hasTitle = finalHtml.includes(`<title>${escapeHtml(meta.title)}</title>`);
     const hasCanonical = finalHtml.includes(`rel="canonical" href="${escapeAttr(canonicalHref)}"`);
     const schemaCount = (finalHtml.match(/type="application\/ld\+json"/gi) ?? []).length;
@@ -225,11 +276,7 @@ async function main() {
     if (route.path === '/' && !finalHtml.includes('data-app-styles')) {
       errors.push('Home page is missing its stylesheet hint');
     }
-    if (!hasH1) errors.push(`${route.path}: missing <h1>`);
-    if ((route.kind === 'help' || route.kind === 'for-digital-nomads') &&
-        finalHtml.match(/<h1[\s>]/gi)?.length !== 1) {
-      errors.push(`${route.path}: expected exactly one source <h1>`);
-    }
+    if (!hasH1) errors.push(`${route.path}: expected exactly one <h1>`);
     if (!hasTitle) errors.push(`${route.path}: missing expected <title>`);
     if (!hasCanonical) errors.push(`${route.path}: missing canonical ${canonicalHref}`);
     if (schemaCount < 1) errors.push(`${route.path}: missing application/ld+json`);
@@ -238,8 +285,21 @@ async function main() {
     if (route.path !== '/' && pullsThreeVendor) {
       errors.push(`${route.path}: SEO page HTML references three-vendor`);
     }
+    if (meta.lang === 'de' && /fonts\.googleapis\.com|fonts\.gstatic\.com/i.test(finalHtml)) {
+      errors.push(`${route.path}: /de/ must not reference external Google Fonts (HLO-548)`);
+    }
+    const versionMatch = finalHtml.match(/<html\b[^>]*\bdata-shipsite-version-id="([^"]+)"/i);
+    if (!versionMatch || !VERSION_ID_RE.test(versionMatch[1])) {
+      errors.push(`${route.path}: missing valid data-shipsite-version-id attribute`);
+    }
 
-    const lowerHtml = finalHtml.toLowerCase();
+    // Allow only the full product name, in the sourced, independent comparison.
+    const nominativeUse = route.path === '/vs-astro-com' &&
+      finalHtml.includes('href="https://www.astro.com/cgi/aclch.cgi?btyp=acm"') &&
+      finalHtml.includes('not affiliated with, sponsored by or endorsed by Astrodienst');
+    const lowerHtml = (nominativeUse
+      ? finalHtml.replace(/\bAstroClick Travel\b/g, '')
+      : finalHtml).toLowerCase();
     for (const term of BANNED_COMPLIANCE_TERMS) {
       if (lowerHtml.includes(term.toLowerCase())) {
         errors.push(`${route.path}: banned compliance term detected (${term})`);
@@ -283,7 +343,7 @@ async function main() {
   }
 
   // Only fingerprinted bundles are immutable. Never cache a missing asset as JS.
-  // Use a minimal asset-specific 404 in addition to the public not-found page.
+  // The root 404 disables the Pages SPA fallback. Missing assets have a smaller error page.
   const assetDir = path.join(DIST_DIR, 'assets');
   const bundles = fs.readdirSync(assetDir).filter((file) => /\.(js|css)$/.test(file)).sort();
   fs.writeFileSync(path.join(assetDir, '404.html'), '<!doctype html><title>Asset not found</title>Asset not found\n');
@@ -319,10 +379,12 @@ async function main() {
     }
   }
 
+  writeGlossaryHeaders();
+
   // Verify required Cloudflare Pages public artifacts remain intact
   if (fs.existsSync(path.join(DIST_DIR, '_redirects'))) errors.push('Unexpected dist/_redirects');
   for (const requiredFile of ['index.html', '404.html', 'assets/404.html', '_routes.json', '_headers',
-    'robots.txt', 'sitemap.xml', 'indexnow-key.txt', 'mapyourstars-home-og-v1.png', 'mapyourstars-tool-og-v1.png']) {
+    'robots.txt', 'llms.txt', 'sitemap.xml', 'indexnow-key.txt', 'mapyourstars-home-og-v1.png', 'mapyourstars-tool-og-v1.png']) {
     const full = path.join(DIST_DIR, requiredFile);
     if (!fs.existsSync(full) || fs.statSync(full).size === 0) {
       errors.push(`Missing or empty required dist file: dist/${requiredFile}`);
@@ -356,6 +418,7 @@ async function main() {
     );
   }
   console.log(`\nVite entry script preserved: ${mainAssetMatch[0]}`);
+  console.log(`Version marker stamped: ${siteVersionId}`);
   console.log(`Updated: dist/sitemap.xml & public/sitemap.xml (${ROUTES_MANIFEST.length} URLs)`);
   console.log(`Cleaned up: dist-ssr/\n`);
 

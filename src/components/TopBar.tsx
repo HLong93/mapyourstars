@@ -26,6 +26,7 @@ export type AppRoute =
   | '/best-places-to-live-astrology'
   | '/how-to-read-astrocartography-map'
   | '/sample-report'
+  | '/vs-astro-com'
   | '/methodology'
   | '/help'
   | '/for-digital-nomads';

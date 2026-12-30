@@ -55,7 +55,7 @@ export const ORB_MAX_KM = 350;
 /** Baseline neutral score on [0, 100] when no lines are within ORB_MAX_KM. */
 export const BASELINE_SCORE = 45;
 
-const EARTH_RADIUS_KM = 6371.0088;
+export const EARTH_RADIUS_KM = 6371.0088;
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
 const HORIZON_THETA_MIN = -90;
@@ -64,7 +64,7 @@ const HORIZON_THETA_STEP = 1.5;
 const MERIDIAN_LAT_MIN = -89.5;
 const MERIDIAN_LAT_MAX = 89.5;
 const MERIDIAN_LAT_STEP = 2.5;
-const UNKNOWN_SAMPLE_HOURS = [2, 6, 10, 14, 18, 22] as const;
+export const UNKNOWN_SAMPLE_HOURS = [2, 6, 10, 14, 18, 22] as const;
 
 export const PLANET_TO_BODY: Partial<Record<Planet, Astronomy.Body>> = {
   Sun: Astronomy.Body.Sun,
@@ -633,7 +633,7 @@ export function computeChartFromBirthInput(birthInput: BirthInput): {
  */
 type AffinityProfile = Partial<Record<Dimension, number>>;
 
-const PLANET_BASE_AFFINITY: Record<Planet, AffinityProfile> = {
+export const PLANET_BASE_AFFINITY: Readonly<Record<Planet, Readonly<AffinityProfile>>> = {
   Sun: { Career: 18, Love: 10, Wealth: 12, Peace: 6, Nomad: 14 },
   Moon: { Career: 2, Love: 16, Wealth: 6, Peace: 24, Nomad: 6 },
   Mercury: { Career: 14, Love: 6, Wealth: 10, Peace: 4, Nomad: 20 },
@@ -659,7 +659,7 @@ const MALEFIC_SEVERITY: Partial<Record<Planet, number>> = {
   Mars: 0.88,
 };
 
-const ANGLE_MULTIPLIERS: Record<Angle, Record<Dimension, number>> = {
+export const ANGLE_MULTIPLIERS: Readonly<Record<Angle, Readonly<Record<Dimension, number>>>> = {
   MC: { Career: 1.55, Love: 0.75, Wealth: 1.25, Peace: 0.65, Nomad: 0.95 },
   IC: { Career: 0.65, Love: 1.15, Wealth: 0.95, Peace: 1.55, Nomad: 0.7 },
   ASC: { Career: 1.2, Love: 1.25, Wealth: 1.05, Peace: 0.95, Nomad: 1.45 },

@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Planet line glossary | MapYourStars</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: light-dark(#f4ece0, #050914);
+      --plate: light-dark(#faf5ec, #091020);
+      --recess: light-dark(#f0e6d6, #0d162a);
+      --ink: light-dark(#1b1611, #f7f1e6);
+      --ink-soft: light-dark(#3b3026, #d2dae7);
+      --quiet: light-dark(#5d4f41, #9aa8be);
+      --brass: light-dark(#7a582e, #e0be78);
+      --brass-soft: light-dark(#a4793c, #c49c54);
+      --rule: light-dark(rgba(122, 88, 46, 0.28), rgba(224, 190, 120, 0.24));
+      --rule-faint: light-dark(rgba(122, 88, 46, 0.14), rgba(247, 241, 230, 0.1));
+      --glow: light-dark(rgba(122, 88, 46, 0.06), rgba(224, 190, 120, 0.09));
+      font: 100%/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    [data-theme="dark"] { color-scheme: dark; }
+    [data-theme="light"] { color-scheme: light; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body, h1, h2, p { margin: 0; }
+    body { overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
+    h1, h2 {
+      font-family: 'Iowan Old Style', 'Palatino Linotype', Georgia, 'Times New Roman', serif;
+      font-weight: 500;
+      letter-spacing: -.018em;
+      line-height: 1.15;
+    }
+    h1 { font-size: 1.38rem; }
+    button, select { font: inherit; color: inherit; }
+    button, select, a { cursor: pointer; min-height: 44px; }
+    button, a { display: inline-flex; align-items: center; justify-content: center; }
+    button { border: 0; background: transparent; padding: 0 8px; }
+    button, a, #prompt { color: var(--brass); }
+    a { text-underline-offset: 3px; text-decoration: underline; text-decoration-color: var(--rule); }
+    a:hover, #reset:hover { text-decoration: underline; text-decoration-color: var(--brass); }
+    :focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+    select {
+      display: block;
+      width: 100%;
+      border: 1px solid var(--rule);
+      border-radius: 5px;
+      background: var(--paper);
+      color: var(--ink);
+      padding: 6px 10px;
+      font-size: .95rem;
+      margin-top: 4px;
+    }
+    select:hover { border-color: var(--brass); }
+    label { min-width: 0; font-size: .8rem; font-weight: 500; color: var(--quiet); }
+    .standalone main { max-width: 508px; margin: auto; padding: clamp(16px, 6vw, 84px) 14px; }
+    #preview { container-type: inline-size; }
+    nav { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 14px; font-size: .9rem; }
+    article {
+      background: radial-gradient(ellipse 80% 42% at 50% 0%, var(--glow), transparent 65%), var(--plate);
+      border: 1px solid var(--rule);
+      border-top: 2px solid var(--brass);
+      padding: 12px 20px 6px;
+      display: flex;
+      flex-direction: column;
+      min-height: 416px;
+    }
+    .standalone article {
+      border-radius: 8px;
+      box-shadow: 0 18px 46px rgba(2, 5, 14, 0.24);
+    }
+    .framed article { min-height: 100vh; }
+    header, footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    header {
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--rule-faint);
+    }
+    #reset {
+      font-size: .86rem;
+      font-weight: 500;
+      min-width: 48px;
+      border: 1px solid var(--rule);
+      border-radius: 5px;
+      padding: 0 11px;
+    }
+    #reset:hover { border-color: var(--brass); background: var(--glow); text-decoration: none; }
+    #fields { display: grid; grid-template-columns: 2fr 3fr; gap: 12px; }
+    #reading {
+      margin: 14px 0 12px;
+      padding: 14px 16px;
+      background: var(--recess);
+      border: 1px solid var(--rule-faint);
+      border-left: 2px solid var(--brass);
+      border-radius: 5px;
+    }
+    #reading h2 {
+      display: flex;
+      gap: 11px;
+      align-items: center;
+      font-size: 1.38rem;
+      color: var(--ink);
+    }
+    svg { color: var(--brass); flex: none; }
+    #meaning {
+      margin-top: 10px;
+      font-size: .95rem;
+      line-height: 1.5;
+      color: var(--ink-soft);
+    }
+    #prompt {
+      margin-top: 10px;
+      padding-top: 9px;
+      border-top: 1px solid var(--rule-faint);
+      font-family: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+      font-style: italic;
+      font-size: .98rem;
+      line-height: 1.4;
+    }
+    noscript { display: block; margin-top: 10px; font-size: .88rem; color: var(--quiet); }
+    footer {
+      margin-top: auto;
+      border-top: 1px solid var(--rule);
+      color: var(--quiet);
+      font-size: .8rem;
+      line-height: 1.3;
+      min-height: 44px;
+      padding-top: 4px;
+    }
+    #credit { font-size: .8rem; font-weight: 500; color: var(--brass-soft); }
+    @container (max-width: 389px) {
+      article { padding: 6px 12px 4px; }
+      header { padding-bottom: 4px; margin: 0 0 6px; }
+      h1 { font-size: 1.15rem; }
+      #fields { grid-template-columns: 1fr; gap: 5px; }
+      #fields label { display: grid; grid-template-columns: 46px minmax(0, 1fr); align-items: center; gap: 4px; }
+      #fields select { margin: 0; padding: 4px 6px; font-size: .92rem; }
+      #reading { margin: 8px 0; padding: 9px 11px; line-height: 1.32; }
+      #reading h2 { font-size: 1.15rem; gap: 7px; }
+      #meaning { margin-top: 6px; font-size: .88rem; line-height: 1.38; }
+      #prompt { margin-top: 6px; padding-top: 6px; font-size: .9rem; line-height: 1.32; }
+      footer { flex-wrap: wrap; padding: 4px 0; gap: 2px 8px; min-height: 36px; font-size: .76rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div id="preview">
+      <article>
+        <header>
+          <h1>Planet line glossary</h1>
+          <button id="reset" type="button" hidden>Reset</button>
+        </header>
+        <div id="fields" hidden>
+          <label>Planet<select id="planet"></select></label>
+          <label>Angle<select id="angle">
+            <option value="MC">MC · Midheaven</option>
+            <option value="IC">IC · Imum Coeli</option>
+            <option value="ASC">ASC / AC · Ascendant</option>
+            <option value="DSC">DSC / DC · Descendant</option>
+          </select></label>
+        </div>
+        <div id="reading" aria-live="polite" aria-atomic="true">
+          <h2>
+            <svg width="36" height="36" viewBox="0 0 40 40" fill="none" stroke="currentColor" aria-hidden="true">
+              <circle cx="20" cy="20" r="18" stroke-dasharray="1 3.7" stroke-width="1.2" opacity=".45"/>
+              <circle cx="20" cy="20" r="14" stroke-width="1.1"/>
+              <circle cx="20" cy="20" r="5" stroke-width=".9" opacity=".45"/>
+              <path d="M20 2v36M2 20h36" stroke-width=".9" opacity=".55"/>
+              <circle id="marker" cx="20" cy="6" r="3.6" fill="currentColor"/>
+            </svg>
+            <span id="line">Venus · Midheaven</span>
+          </h2>
+          <p id="meaning">Venus on the Midheaven is often associated with creative visibility.</p>
+          <p id="prompt">Which work would you like others to see?</p>
+        </div>
+        <noscript>Enable JavaScript to choose another planet or angle.</noscript>
+        <footer>
+          <span>Symbolic meanings, not relocation advice.</span>
+          <span id="credit" hidden>Powered by MapYourStars</span>
+        </footer>
+      </article>
+    </div>
+  </main>
+  <script>
+    'use strict';
+    // Each pair is an editorial reading and a question, not a prediction or a city score.
+    const glossary = {
+      Sun: {
+        MC: ['The Sun here puts the focus on being recognized for your work.', 'What would you like to be known for?'],
+        IC: ['The Sun at the roots of the chart points to a private sense of identity.', 'Where can you feel like yourself off duty?'],
+        ASC: ['A rising Sun symbolizes confidence in the way you enter a new place.', 'How would you introduce yourself here?'],
+        DSC: ['A setting Sun highlights what you learn about yourself through others.', 'Who brings out a side of you that you value?']
+      },
+      Moon: {
+        MC: ['The Moon here links public life with care and emotional awareness.', 'Whose needs do you notice at work?'],
+        IC: ['The Moon at home evokes familiar routines and a sense of belonging.', 'Which small ritual makes a new room feel like home?'],
+        ASC: ['A rising Moon draws attention to how a new place feels on arrival.', 'What helps you settle on your first day?'],
+        DSC: ['A setting Moon points to emotional give and take in close relationships.', 'How do you prefer to ask for support?']
+      },
+      Mercury: {
+        MC: ['Mercury here is associated with writing, teaching and speaking in public.', 'Which idea would you enjoy explaining?'],
+        IC: ['Mercury at the base of the chart evokes study and conversation at home.', 'Where could you read or write without interruption?'],
+        ASC: ['A rising Mercury suggests exploring a neighborhood through curiosity.', 'What would you ask a local first?'],
+        DSC: ['A setting Mercury highlights dialogue and the art of listening.', 'Which conversation could clarify an agreement?']
+      },
+      Venus: {
+        MC: ['Venus on the Midheaven is often associated with creative visibility.', 'Which work would you like others to see?'],
+        IC: ['Venus here turns attention to comfort and beauty in a living space.', 'What would make a temporary home inviting?'],
+        ASC: ['A rising Venus brings personal style and first impressions into focus.', 'How do you express warmth when meeting people?'],
+        DSC: ['A setting Venus symbolizes affection and reciprocity in partnerships.', 'What would a balanced friendship look like here?']
+      },
+      Mars: {
+        MC: ['Mars here is linked to taking initiative in public or professional life.', 'Which project would you volunteer to lead?'],
+        IC: ['Mars at home suggests energy spent on private projects and boundaries.', 'What space do you need to call your own?'],
+        ASC: ['A rising Mars evokes physical energy and a readiness to act.', 'How would you pace your first week?'],
+        DSC: ['A setting Mars highlights directness and conflict in collaboration.', 'How do you disagree without losing trust?']
+      },
+      Jupiter: {
+        MC: ['Jupiter here is associated with teaching, mentorship and wider audiences.', 'What knowledge could you share with a new community?'],
+        IC: ['Jupiter at the roots evokes hospitality and an expanding idea of home.', 'Who would you invite to your table?'],
+        ASC: ['A rising Jupiter symbolizes openness to unfamiliar experiences.', 'What would you try as a beginner?'],
+        DSC: ['A setting Jupiter points to learning through people with different views.', 'Whose perspective would you like to understand?']
+      },
+      Saturn: {
+        MC: ['Saturn here symbolizes long-term responsibility and professional craft.', 'Which skill is worth years of practice?'],
+        IC: ['Saturn on the Imum Coeli is associated with family duties and lasting roots.', 'Which responsibilities make a home sustainable?'],
+        ASC: ['A rising Saturn suggests measured beginnings and personal discipline.', 'What routine would help you find your footing?'],
+        DSC: ['A setting Saturn brings commitments and shared responsibilities into focus.', 'Which expectations need to be spelled out?']
+      },
+      Uranus: {
+        MC: ['Uranus here evokes unconventional work and changes in public roles.', 'What would you do differently in your field?'],
+        IC: ['Uranus at home invites a fresh look at how and where you live.', 'Which household convention could you leave behind?'],
+        ASC: ['A rising Uranus symbolizes independence in how you present yourself.', 'Where would you feel free to experiment?'],
+        DSC: ['A setting Uranus highlights space and autonomy in partnerships.', 'How much time apart feels right to you?']
+      },
+      Neptune: {
+        MC: ['Neptune here connects public ambition with imagination and ideals.', 'How could you test a dream project on a small scale?'],
+        IC: ['Neptune at the roots evokes solitude and the appeal of a quiet retreat.', 'What might an idyllic rental photo leave out?'],
+        ASC: ['A rising Neptune draws attention to sensitivity to atmosphere.', 'Which first impression deserves a second look?'],
+        DSC: ['A setting Neptune is associated with empathy and idealizing others.', 'What do you know, and what are you imagining?']
+      },
+      Pluto: {
+        MC: ['Pluto here points to questions of power and change in professional life.', 'How would you use more authority at work?'],
+        IC: ['Pluto at home symbolizes a closer look at inherited family patterns.', 'What part of your upbringing would you keep?'],
+        ASC: ['A rising Pluto evokes a deep shift in how you define yourself.', 'Which old label no longer fits?'],
+        DSC: ['A setting Pluto highlights trust and power in close partnerships.', 'How do you share difficult decisions?']
+      }
+    };
+    const byId = id => document.getElementById(id);
+    const planet = byId('planet');
+    const angle = byId('angle');
+    const framed = window.self !== window.top;
+    document.body.className = framed ? 'framed' : 'standalone';
+    for (const name of Object.keys(glossary)) planet.add(new Option(name, name));
+
+    function readLine() {
+      const pair = glossary[planet.value]?.[angle.value];
+      const name = angle.selectedOptions[0]?.text.split(' · ')[1];
+      byId('line').textContent = pair ? `${planet.value} · ${name}` : 'Meaning unavailable. Choose another line.';
+      byId('meaning').textContent = pair?.[0] ?? '';
+      byId('prompt').textContent = pair?.[1] ?? '';
+      const turn = { MC: 0, IC: 180, ASC: -90, DSC: 90 }[angle.value] ?? 0;
+      byId('marker').setAttribute('transform', `rotate(${turn} 20 20)`);
+    }
+    function reset() {
+      planet.value = 'Venus';
+      angle.value = 'MC';
+      readLine();
+    }
+    byId('fields').hidden = byId('reset').hidden = false;
+    byId('reset').addEventListener('click', reset);
+    byId('fields').addEventListener('change', readLine);
+    reset();
+
+    function applyOptions() {
+      const options = new URLSearchParams(location.hash.slice(1));
+      const theme = options.get('theme');
+      document.documentElement.dataset.theme = options.getAll('theme').length === 1 &&
+        ['light', 'dark'].includes(theme) ? theme : 'auto';
+      byId('credit').hidden = options.getAll('credit').length === 1 && options.get('credit') === 'off';
+    }
+    applyOptions();
+    window.addEventListener('hashchange', applyOptions);
+
+    // Direct visitors can open the publisher tool. Embedded cards have no links or clipboard controls.
+    if (!framed) {
+      const nav = document.createElement('nav');
+      const install = document.createElement('a');
+      install.href = '/widgets/line-glossary/';
+      install.textContent = 'Customize & copy embed HTML';
+      const source = document.createElement('a');
+      source.href = 'https://mapyourstars.com/';
+      source.textContent = 'mapyourstars.com';
+      source.rel = 'nofollow noopener noreferrer';
+      nav.append(install, source);
+      document.querySelector('main').append(nav);
+    }
+  </script>
+</body>
+</html>

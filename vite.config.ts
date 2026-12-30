@@ -1,7 +1,12 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { parseRoute } from './src/lib/appRoutes';
+import { translatedHome } from './src/seo/homeLocales';
+import { injectSiteVersionAttr, resolveSiteVersionId } from './scripts/siteVersion.mjs';
 import places from './src/data/birthplaces.json';
 import destinations from './src/data/relocationCities.json';
+
+const siteVersionId = resolveSiteVersionId();
 
 // Use the canonical tuples (including identically named towns in other
 // countries). Only the first 100 entries and atlas destinations go in the app.
@@ -11,10 +16,37 @@ const priorityNames = new Set([
 ]);
 const priorityPlaces = places.filter(([name]) => priorityNames.has(name));
 
-export default defineConfig(({ isSsrBuild, isPreview }) => ({
-  // The built site consists of real directories, not an SPA fallback.
-  appType: isPreview ? 'mpa' : 'spa',
-  plugins: [react()],
+export default defineConfig(({ isSsrBuild }) => ({
+  // Preview must serve only the generated documents, just like Pages with
+  // a top-level 404.html. In dev, use the template for known React pages only.
+  appType: 'mpa',
+  plugins: [react(), {
+    name: 'mapyourstars-dev-pages',
+    transformIndexHtml(html) {
+      return injectSiteVersionAttr(html, siteVersionId);
+    },
+    configurePreviewServer(server) {
+      // Match Pages' directory redirects for existing slashless atlas links.
+      server.middlewares.use((req, res, next) => {
+        const url = req.url ?? '';
+        const path = url.split('?')[0];
+        if (!path.endsWith('/') && (parseRoute(path) || translatedHome(path) || path === '/privacy' || path === '/terms' || path === '/embed/line-glossary' || path === '/widgets/line-glossary')) {
+          res.writeHead(308, { Location: `${path}/${url.slice(path.length)}` });
+          res.end();
+          return;
+        }
+        next();
+      });
+    },
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        const path = req.url?.split('?')[0];
+        if (path && (parseRoute(path) || translatedHome(path))) req.url = '/index.html';
+        if (path === '/privacy/' || path === '/terms/' || path === '/embed/line-glossary/' || path === '/widgets/line-glossary/') req.url = path + 'index.html';
+        next();
+      });
+    },
+  }],
   define: { __PRIORITY_PLACES__: JSON.stringify(priorityPlaces) },
   build: {
     outDir: 'dist',

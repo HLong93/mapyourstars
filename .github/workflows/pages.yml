@@ -31,7 +31,7 @@ jobs:
       - name: Run unit tests
         run: npm test
       - name: Test order reporting, the consented analytics gateway and Pages caching
-        run: node --test billing/auth-check.mjs billing/order-events.test.mjs analytics/gateway.test.mjs tests/pages-cache.test.mjs
+        run: node --test billing/auth-check.mjs billing/order-events.test.mjs analytics/gateway.test.mjs analytics/consent-check.mjs tests/pages-cache.test.mjs
       - name: Typecheck and build
         run: npm run build
       - name: Check the site identity and public files
@@ -46,6 +46,8 @@ jobs:
           test -s dist/robots.txt
           grep -Fq 'MapYourStars' dist/index.html
           grep -Fq 'https://mapyourstars.com/' dist/sitemap.xml
+          grep -Eq 'data-shipsite-version-id="ver_[a-zA-Z0-9_.-]{1,76}"' dist/index.html
+          ! grep -Eq 'fonts\.(googleapis|gstatic)\.com' dist/de/index.html
           if find dist \( -type l -o -name '.env*' -o -name '*.pem' -o -name '*.key' -o -name '*.map' -o -name '_worker.js' \) -print -quit | grep -q .; then
             echo "::error::Unexpected private, linked, or executable output in dist"
             exit 1
