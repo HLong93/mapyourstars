@@ -7,22 +7,136 @@
     <title>Page not found | MapYourStars</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <style>
-      body { margin: 0; background: #10182a; color: #fff6e0; font: 1.125rem/1.6 system-ui, sans-serif; }
-      main { max-width: 35rem; margin: 12vh auto; padding: 1.5rem; }
-      h1 { font: 2.5rem/1.15 Georgia, serif; margin: 1rem 0; }
-      p { color: #d6dded; }
-      nav { display: flex; flex-wrap: wrap; gap: 0 2rem; }
-      a { color: #e8be75; padding: .65rem 0; text-underline-offset: .25em; }
+      :root {
+        color-scheme: dark light;
+        --canvas: light-dark(#f4ece0, #050914);
+        --plate: light-dark(#faf5ec, #091020);
+        --ink: light-dark(#1b1611, #f7f1e6);
+        --muted: light-dark(#5d4f41, #9aa8be);
+        --brass: light-dark(#7a582e, #e0be78);
+        --btn-bg: light-dark(#7a5420, #e0be78);
+        --btn-hover: light-dark(#644318, #edd092);
+        --btn-ink: light-dark(#fbf7f0, #070b14);
+        --rule: light-dark(rgba(122, 88, 46, 0.28), rgba(224, 190, 120, 0.24));
+        --rule-faint: light-dark(rgba(122, 88, 46, 0.14), rgba(247, 241, 230, 0.1));
+        --glow: light-dark(rgba(122, 88, 46, 0.06), rgba(224, 190, 120, 0.08));
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 24px 16px;
+        background: radial-gradient(ellipse 70% 45% at 50% 0%, var(--glow), transparent 65%), var(--canvas);
+        color: var(--ink);
+        font: 16px/1.6 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        width: min(560px, 100%);
+        background: var(--plate);
+        border: 1px solid var(--rule);
+        border-top: 2px solid var(--brass);
+        border-radius: 10px;
+        padding: clamp(26px, 5vw, 40px);
+        box-shadow: 0 24px 60px rgba(2, 5, 14, 0.42);
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 18px;
+        margin-bottom: 24px;
+        border-bottom: 1px solid var(--rule-faint);
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        font-family: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+        font-size: 1.25rem;
+        font-weight: 500;
+        color: var(--ink);
+        text-decoration: none;
+      }
+      .brand svg { color: var(--brass); flex: none; }
+      .code {
+        font: 500 0.82rem/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        color: var(--brass);
+        letter-spacing: 0.06em;
+      }
+      h1 {
+        font-family: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+        font-size: clamp(2rem, 4.5vw, 2.65rem);
+        font-weight: 500;
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+        margin: 0 0 12px;
+      }
+      p {
+        margin: 0 0 26px;
+        color: var(--muted);
+        max-width: 48ch;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px 18px;
+      }
+      .primary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 46px;
+        padding: 0 22px;
+        background: var(--btn-bg);
+        border: 1px solid var(--brass);
+        border-radius: 6px;
+        color: var(--btn-ink);
+        font-weight: 600;
+        font-size: 0.94rem;
+        text-decoration: none;
+      }
+      .primary:hover { background: var(--btn-hover); }
+      .secondary {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        color: var(--brass);
+        font-size: 0.94rem;
+        text-underline-offset: 4px;
+        text-decoration-color: var(--rule);
+      }
+      .secondary:hover { text-decoration-color: var(--brass); }
+      a:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
+      @media (max-width: 480px) {
+        .primary { width: 100%; }
+      }
     </style>
   </head>
   <body>
     <main>
-      MapYourStars · 404
+      <div class="head">
+        <a class="brand" href="/">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5" stroke-width="1.2" opacity=".55"/>
+            <circle cx="12" cy="12" r="5" stroke-width="1.2"/>
+            <path d="M12 1.5V22.5M1.5 12H22.5" stroke-width="1" opacity=".7"/>
+            <circle cx="12" cy="12" r="1.6" fill="currentColor"/>
+          </svg>
+          <span>MapYourStars</span>
+        </a>
+        <span class="code">HTTP 404</span>
+      </div>
       <h1>Page not found</h1>
-      <p>Check the link, or start again with the atlas or a guide to planetary lines.</p>
+      <p>That coordinate isn’t on our chart. Check the link, or return to the interactive 3D atlas or planetary line index.</p>
       <nav aria-label="Explore MapYourStars">
-        <a href="/">Open the atlas</a>
-        <a href="/lines/">Explore planetary lines</a>
+        <a class="primary" href="/">Open the atlas</a>
+        <a class="secondary" href="/lines/">Explore planetary lines</a>
+        <a class="secondary" href="/methodology/">Methodology</a>
       </nav>
     </main>
   </body>
