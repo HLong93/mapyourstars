@@ -14,31 +14,33 @@ export function HomeLanguages({ current }: { current: HomeLanguage }) {
   return (
     <nav className="home-languages" aria-label={labels[current].nav}>
       {HOMES.map(({ lang, path, label }) => (
-        <a key={lang} lang={lang} hrefLang={lang} referrerPolicy="no-referrer" href={path}
-          aria-current={current === lang ? 'page' : undefined}>{label}</a>
+        <a
+          key={lang}
+          lang={lang}
+          hrefLang={lang}
+          referrerPolicy="no-referrer"
+          href={path}
+          aria-current={current === lang ? 'page' : undefined}
+        >
+          {label}
+        </a>
       ))}
     </nav>
   );
 }
 
-// Remember only the explicit dismissal, never the language or the current URL.
-const hintKey = 'mapyourstars:language-hint-dismissed';
+// Strictly zero-storage memory-only language suggestion notice (HLO-408 / HLO-504).
+// Never reads or writes localStorage, sessionStorage, or cookies.
 export function LanguageHint({ current }: { current: HomeLanguage }) {
   const [language, setLanguage] = useState('');
   const [dismissed, setDismissed] = useState(false);
+
   useEffect(() => {
-    const refresh = () => {
-      try {
-        if (localStorage.getItem(hintKey) === '1') setDismissed(true);
-      } catch { /* Private browsing may disable storage. */ }
-      setLanguage(navigator.language);
-    };
+    const refresh = () => setLanguage(navigator.language);
     refresh();
     window.addEventListener('languagechange', refresh);
-    window.addEventListener('pageshow', refresh);
     return () => {
       window.removeEventListener('languagechange', refresh);
-      window.removeEventListener('pageshow', refresh);
     };
   }, []);
 
@@ -46,12 +48,19 @@ export function LanguageHint({ current }: { current: HomeLanguage }) {
   if (!target || dismissed) return null;
   return (
     <aside className="language-hint" lang={target.lang} aria-label={labels[target.lang].nav}>
+      <span className="language-hint__dot" aria-hidden="true" />
       <a href={target.path} hrefLang={target.lang} referrerPolicy="no-referrer">{labels[target.lang].switch}</a>
-      <button type="button" aria-label={labels[target.lang].close} onClick={() => {
-        setDismissed(true);
-        try { localStorage.setItem(hintKey, '1'); } catch { /* Dismiss for this page only. */ }
-        document.getElementById('home-title')?.focus({ preventScroll: true });
-      }}>×</button>
+      <button
+        type="button"
+        className="language-hint__close"
+        aria-label={labels[target.lang].close}
+        onClick={() => {
+          setDismissed(true);
+          document.getElementById('home-title')?.focus({ preventScroll: true });
+        }}
+      >
+        <span aria-hidden="true">×</span>
+      </button>
     </aside>
   );
 }
