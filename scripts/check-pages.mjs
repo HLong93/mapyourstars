@@ -59,8 +59,11 @@ noStore(await check('/api/_site/events', 403, { method: 'POST', headers: { DNT: 
 const key = await check('/indexnow-key.txt', 200);
 assert.equal(await key.text(), readFileSync('public/indexnow-key.txt', 'utf8'));
 noStore(key);
-for (const path of ['/robots.txt', '/sitemap.xml', '/mapyourstars-home-og-v1.png', '/mapyourstars-tool-og-v1.png']) {
+for (const path of ['/robots.txt', '/sitemap.xml', '/mapyourstars-home-og-v1.png', '/mapyourstars-tool-og-v1.png',
+  '/brand/logo.svg', '/press/mapyourstars-home.png', '/press/mapyourstars-compare.png', '/press/mapyourstars-sample.png']) {
   const res = await check(path, 200);
+  if (path.endsWith('.svg')) assert.match(res.headers.get('Content-Type') ?? '', /^image\/svg\+xml\b/i, path);
+  if (path.endsWith('.png')) assert.match(res.headers.get('Content-Type') ?? '', /^image\/png\b/i, path);
   assert.deepEqual(Buffer.from(await res.arrayBuffer()), readFileSync('dist' + path));
 }
 for (const file of readdirSync('dist/assets').filter(f => /\.(js|css)$/.test(f))) {
@@ -69,4 +72,5 @@ for (const file of readdirSync('dist/assets').filter(f => /\.(js|css)$/.test(f))
 }
 noStore(await check('/assets/missing.js', 404));
 noStore(await check('/textures/missing.webp', 404));
+await check('/press/missing.png', 404);
 console.log('404, credential bypass, API boundaries, IndexNow, static resources and bundle caching OK');

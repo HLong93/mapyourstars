@@ -10,3 +10,11 @@ https://mapyourstars.com/*
   Cache-Control: public, max-age=86400
 /mapyourstars-tool-og-v1.png
   Cache-Control: public, max-age=86400
+/brand/logo.svg
+  Cache-Control: public, max-age=86400
+/press/mapyourstars-home.png
+  Cache-Control: public, max-age=86400
+/press/mapyourstars-compare.png
+  Cache-Control: public, max-age=86400
+/press/mapyourstars-sample.png
+  Cache-Control: public, max-age=86400
