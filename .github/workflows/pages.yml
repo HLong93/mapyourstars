@@ -31,7 +31,7 @@ jobs:
       - name: Run unit tests
         run: npm test
       - name: Test order reporting, the consented analytics gateway and Pages caching
-        run: node --test billing/auth-check.mjs billing/order-events.test.mjs analytics/gateway.test.mjs analytics/consent-check.mjs tests/pages-cache.test.mjs
+        run: node --test billing/auth-check.mjs billing/checkout-check.mjs billing/order-events.test.mjs analytics/gateway.test.mjs analytics/consent-check.mjs tests/pages-cache.test.mjs
       - name: Typecheck and build
         run: npm run build
       - name: Check the site identity and public files
@@ -63,6 +63,7 @@ jobs:
             billing/catalog.mjs
             billing/order-events.mjs
             billing/payment.mjs
+            billing/checkout-target.mjs
             billing/account.mjs
             billing/sign-in.mjs
             package.json
@@ -99,6 +100,7 @@ jobs:
           test -s 'functions/metrics/[[route]].js'
           test -s analytics/gateway.mjs
           test -s billing/payment.mjs
+          test -s billing/checkout-target.mjs
           test -s billing/account.mjs
           test -s billing/sign-in.mjs
           test -s billing/catalog.mjs
