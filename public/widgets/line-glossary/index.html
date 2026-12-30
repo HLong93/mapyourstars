@@ -9,58 +9,184 @@
   <style>
     :root {
       color-scheme: light dark;
-      --paper: light-dark(#f2eae0, #070c17);
-      --ink: light-dark(#1f1913, #f3ede1);
-      --quiet: light-dark(#5a4b3c, #b1bed4);
-      --brass: light-dark(#76501a, #d4ae6a);
-      --rule: light-dark(#ad9471, #736346);
-      font: 100%/1.45 system-ui, sans-serif; color: var(--ink); background: var(--paper);
+      --paper: light-dark(#f4ece0, #050914);
+      --plate: light-dark(#faf5ec, #091020);
+      --recess: light-dark(#efe5d4, #0d162a);
+      --ink: light-dark(#1b1611, #f7f1e6);
+      --ink-soft: light-dark(#3b3026, #d2dae7);
+      --quiet: light-dark(#5d4f41, #9aa8be);
+      --brass: light-dark(#7a582e, #e0be78);
+      --btn-bg: light-dark(#7a5420, #e0be78);
+      --btn-hover: light-dark(#644318, #edd092);
+      --btn-ink: light-dark(#fbf7f0, #070b14);
+      --rule: light-dark(rgba(122, 88, 46, 0.28), rgba(224, 190, 120, 0.24));
+      --rule-faint: light-dark(rgba(122, 88, 46, 0.14), rgba(247, 241, 230, 0.1));
+      font: 100%/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     body, h1, h2, p { margin: 0; }
-    body { overflow-wrap: anywhere; }
-    main {
-      display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 410px);
-      align-items: start; gap: clamp(30px, 5vw, 72px); justify-content: center;
-      padding: clamp(16px, 6vw, 96px) 20px;
+    body { overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
+    .site-bar {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 18px 20px 14px;
+      border-bottom: 1px solid var(--rule);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
     }
-    h1, h2 { font: 500 2rem/1.1 Georgia, serif; letter-spacing: -.02em; }
-    h2 { font-size: 1.3rem; }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-family: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+      font-size: 1.25rem;
+      font-weight: 500;
+      color: var(--ink);
+      letter-spacing: -.015em;
+    }
+    .brand svg { color: var(--brass); flex: none; }
+    .brand-tag { font-size: .85rem; color: var(--quiet); }
+    main {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: minmax(0, 504px) minmax(0, 440px);
+      align-items: start;
+      gap: clamp(28px, 4.5vw, 60px);
+      justify-content: space-between;
+      padding: clamp(24px, 4.5vw, 56px) 20px 64px;
+    }
+    h1, h2 {
+      font-family: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+      font-weight: 500;
+      letter-spacing: -.02em;
+      line-height: 1.12;
+    }
+    h1 { font-size: clamp(1.85rem, 3vw, 2.35rem); }
+    h2 { font-size: 1.28rem; padding-top: 12px; border-top: 1px solid var(--rule-faint); }
     button, select, textarea { font: inherit; color: inherit; }
     button, select, a { cursor: pointer; min-height: 44px; }
     button, a { display: inline-flex; align-items: center; justify-content: center; }
-    a { color: var(--brass); text-underline-offset: 3px; }
-    :focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
+    a { color: var(--brass); text-underline-offset: 3px; text-decoration-color: var(--rule); }
+    a:hover { text-decoration-color: var(--brass); }
+    :focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
     select, textarea {
-      display: block; width: 100%; border: 1px solid var(--rule); border-radius: 3px;
-      background: var(--paper); padding: 6px 8px; margin-top: 4px;
+      display: block;
+      width: 100%;
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      background: var(--paper);
+      padding: 8px 10px;
+      margin-top: 5px;
     }
-    label { min-width: 0; font-size: .875rem; color: var(--quiet); }
-    select { font-size: 1rem; }
-    #preview { text-align: center; }
-    iframe { display: block; margin: auto; max-width: 100%; border: 0; box-shadow: 0 16px 42px #080d1814; }
-    #install, #options { display: grid; gap: 16px; }
-    .settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
-    textarea { font: .875rem/1.45 ui-monospace, monospace; resize: vertical; }
-    button { background: var(--brass); border: 0; color: var(--paper); font-weight: 600; padding: 10px 14px; }
-    button:hover { text-decoration: underline; }
+    select:hover, textarea:hover { border-color: var(--brass); }
+    label { min-width: 0; font-size: .84rem; font-weight: 500; color: var(--quiet); }
+    select { font-size: .96rem; }
+    #preview {
+      text-align: center;
+      padding: 20px;
+      background: var(--plate);
+      border: 1px solid var(--rule);
+      border-radius: 10px;
+      box-shadow: 0 20px 48px rgba(2, 5, 14, 0.28);
+    }
+    .preview-label {
+      text-align: left;
+      font-size: .82rem;
+      color: var(--quiet);
+      padding-bottom: 12px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--rule-faint);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    iframe {
+      display: block;
+      margin: auto;
+      max-width: 100%;
+      border: 0;
+      border-radius: 6px;
+      box-shadow: 0 12px 32px rgba(2, 5, 14, 0.26);
+    }
+    #brand { margin-top: 8px; font-size: .9rem; }
+    #install { display: grid; gap: 16px; }
+    .lead { color: var(--ink-soft); font-size: 1.02rem; }
+    #options {
+      display: grid;
+      gap: 16px;
+      padding: 20px;
+      background: var(--plate);
+      border: 1px solid var(--rule);
+      border-top: 2px solid var(--brass);
+      border-radius: 8px;
+    }
+    .settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+    textarea {
+      font: .82rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      resize: vertical;
+      background: var(--recess);
+      color: var(--ink-soft);
+    }
+    button {
+      background: var(--btn-bg);
+      border: 1px solid var(--brass);
+      border-radius: 6px;
+      color: var(--btn-ink);
+      font-weight: 600;
+      padding: 10px 18px;
+    }
+    button:hover { background: var(--btn-hover); }
     #status:empty { display: none; }
-    #status { font-weight: 600; }
-    .note, footer { font-size: .9rem; color: var(--quiet); }
-    @media (max-width: 820px) { main { grid-template-columns: minmax(0, 480px); padding: 16px 12px 36px; } }
-    @media (max-width: 360px) { .settings { grid-template-columns: 1fr; } }
+    #status { font-weight: 600; font-size: .92rem; color: var(--brass); }
+    .note, footer { font-size: .88rem; color: var(--quiet); line-height: 1.55; }
+    #loading-note {
+      padding: 12px 14px;
+      background: var(--recess);
+      border-left: 2px solid var(--brass);
+      border-radius: 4px;
+    }
+    footer { padding-top: 12px; border-top: 1px solid var(--rule-faint); }
+    @media (max-width: 860px) {
+      main { grid-template-columns: minmax(0, 504px); justify-content: center; padding: 20px 14px 44px; }
+      #preview { padding: 14px 10px; }
+    }
+    @media (max-width: 360px) {
+      .settings { grid-template-columns: 1fr; }
+      #options { padding: 14px; }
+    }
   </style>
 </head>
 <body>
+  <header class="site-bar">
+    <span class="brand">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+        <circle cx="12" cy="12" r="9.5" stroke-width="1.2" opacity=".55"/>
+        <circle cx="12" cy="12" r="5" stroke-width="1.2"/>
+        <path d="M12 1.5V22.5M1.5 12H22.5" stroke-width="1" opacity=".7"/>
+        <circle cx="12" cy="12" r="1.6" fill="currentColor"/>
+      </svg>
+      <span>MapYourStars</span>
+    </span>
+    <span class="brand-tag">Publisher embed studio</span>
+  </header>
   <main>
     <section id="preview" aria-label="Preview">
+      <div class="preview-label">
+        <span>Live sandboxed preview</span>
+        <span>40 planet × angle pairs</span>
+      </div>
       <iframe src="/embed/line-glossary/" title="Astrocartography planet and angle glossary" width="480" height="416" referrerpolicy="no-referrer" sandbox="allow-scripts" credentialless></iframe>
       <a id="brand" href="https://mapyourstars.com/" rel="nofollow noopener noreferrer" target="_blank" hidden>mapyourstars.com</a>
     </section>
     <section id="install" aria-labelledby="embed-title">
       <h1 id="embed-title">Embed a planet line glossary</h1>
-      <p>Give readers a key to 40 planet lines. Every card starts with Venus on the Midheaven. No birth details needed.</p>
+      <p class="lead">Give readers a key to 40 planet lines. Every card starts with Venus on the Midheaven. No birth details needed.</p>
       <noscript>Enable JavaScript to customize and copy the embed code, or use a plain text example from the preview.</noscript>
       <p id="loading-note" class="note">Loading the card contacts MapYourStars. Some browsers may send existing MapYourStars cookies on that first request. If your site requires consent, wait for it before loading the card.</p>
       <div id="options" hidden>

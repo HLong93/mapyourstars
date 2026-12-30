@@ -20,66 +20,147 @@ const METHOD_CSS = `
     color: var(--ed-accent); text-decoration: underline; text-underline-offset: .2em;
   }
   .mys-method :focus-visible { outline: 2px solid var(--ed-accent); outline-offset: 3px; }
-  .mys-method .mys-mono-section { padding: 36px 0; }
+  .mys-method header { padding-bottom: 12px; }
+  .mys-method-note {
+    margin: 0 0 22px;
+    padding: 12px 16px;
+    background: var(--ed-plate);
+    border-left: 2px solid var(--ed-accent);
+    font-size: 0.94rem;
+    color: var(--ed-muted);
+    max-width: 64ch;
+  }
+  .mys-method .mys-mono-section { padding: 42px 0; }
   .mys-method .mys-mono-prose > :last-child { margin-bottom: 0; }
   .mys-method .mys-mono-prose h3 { margin-top: 28px; }
   .mys-method-example {
-    display: grid; grid-template-columns: 42% 1fr; align-items: center; gap: 28px;
-    background: var(--ed-plate); border-block: 1px solid var(--ed-rule); padding: 22px; margin: 32px 0;
+    display: grid; grid-template-columns: 44% 1fr; align-items: center; gap: 30px;
+    background: var(--ed-plate);
+    border: 1px solid var(--ed-rule);
+    border-top: 2px solid var(--ed-accent);
+    padding: 26px 28px;
+    margin: 34px 0 38px;
   }
-  .mys-method-example svg { width: 100%; max-width: 330px; margin: auto; color: var(--ed-accent); }
-  .mys-method-example figcaption { max-width: 42ch; }
+  .mys-method-example svg { width: 100%; max-width: 340px; margin: auto; color: var(--ed-accent); display: block; }
+  .mys-method-example figcaption { max-width: 44ch; }
   .mys-method-example p:last-child { margin-bottom: 0; }
-  .mys-method summary { color: var(--ed-accent); cursor: pointer; padding: 12px 0; }
-  .mys-method details { margin-top: 22px; border-top: 1px solid var(--ed-rule); }
+  .mys-method details {
+    margin-top: 26px;
+    border-top: 1px solid var(--ed-rule);
+    border-bottom: 1px solid var(--ed-rule);
+  }
+  .mys-method summary {
+    color: var(--ed-accent);
+    cursor: pointer;
+    padding: 16px 0;
+    font-weight: 500;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .mys-method summary::-webkit-details-marker { display: none; }
+  .mys-method summary::after {
+    content: '+';
+    font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
+    font-size: 1.15rem;
+    color: var(--ed-accent);
+    flex-shrink: 0;
+  }
+  .mys-method details[open] > summary::after { content: '−'; }
   .mys-method pre {
-    white-space: pre-wrap; line-height: 1.7; font-size: .9rem; background: var(--ed-plate);
-    padding: 16px; border-left: 2px solid var(--ed-accent);
+    white-space: pre-wrap;
+    line-height: 1.75;
+    font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
+    font-size: .86rem;
+    background: var(--ed-plate);
+    padding: 18px 20px;
+    border: 1px solid var(--ed-rule-faint);
+    border-left: 2px solid var(--ed-accent);
+    margin: 16px 0 22px;
   }
-  .mys-method .mys-mono-table th[scope=row] { color: var(--ed-ink); }
-  .mys-method .mys-mono-table caption { text-align: left; font-weight: 600; }
+  .mys-method .mys-mono-table th[scope=row] { color: var(--ed-ink); font-weight: 500; }
+  .mys-method .mys-mono-table tbody tr:hover { background: var(--ed-surface-subtle); }
+  .mys-method .mys-mono-table caption {
+    text-align: left;
+    font-family: var(--font-serif, 'EB Garamond', Georgia, serif);
+    font-size: 1.18rem;
+    font-weight: 500;
+    color: var(--ed-ink);
+    padding-bottom: 10px;
+  }
   .mys-orb-scale {
-    display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 0;
-    list-style: none; font-variant-numeric: tabular-nums; margin: 22px 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+    padding: 18px;
+    background: var(--ed-plate);
+    border: 1px solid var(--ed-rule);
+    list-style: none;
+    font-variant-numeric: tabular-nums;
+    margin: 24px 0 26px;
   }
-  .mys-orb-scale li { display: grid; gap: 4px; }
-  .mys-orb-scale span { color: var(--ed-muted); font-size: .9rem; }
-  .mys-orb-scale i { display: block; height: 4px; background: var(--ed-rule-faint); }
+  .mys-orb-scale li {
+    display: grid;
+    gap: 6px;
+    padding: 4px 6px;
+  }
+  .mys-orb-scale span {
+    color: var(--ed-muted);
+    font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
+    font-size: .8rem;
+  }
+  .mys-orb-scale strong {
+    font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
+    font-size: .95rem;
+    font-weight: 500;
+    color: var(--ed-ink);
+  }
+  .mys-orb-scale i { display: block; height: 5px; background: var(--ed-rule-faint); border-radius: 1px; overflow: hidden; }
   .mys-orb-scale b { display: block; height: 100%; background: var(--ed-accent); }
+  .mys-method-cta-copy { max-width: 44ch; }
+  .mys-method-cta-copy h2 { font-size: 1.55rem; margin-bottom: 6px; }
+  .mys-method-cta-copy p { margin: 0; font-size: 0.94rem; color: var(--ed-muted); }
+  .mys-method-cta-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
   @media (max-width: 640px) {
-    .mys-method-example { grid-template-columns: 1fr; padding: 16px; gap: 18px; }
+    .mys-method-example { grid-template-columns: 1fr; padding: 18px; gap: 18px; }
     .mys-method .mys-mono-main { padding: 28px 18px 52px; }
     .mys-method .mys-mono-table th:first-child {
       position: sticky; left: 0; background: var(--ed-bg); padding-right: 6px;
     }
     .mys-method .mys-mono-table .num { padding-inline: 4px; font: .82rem/1.6 system-ui, sans-serif; }
-    .mys-orb-scale { gap: 4px; }
-    .mys-orb-scale span { font-size: .8rem; }
+    .mys-orb-scale { gap: 6px; padding: 12px 10px; }
+    .mys-orb-scale li { padding: 2px; }
+    .mys-orb-scale span { font-size: .72rem; }
+    .mys-orb-scale strong { font-size: .84rem; }
   }
 `;
 
 function MeridianExample() {
   return (
     <figure className="mys-method-example">
-      <svg viewBox="0 0 320 240" role="img" aria-labelledby="meridian-title">
+      <svg viewBox="0 0 320 246" role="img" aria-labelledby="meridian-title">
         <title id="meridian-title">Earth from the North Pole: MC at 30° east, IC at 150° west, rising at 60° west and setting at 120° east.</title>
         <g stroke="currentColor" fill="none">
-          <circle cx="160" cy="120" r="79" />
-          <circle cx="160" cy="120" r="52" opacity=".32" />
-          <circle cx="160" cy="120" r="26" opacity=".32" />
-          <path d="M160 41V199M81 120H239" />
-          <path d="M199.5 51.6L120.5 188.4" strokeDasharray="3 4" opacity=".6" />
-          <path d="M194 61A68 68 0 0 0 166 52l6-3m-6 3 5 5" />
+          <circle cx="160" cy="122" r="87" strokeDasharray="1 5.8" strokeWidth="3" opacity=".45" />
+          <circle cx="160" cy="122" r="79" strokeWidth="1.2" />
+          <circle cx="160" cy="122" r="52" opacity=".32" />
+          <circle cx="160" cy="122" r="26" opacity=".28" />
+          <path d="M160 43V201M81 122H239" opacity=".78" />
+          <path d="M199.5 53.6L120.5 190.4" strokeDasharray="3 4" opacity=".55" />
+          <path d="M194 63A68 68 0 0 0 166 54l6-3m-6 3 5 5" strokeWidth="1.2" />
         </g>
         <g fill="currentColor">
-          <circle cx="160" cy="41" r="5" /><circle cx="160" cy="199" r="4" />
-          <circle cx="81" cy="120" r="4" /><circle cx="239" cy="120" r="4" />
+          <circle cx="160" cy="43" r="5.2" /><circle cx="160" cy="201" r="4" />
+          <circle cx="81" cy="122" r="4" /><circle cx="239" cy="122" r="4" />
         </g>
-        <g textAnchor="middle" fill="var(--ed-ink)" fontSize="15">
-          <text x="160" y="23">MC · 30° E</text><text x="160" y="226">IC · 150° W</text>
-          <text x="35" y="116">DSC</text><text x="35" y="135">120° E</text>
-          <text x="283" y="116">ASC</text><text x="283" y="135">60° W</text>
-          <text x="215" y="44" fill="var(--ed-muted)">0°</text>
+        <g textAnchor="middle" fill="var(--ed-ink)" fontSize="13.5" fontWeight="500">
+          <text x="160" y="21" fill="var(--ed-accent)">MC · 30° E</text>
+          <text x="160" y="232">IC · 150° W</text>
+          <text x="34" y="118">DSC</text><text x="34" y="136" fill="var(--ed-muted)" fontSize="12">120° E</text>
+          <text x="286" y="118">ASC</text><text x="286" y="136" fill="var(--ed-muted)" fontSize="12">60° W</text>
+          <text x="215" y="45" fill="var(--ed-muted)" fontSize="12">0°</text>
         </g>
       </svg>
       <figcaption>
@@ -185,10 +266,17 @@ export function MethodologyPage(props: SeoPageProps = {}) {
               the places that share that view. Geometry puts the line on the map. The meaning
               you give it is a separate question.
             </p>
-            <p className="mys-mono-prose">
+            <p className="mys-method-note">
               The readings are for entertainment and self-reflection. Neither a line nor a city
               score predicts how a move, relationship or career will turn out.
             </p>
+            <nav className="mys-mono-toc" aria-label="Methodology sections">
+              <a href="#clock-heading">Clock &amp; UTC</a>
+              <a href="#sky-heading">VSOP87 ephemeris</a>
+              <a href="#geometry-heading">Four angular lines</a>
+              <a href="#orb-heading">Distance &amp; orb</a>
+              <a href="#sources-heading">Sources &amp; privacy</a>
+            </nav>
           </header>
           <MeridianExample />
 
@@ -299,7 +387,7 @@ export function MethodologyPage(props: SeoPageProps = {}) {
                     <li key={distance}>
                       <span>{distance} km</span>
                       <i aria-hidden="true"><b style={{ width: weight }} /></i>
-                      {weight}
+                      <strong>{weight}</strong>
                     </li>
                   );
                 })}
@@ -350,10 +438,16 @@ export function MethodologyPage(props: SeoPageProps = {}) {
             </div>
           </section>
           <div className="mys-mono-cta">
-            <a href="/sample-report/" className="mys-mono-btn-ghost"
-              onClick={e => handleEditorialRoute('/sample-report', props, e)}>View sample report</a>
-            <a href="/" className="mys-mono-btn-primary"
-              onClick={e => handleEditorialRoute('/', props, e)}>Open the interactive atlas</a>
+            <div className="mys-method-cta-copy">
+              <h2>Inspect these equations on your own chart</h2>
+              <p>Compute all 48 planetary lines locally in your browser or preview a finished relocation monograph.</p>
+            </div>
+            <div className="mys-method-cta-actions">
+              <a href="/sample-report/" className="mys-mono-btn-ghost"
+                onClick={e => handleEditorialRoute('/sample-report', props, e)}>View sample report</a>
+              <a href="/" className="mys-mono-btn-primary"
+                onClick={e => handleEditorialRoute('/', props, e)}>Open the interactive atlas</a>
+            </div>
           </div>
         </article>
       </main>

@@ -9,13 +9,18 @@
   <style>
     :root {
       color-scheme: light dark;
-      --paper: light-dark(#f2eae0, #070c17);
-      --plate: light-dark(#faf5ee, #101829);
-      --ink: light-dark(#1f1913, #f3ede1);
-      --quiet: light-dark(#5a4b3c, #b1bed4);
-      --brass: light-dark(#76501a, #d4ae6a);
-      --rule: light-dark(#ad9471, #736346);
-      font: 100%/1.4 system-ui, sans-serif;
+      --paper: light-dark(#f4ece0, #050914);
+      --plate: light-dark(#faf5ec, #091020);
+      --recess: light-dark(#f0e6d6, #0d162a);
+      --ink: light-dark(#1b1611, #f7f1e6);
+      --ink-soft: light-dark(#3b3026, #d2dae7);
+      --quiet: light-dark(#5d4f41, #9aa8be);
+      --brass: light-dark(#7a582e, #e0be78);
+      --brass-soft: light-dark(#a4793c, #c49c54);
+      --rule: light-dark(rgba(122, 88, 46, 0.28), rgba(224, 190, 120, 0.24));
+      --rule-faint: light-dark(rgba(122, 88, 46, 0.14), rgba(247, 241, 230, 0.1));
+      --glow: light-dark(rgba(122, 88, 46, 0.06), rgba(224, 190, 120, 0.09));
+      font: 100%/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
       color: var(--ink);
       background: var(--paper);
     }
@@ -24,53 +29,122 @@
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     body, h1, h2, p { margin: 0; }
-    body { overflow-wrap: anywhere; }
-    h1, h2 { font: 500 1.55rem/1.1 Georgia, serif; letter-spacing: -.02em; }
+    body { overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
+    h1, h2 {
+      font-family: 'Iowan Old Style', 'Palatino Linotype', Georgia, 'Times New Roman', serif;
+      font-weight: 500;
+      letter-spacing: -.018em;
+      line-height: 1.15;
+    }
+    h1 { font-size: 1.38rem; }
     button, select { font: inherit; color: inherit; }
     button, select, a { cursor: pointer; min-height: 44px; }
     button, a { display: inline-flex; align-items: center; justify-content: center; }
-    button { border: 0; background: transparent; padding: 0 6px; }
+    button { border: 0; background: transparent; padding: 0 8px; }
     button, a, #prompt { color: var(--brass); }
-    a, #reset:hover { text-underline-offset: 3px; text-decoration: underline; }
-    :focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
+    a { text-underline-offset: 3px; text-decoration: underline; text-decoration-color: var(--rule); }
+    a:hover, #reset:hover { text-decoration: underline; text-decoration-color: var(--brass); }
+    :focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
     select {
-      display: block; width: 100%; border: 1px solid var(--rule); border-radius: 3px;
-      background: var(--paper); color: var(--ink); padding: 6px 8px;
+      display: block;
+      width: 100%;
+      border: 1px solid var(--rule);
+      border-radius: 5px;
+      background: var(--paper);
+      color: var(--ink);
+      padding: 6px 10px;
+      font-size: .95rem;
+      margin-top: 4px;
     }
-    label { min-width: 0; font-size: .875rem; color: var(--quiet); }
-    select { font-size: 1rem; margin-top: 3px; }
-    .standalone main { max-width: 504px; margin: auto; padding: clamp(12px, 6vw, 96px) 12px; }
+    select:hover { border-color: var(--brass); }
+    label { min-width: 0; font-size: .8rem; font-weight: 500; color: var(--quiet); }
+    .standalone main { max-width: 508px; margin: auto; padding: clamp(16px, 6vw, 84px) 14px; }
     #preview { container-type: inline-size; }
-    nav { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+    nav { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 14px; font-size: .9rem; }
     article {
-      background: var(--plate); border: 1px solid var(--rule); padding: 12px 20px 4px;
-      display: flex; flex-direction: column; min-height: 416px;
+      background: radial-gradient(ellipse 80% 42% at 50% 0%, var(--glow), transparent 65%), var(--plate);
+      border: 1px solid var(--rule);
+      border-top: 2px solid var(--brass);
+      padding: 12px 20px 6px;
+      display: flex;
+      flex-direction: column;
+      min-height: 416px;
     }
-    .standalone article { box-shadow: 0 16px 42px #080d1814; }
+    .standalone article {
+      border-radius: 8px;
+      box-shadow: 0 18px 46px rgba(2, 5, 14, 0.24);
+    }
     .framed article { min-height: 100vh; }
-    header, footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-    header { margin-bottom: 12px; }
-    #reset { font-size: .9rem; min-width: 48px; }
-    #fields { display: grid; grid-template-columns: 2fr 3fr; gap: 12px; }
-    #reading { margin: 18px 0; }
-    #reading h2 { display: flex; gap: 10px; align-items: center; font-size: 1.45rem; }
-    svg { color: var(--brass); flex: none; }
-    #meaning, #prompt { margin-top: 8px; }
-    footer {
-      margin-top: auto; border-top: 1px solid var(--rule); color: var(--quiet);
-      font-size: .875rem; line-height: 1.3; min-height: 48px;
+    header, footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    header {
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--rule-faint);
     }
-    #credit { font-size: .875rem; }
+    #reset {
+      font-size: .86rem;
+      font-weight: 500;
+      min-width: 48px;
+      border: 1px solid var(--rule);
+      border-radius: 5px;
+      padding: 0 11px;
+    }
+    #reset:hover { border-color: var(--brass); background: var(--glow); text-decoration: none; }
+    #fields { display: grid; grid-template-columns: 2fr 3fr; gap: 12px; }
+    #reading {
+      margin: 14px 0 12px;
+      padding: 14px 16px;
+      background: var(--recess);
+      border: 1px solid var(--rule-faint);
+      border-left: 2px solid var(--brass);
+      border-radius: 5px;
+    }
+    #reading h2 {
+      display: flex;
+      gap: 11px;
+      align-items: center;
+      font-size: 1.38rem;
+      color: var(--ink);
+    }
+    svg { color: var(--brass); flex: none; }
+    #meaning {
+      margin-top: 10px;
+      font-size: .95rem;
+      line-height: 1.5;
+      color: var(--ink-soft);
+    }
+    #prompt {
+      margin-top: 10px;
+      padding-top: 9px;
+      border-top: 1px solid var(--rule-faint);
+      font-family: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+      font-style: italic;
+      font-size: .98rem;
+      line-height: 1.4;
+    }
+    noscript { display: block; margin-top: 10px; font-size: .88rem; color: var(--quiet); }
+    footer {
+      margin-top: auto;
+      border-top: 1px solid var(--rule);
+      color: var(--quiet);
+      font-size: .8rem;
+      line-height: 1.3;
+      min-height: 44px;
+      padding-top: 4px;
+    }
+    #credit { font-size: .8rem; font-weight: 500; color: var(--brass-soft); }
     @container (max-width: 389px) {
-      article { padding: 5px 12px 4px; }
-      header { margin: 0 0 6px; }
-      h1 { font-size: 1.25rem; }
-      #fields { grid-template-columns: 1fr; gap: 6px; }
-      #fields label { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 4px; }
-      #fields select { margin: 0; padding: 4px; }
-      #reading { margin: 12px 0; line-height: 1.32; }
-      #reading h2 { font-size: 1.25rem; gap: 6px; }
-      footer { flex-wrap: wrap; padding: 6px 0; gap: 3px 8px; }
+      article { padding: 6px 12px 4px; }
+      header { padding-bottom: 4px; margin: 0 0 6px; }
+      h1 { font-size: 1.15rem; }
+      #fields { grid-template-columns: 1fr; gap: 5px; }
+      #fields label { display: grid; grid-template-columns: 46px minmax(0, 1fr); align-items: center; gap: 4px; }
+      #fields select { margin: 0; padding: 4px 6px; font-size: .92rem; }
+      #reading { margin: 8px 0; padding: 9px 11px; line-height: 1.32; }
+      #reading h2 { font-size: 1.15rem; gap: 7px; }
+      #meaning { margin-top: 6px; font-size: .88rem; line-height: 1.38; }
+      #prompt { margin-top: 6px; padding-top: 6px; font-size: .9rem; line-height: 1.32; }
+      footer { flex-wrap: wrap; padding: 4px 0; gap: 2px 8px; min-height: 36px; font-size: .76rem; }
     }
   </style>
 </head>
@@ -93,9 +167,12 @@
         </div>
         <div id="reading" aria-live="polite" aria-atomic="true">
           <h2>
-            <svg width="38" height="38" viewBox="0 0 40 40" fill="none" stroke="currentColor" aria-hidden="true">
-              <circle cx="20" cy="20" r="15"/><path d="M20 0v40M0 20h40" opacity=".65"/>
-              <circle id="marker" cx="20" cy="5" r="3.5" fill="currentColor"/>
+            <svg width="36" height="36" viewBox="0 0 40 40" fill="none" stroke="currentColor" aria-hidden="true">
+              <circle cx="20" cy="20" r="18" stroke-dasharray="1 3.7" stroke-width="1.2" opacity=".45"/>
+              <circle cx="20" cy="20" r="14" stroke-width="1.1"/>
+              <circle cx="20" cy="20" r="5" stroke-width=".9" opacity=".45"/>
+              <path d="M20 2v36M2 20h36" stroke-width=".9" opacity=".55"/>
+              <circle id="marker" cx="20" cy="6" r="3.6" fill="currentColor"/>
             </svg>
             <span id="line">Venus · Midheaven</span>
           </h2>
