@@ -18,6 +18,7 @@ export type AppRoute =
   | `/lines/${string}`
   | '/celebrities'
   | `/celebrities/${string}`
+  | '/compare-cities'
   | '/relocation-chart-calculator'
   | '/birthday-solar-return-map'
   | '/astrocartography-for-love'

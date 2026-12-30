@@ -26,7 +26,8 @@ export type ToolSlug =
   | 'birthday-solar-return-map'
   | 'astrocartography-for-love'
   | 'couples-astrocartography'
-  | 'best-places-to-live-astrology';
+  | 'best-places-to-live-astrology'
+  | 'compare-cities';
 
 export type CelebritySlug =
   | 'taylor-swift'
@@ -129,6 +130,7 @@ export const TOOL_SLUGS: readonly ToolSlug[] = [
   'astrocartography-for-love',
   'couples-astrocartography',
   'best-places-to-live-astrology',
+  'compare-cities',
 ] as const;
 
 export const CELEBRITY_SLUGS: readonly CelebritySlug[] = [
@@ -654,6 +656,32 @@ export const TOOL_FAQS: Record<ToolSlug, readonly FaqEntry[]> = {
         'Our Balance Score explicitly surfaces asymmetric cities where one partner scores high while the other hits a high-friction Crucible Zone, helping couples choose balanced mutual sanctuaries instead of lopsided compromises.',
     },
   ],
+  'compare-cities': [
+    {
+      question: 'How do I compare two cities with astrocartography?',
+      answer: 'Enter your local birth date and time, select your birthplace, then choose two different destinations. Both columns use the same birth moment. Swap the cities to reverse the comparison, or try the fictional sample first.',
+    },
+    {
+      question: 'What if I only know my approximate birth time?',
+      answer: 'A few minutes can shift a line by many kilometres. Try the earliest and latest plausible times and look for changes. If you have no time at all, use the sample rather than guessing noon. For a repeated clock hour, check which UTC offset applies to your record.',
+    },
+    {
+      question: 'What do Career, Lifestyle, Connections and Stability mean?',
+      answer: 'These are four readings from the atlas. Career uses its work score, Lifestyle uses Wealth as a lens on material resources, Connections uses Love for social bonds, and Stability uses Peace for a sense of calm. They do not measure jobs, rent, safety or the likelihood of meeting someone.',
+    },
+    {
+      question: 'How are the planetary line distances calculated?',
+      answer: 'Each distance is the shortest path on a sphere from the city centre to a line at your birth moment. For each body we check rising (ASC), setting (DSC), overhead (MC) and lower meridian (IC) lines. The summary shows the nearest of the four, not the distance between cities.',
+    },
+    {
+      question: 'Why do some scores tie at 45 out of 100?',
+      answer: 'Each score starts at 45. A line has half its maximum weight at 175 km and none at 350 km or beyond. Tiny contributions are filtered out, and positive and negative effects can cancel. A tie is not a recommendation against either city.',
+    },
+    {
+      question: 'Is the comparison free, and where does my birth information go?',
+      answer: 'Compare as many pairs as you like for free. This tool calculates in your browser without uploading or saving your birth details. Clear my data removes the current inputs and results. The optional $19 one-time personal report ranks all 291 atlas cities and includes full interpretations.',
+    },
+  ],
   'best-places-to-live-astrology': [
     {
       question: 'How does MapYourStars rank the best places to live from my birth chart?',
@@ -781,6 +809,11 @@ const TOOL_SEO_COPY: Record<
       'Overlay 2 to 6 birth charts on one living 3D Earth. Discover balanced shared sanctuaries, Echo Planets, and private hash-link invites with zero server storage.',
     breadcrumbLabel: 'Couples Astrocartography',
   },
+  'compare-cities': {
+    title: 'Compare Two Cities with Astrocartography for Free | MapYourStars',
+    description: 'Compare two cities on one birth chart. See planetary line distances and scores for career, lifestyle, connections and stability. Free and private in your browser.',
+    breadcrumbLabel: 'Compare Two Cities',
+  },
   'best-places-to-live-astrology': {
     title: 'Best Places to Live by Astrology: 291-City Relocation Atlas | MapYourStars',
     description:
@@ -790,7 +823,7 @@ const TOOL_SEO_COPY: Record<
 };
 
 /* ============================================================================
-   Complete 27-Route Static Manifest
+   Complete Static Route Manifest
    ============================================================================ */
 
 const HOME_ROUTE: RouteMeta = {
@@ -919,7 +952,7 @@ const TOOL_ROUTES: RouteMeta[] = TOOL_SLUGS.map((toolSlug) => {
     ogType: 'website',
     changefreq: 'monthly',
     priority: '0.9',
-    lastmod: SITE_LASTMOD,
+    lastmod: toolSlug === 'compare-cities' ? '2026-12-30' : SITE_LASTMOD,
     toolSlug,
     jsonLd: [
       buildBreadcrumb([

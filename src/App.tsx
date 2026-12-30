@@ -137,6 +137,7 @@ const MethodologyPage = lazy(() => import('./pages/MethodologyPage'));
 const LinesHubPage = lazy(() => import('./pages/LinesHubPage'));
 const PlanetLineGuidePage = lazy(() => import('./pages/PlanetLineGuidePage'));
 const ToolLandingPage = lazy(() => import('./pages/ToolLandingPage'));
+const CompareCitiesPage = lazy(() => import('./pages/CompareCitiesPage'));
 const CelebritiesHubPage = lazy(() => import('./pages/CelebritiesHubPage'));
 const CelebrityStoryPage = lazy(() => import('./pages/CelebrityStoryPage'));
 
@@ -200,6 +201,7 @@ function parseRoute(pathname: string): AppRoute {
   const normalized = clean.replace(/\/+$/, '') || '/';
   if (normalized === '/how-to-read-astrocartography-map') return normalized;
   if (normalized === '/sample-report') return normalized;
+  if (normalized === '/compare-cities') return normalized;
   if (normalized === '/methodology') return normalized;
   if (normalized === '/lines') return normalized;
   if (normalized === '/celebrities') return normalized;
@@ -470,13 +472,13 @@ export function App() {
     setIsDemoUnlocked(Boolean(tier));
     setUnlockedTier(tier ?? null);
     setHasBirthdayAddon(billing.grants.some(g => g.endsWith('_birthday')));
-    if (tier && canReadBirth && !openedPurchase.current && (draft || billing.receiptStatus === 'confirmed')) {
+    if (route !== '/compare-cities' && tier && canReadBirth && !openedPurchase.current && (draft || billing.receiptStatus === 'confirmed')) {
       openedPurchase.current = true;
       setUnlockModalOpen(false);
       setMonographInitialChapter(0);
       setMonographOpen(true);
     }
-  }, [billing, draft, canReadBirth]);
+  }, [billing, draft, canReadBirth, route]);
   const [monographInitialChapter, setMonographInitialChapter] = useState<number>(0);
   const [birthdayPanelOpen, setBirthdayPanelOpen] = useState(false);
   const [birthdayYear, setBirthdayYear] = useState<number>(draft?.birthdayYear ?? 2027);
@@ -771,6 +773,12 @@ export function App() {
       const parsed = parseRoute(rawPath || '/');
       const publicPath = parsed === '/' ? parsed : parsed + '/';
       const fullUrl = rawSearch ? `${publicPath}?${rawSearch}` : publicPath;
+      // Isolate the calculator from replay sessions and restore normal consent handling on exit.
+      const comparing = parsed === '/compare-cities';
+      if (comparing !== (parseRoute(window.location.pathname) === '/compare-cities')) {
+        window.location.assign(comparing ? publicPath : fullUrl);
+        return;
+      }
       if (typeof window !== 'undefined' && `${window.location.pathname}${window.location.search}` !== fullUrl) {
         window.history.pushState({}, '', fullUrl);
       }
@@ -2288,7 +2296,7 @@ export function App() {
             const anchor = (e.target as HTMLElement | null)?.closest('a');
             if (!anchor) return;
             const href = anchor.getAttribute('href');
-            if (!href || !href.startsWith('/')) return;
+            if (!href || !href.startsWith('/') || route === '/compare-cities') return;
             if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
             navigate(href);
@@ -2417,6 +2425,7 @@ export function App() {
                 theme={theme}
               />
             )}
+            {route === '/compare-cities' && <CompareCitiesPage ownsReport={billing.access.includes('personal')} />}
             {TOOL_SLUG_SET.has(route.slice(1)) && (
               <ToolLandingPage
                 toolSlug={route.slice(1) as

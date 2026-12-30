@@ -31,9 +31,11 @@ import {
   TOOL_FAQS,
   TOOL_SLUGS,
   planetToRoute,
-  type ToolSlug,
+  type ToolSlug as AllToolSlugs,
 } from '../seo/routesManifest';
 import { EDITORIAL_THEME_CSS, type SeoPageProps } from './HowToReadPage';
+
+type ToolSlug = Exclude<AllToolSlugs, 'compare-cities'>;
 
 export interface ToolLandingPageProps extends SeoPageProps {
   toolSlug?: ToolSlug;
@@ -817,7 +819,7 @@ export function ToolLandingPage(props: ToolLandingPageProps = {}) {
                       textDecoration: 'none',
                     }}
                   >
-                    {TOOL_CONFIGS[slug].badge.split('·')[0].trim()}
+                    {slug === 'compare-cities' ? 'Compare Two Cities' : TOOL_CONFIGS[slug].badge.split('·')[0].trim()}
                   </a>
                 </span>
               ))}

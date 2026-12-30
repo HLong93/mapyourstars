@@ -17,6 +17,7 @@ import { MethodologyPage } from './pages/MethodologyPage';
 import { LinesHubPage } from './pages/LinesHubPage';
 import { PlanetLineGuidePage } from './pages/PlanetLineGuidePage';
 import { ToolLandingPage } from './pages/ToolLandingPage';
+import CompareCitiesPage from './pages/CompareCitiesPage';
 import { CelebritiesHubPage } from './pages/CelebritiesHubPage';
 import { CelebrityStoryPage } from './pages/CelebrityStoryPage';
 
@@ -280,6 +281,12 @@ function SsrHomeArrival() {
                 </p>
               </div>
               <div className="mys-mono-rule-item">
+                <h3><a href="/compare-cities/">Compare Two Cities →</a></h3>
+                <p className="mys-mono-muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+                  Compare planetary line distances and four scores side by side on one birth chart.
+                </p>
+              </div>
+              <div className="mys-mono-rule-item">
                 <h3>
                   <a
                     href="/best-places-to-live-astrology"
@@ -346,6 +353,7 @@ function renderRouteComponent(meta: RouteMeta) {
     case 'planet-line':
       return <PlanetLineGuidePage planet={meta.planet} slug={meta.planetSlug} theme="nocturne" />;
     case 'tool-landing':
+      if (meta.toolSlug === 'compare-cities') return <CompareCitiesPage />;
       return <ToolLandingPage toolSlug={meta.toolSlug} theme="nocturne" />;
     case 'celebrities-hub':
       return <CelebritiesHubPage theme="nocturne" />;

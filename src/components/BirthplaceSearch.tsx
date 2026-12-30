@@ -139,6 +139,8 @@ interface BirthplaceSearchProps {
   value: SelectedBirthplace;
   onSelect: (place: SelectedBirthplace) => void;
   onTyping?: () => void;
+  destination?: boolean;
+  requireZone?: boolean;
   label?: string;
   compact?: boolean;
   showCoordsMeta?: boolean;
@@ -159,6 +161,8 @@ export function BirthplaceSearch({
   value,
   onSelect,
   onTyping,
+  destination = false,
+  requireZone = false,
   label = 'Birthplace',
   compact = false,
   showCoordsMeta = true,
@@ -181,7 +185,8 @@ export function BirthplaceSearch({
   const [manualLon, setManualLon] = useState(
     value.name ? String(value.lon) : '',
   );
-  const [manualTz, setManualTz] = useState(value.tz || 'UTC');
+  const defaultZone = requireZone ? '' : 'UTC';
+  const [manualTz, setManualTz] = useState(value.tz || defaultZone);
   const [manualError, setManualError] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -219,8 +224,8 @@ export function BirthplaceSearch({
     setManualName(value.name);
     setManualLat(value.name ? String(value.lat) : '');
     setManualLon(value.name ? String(value.lon) : '');
-    setManualTz(value.tz || 'UTC');
-  }, [value.name, value.country, value.lat, value.lon, value.tz]);
+    setManualTz(value.tz || defaultZone);
+  }, [value.name, value.country, value.lat, value.lon, value.tz, defaultZone]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -311,19 +316,21 @@ export function BirthplaceSearch({
       setManualError('Longitude must be between -180 and 180.');
       return;
     }
-    const cleanTz = manualTz.trim();
-    if (!cleanTz || !isValidTimeZone(cleanTz)) {
+    const cleanTz = destination ? 'UTC' : manualTz.trim();
+    if (!cleanTz || (requireZone && /^[+-]/.test(cleanTz)) || !isValidTimeZone(cleanTz)) {
       setManualError('Enter a valid IANA timezone such as Europe/London or America/New_York.');
       return;
     }
     setManualError(null);
-    onSelect({
+    const place = {
       name: manualName.trim() || 'Custom Location',
-      country: cleanTz,
-      lat: Number(latNum.toFixed(4)),
-      lon: Number(lonNum.toFixed(4)),
+      country: destination ? 'Custom coordinates' : cleanTz,
+      lat: destination ? latNum : Number(latNum.toFixed(4)),
+      lon: destination ? (lonNum === 180 ? -180 : lonNum) : Number(lonNum.toFixed(4)),
       tz: cleanTz,
-    });
+    };
+    setQuery(formatPlaceInputValue(place));
+    onSelect(place);
     setShowManual(false);
     setIsOpen(false);
   };
@@ -341,6 +348,9 @@ export function BirthplaceSearch({
       className={`field ${compact ? 'field--compact' : ''}`}
       ref={containerRef}
       onPointerEnter={prefetchBirthplacesIndex}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setIsOpen(false);
+      }}
     >
       <div className="field__head">
         <label className="field__label" htmlFor={`${idPrefix}-birthplace`}>
@@ -350,6 +360,7 @@ export function BirthplaceSearch({
           type="button"
           className="inline-action"
           onClick={() => {
+            if (requireZone) onTyping?.();
             setShowManual((prev) => !prev);
             setIsOpen(false);
           }}
@@ -377,7 +388,8 @@ export function BirthplaceSearch({
               autoComplete="off"
               role="combobox"
               aria-expanded={isOpen}
-              aria-controls={`${idPrefix}-listbox`}
+              aria-controls={isOpen ? `${idPrefix}-listbox` : undefined}
+              aria-activedescendant={isOpen && matches[activeIdx] ? `${idPrefix}-option-${activeIdx}` : undefined}
               aria-invalid={invalid || undefined}
               onFocus={() => {
                 ensureLoaded();
@@ -392,13 +404,19 @@ export function BirthplaceSearch({
                 setActiveIdx(0);
               }}
               onKeyDown={(e) => {
+                if (!isOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                  e.preventDefault();
+                  setIsOpen(true);
+                  setActiveIdx(0);
+                  return;
+                }
                 if (!isOpen) return;
-                if (e.key === 'ArrowDown') {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                   e.preventDefault();
-                  setActiveIdx((prev) => Math.min(prev + 1, Math.max(0, matches.length - 1)));
-                } else if (e.key === 'ArrowUp') {
-                  e.preventDefault();
-                  setActiveIdx((prev) => Math.max(0, prev - 1));
+                  const step = e.key === 'ArrowDown' ? 1 : -1;
+                  const next = Math.max(0, Math.min(activeIdx + step, matches.length - 1));
+                  setActiveIdx(next);
+                  document.getElementById(`${idPrefix}-option-${next}`)?.scrollIntoView({ block: 'nearest' });
                 } else if (e.key === 'Enter' && matches[activeIdx]) {
                   e.preventDefault();
                   choosePlace(matches[activeIdx]);
@@ -411,8 +429,9 @@ export function BirthplaceSearch({
               <button
                 type="button"
                 className="search-input-box__clear"
-                aria-label="Clear birthplace search"
+                aria-label={destination ? `Clear ${label}` : 'Clear birthplace search'}
                 onClick={() => {
+                  onTyping?.();
                   setQuery('');
                   ensureLoaded();
                   setIsOpen(true);
@@ -443,6 +462,9 @@ export function BirthplaceSearch({
                     key={`${item.displayLabel}-${lat}-${lon}`}
                     type="button"
                     role="option"
+                    tabIndex={-1}
+                    onMouseDown={e => e.preventDefault()}
+                    id={`${idPrefix}-option-${idx}`}
                     aria-selected={idx === activeIdx}
                     className={`search-option ${idx === activeIdx ? 'search-option--active' : ''}`}
                     onMouseEnter={() => setActiveIdx(idx)}
@@ -539,7 +561,7 @@ export function BirthplaceSearch({
               />
             </div>
           </div>
-          <div className="field">
+          {!destination && <div className="field">
             <label className="field__label" htmlFor={`${idPrefix}-m-tz`}>
               IANA timezone
             </label>
@@ -556,8 +578,8 @@ export function BirthplaceSearch({
                 <option key={tz} value={tz} />
               ))}
             </datalist>
-          </div>
-          {manualError && <div className="manual-coords-error">{manualError}</div>}
+          </div>}
+          {manualError && <div className="manual-coords-error" role="alert">{manualError}</div>}
           <button type="button" className="btn btn--brass btn--sm" onClick={applyManual}>
             Apply coordinates
           </button>
