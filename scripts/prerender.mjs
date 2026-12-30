@@ -32,8 +32,20 @@ function safeJsonLd(obj) {
   return JSON.stringify(obj).replace(/<\/script/gi, '<\\/script');
 }
 
+function stripExternalGoogleFonts(html) {
+  return html
+    .replace(/\s*<link[^>]+href="https:\/\/fonts\.googleapis\.com[^"]*"[^>]*>\s*/gi, '\n')
+    .replace(/\s*<link[^>]+href="https:\/\/fonts\.gstatic\.com[^"]*"[^>]*>\s*/gi, '\n')
+    .replace(/\s*<noscript>\s*<\/noscript>\s*/gi, '\n');
+}
+
 function injectHeadMeta(templateHtml, meta, canonicalHref) {
   let out = templateHtml.replace(/<html lang="[^"]+"/, `<html lang="${escapeAttr(meta.lang ?? 'en')}"`);
+
+  // HLO-548: Zero external Google Fonts on /de/ (strict German ePrivacy / LG Muenchen compliance)
+  if (meta.lang === 'de') {
+    out = stripExternalGoogleFonts(out);
+  }
 
   // Replace <title>
   out = out.replace(
@@ -254,6 +266,9 @@ async function main() {
     if (!hasViteMainJs) errors.push(`${route.path}: missing /assets/index-*.js tag`);
     if (route.path !== '/' && pullsThreeVendor) {
       errors.push(`${route.path}: SEO page HTML references three-vendor`);
+    }
+    if (meta.lang === 'de' && /fonts\.googleapis\.com|fonts\.gstatic\.com/i.test(finalHtml)) {
+      errors.push(`${route.path}: /de/ must not reference external Google Fonts (HLO-548)`);
     }
 
     const lowerHtml = finalHtml.toLowerCase();

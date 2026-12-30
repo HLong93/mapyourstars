@@ -102,85 +102,63 @@ def check_dismissal(browser, origin, width, height, lang, preferred, shots, live
     mobile = width < 768
     ctx = browser.new_context(viewport={'width': width, 'height': height}, is_mobile=mobile,
                               has_touch=mobile, locale=preferred, reduced_motion='reduce')
-    errors = audit_context(ctx, live_fonts)
+    errors = audit_context(ctx, live_fonts and lang != 'de')
+    font_requests = []
+    ctx.on('request', lambda req: font_requests.append(req.url) if ('fonts.googleapis.com' in req.url or 'fonts.gstatic.com' in req.url) else None)
     ctx.add_init_script('''
-        window.writes = [];
-        const write = Storage.prototype.setItem;
-        Storage.prototype.setItem = function(key, value) {
-            window.writes.push(key);
-            return write.call(this, key, value);
-        };
+        window.storageOps = [];
+        for (const method of ['getItem', 'setItem', 'removeItem']) {
+            const orig = Storage.prototype[method];
+            Storage.prototype[method] = function(key, value) {
+                if (this === window.localStorage || key === 'mys_locale_bar_dismissed') {
+                    window.storageOps.push([method, key]);
+                }
+                return orig.call(this, key, value);
+            };
+        }
         const cookie = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie');
         Object.defineProperty(document, 'cookie', {get: cookie.get, set(value) {
-            window.writes.push('cookie');
+            window.storageOps.push(['cookie', value]);
             cookie.set.call(this, value);
         }});
     ''')
-    key = 'mys_locale_bar_dismissed'
     url = origin + HOMES[lang]
-    remember = '.language-hint button[aria-describedby="language-storage"]'
-    reset = 'footer .home-languages button'
+    close_btn = '.language-hint button.language-hint__close'
 
-    def check_storage(tab, saved, writes=0):
-        assert tab.evaluate('Object.entries(localStorage)') == ([[key, '1']] if saved else [])
+    def check_zero_storage(tab):
+        assert tab.evaluate('localStorage.length') == 0
         assert tab.evaluate('sessionStorage.length') == 0
-        assert tab.evaluate('window.writes') == [key] * writes
+        assert tab.evaluate('window.storageOps') == []
         assert not ctx.cookies()
-
-    def check_hidden(tab):
-        # A missing hint alone could pass before hydration, or with broken JS.
-        expect(tab.locator(reset)).to_be_visible()
-        expect(tab.locator('.language-hint')).to_have_count(0)
-        check_storage(tab, True)
 
     page = ctx.new_page()
     page.goto(url)
-    expect(page.locator(remember)).to_be_visible()
-    if live_fonts:
+    expect(page.locator(close_btn)).to_be_visible()
+    if lang == 'de':
+        assert font_requests == [], f'External Google Fonts leaked on /de/: {font_requests}'
+    elif live_fonts:
         page.evaluate('document.fonts.ready')
         assert page.evaluate('Array.from(document.fonts).some(font => font.status === "loaded")')
-    check_storage(page, False)
+    check_zero_storage(page)
     assert page.evaluate('document.documentElement.scrollWidth === innerWidth')
     expect(page.locator('.localized-hero .atlas-link')).to_be_in_viewport()
     if shots:
         page.screenshot(path=shots / f'hint-{lang}-{width}.png')
     if mobile:
-        page.locator(remember).tap()
+        page.locator(close_btn).tap()
     else:
-        page.locator(remember).press('Enter')
+        page.locator(close_btn).press('Enter')
     expect(page.locator('.language-hint')).to_have_count(0)
     expect(page.locator('#home-title')).to_be_focused()
-    check_storage(page, True, writes=1)
+    check_zero_storage(page)
     page.reload()
-    check_hidden(page)
+    expect(page.locator(close_btn)).to_be_visible()
+    check_zero_storage(page)
     if shots:
         page.screenshot(path=shots / f'reload-{lang}-{width}.png')
-    other = ctx.new_page()
-    other.goto(url)
-    check_hidden(other)
-    page.locator(f'footer a[hreflang={preferred[:2]}]').click()
-    expect(page).to_have_url(origin + HOMES[preferred[:2]])
-    check_hidden(page)
-    page.locator(f'header a[hreflang={lang}]').click()
-    expect(page).to_have_url(url)
-    check_hidden(page)
-    page.locator(reset).click()
-    for tab in [page, other]:
-        expect(tab.locator(remember)).to_be_visible()
-        check_storage(tab, False)
-    other.close()
-    page.goto(origin + '/')
-    expect(page.locator(remember)).to_be_visible()
-    check_storage(page, False)
-    assert page.evaluate('document.documentElement.scrollWidth === innerWidth')
-    page.locator(remember).click()
-    check_storage(page, True, writes=1)
-    page.reload()
-    check_hidden(page)
     ctx.close()
     assert not errors, errors
-    print(f'{width}x{height} {preferred} on /{lang}/: clean visit, single write, reload, new tab, switch, '
-          'cross-tab reset, English home OK; no cookies or browser errors')
+    print(f'{width}x{height} {preferred} on /{lang}/: strictly zero storage reads/writes, memory-only dismiss, 0 /de/ Google Fonts OK')
 
 
 def check_blocked_storage(browser, origin, live_fonts):
@@ -191,18 +169,18 @@ def check_blocked_storage(browser, origin, live_fonts):
     })''')
     page = ctx.new_page()
     page.goto(origin + '/es/')
-    remember = page.locator('.language-hint button[aria-describedby="language-storage"]')
-    remember.click()
+    close_btn = page.locator('.language-hint button.language-hint__close')
+    close_btn.click()
     expect(page.locator('.language-hint')).to_have_count(0)
     expect(page.locator('#home-title')).to_be_focused()
     page.reload()
-    expect(remember).to_be_visible()
+    expect(close_btn).to_be_visible()
     page.locator('header a[hreflang=de]').click()
     expect(page).to_have_url(origin + '/de/')
     assert not ctx.cookies() and page.evaluate('sessionStorage.length') == 0
     ctx.close()
     assert not errors, errors
-    print('Blocked localStorage: page-only close, reload and manual switching OK')
+    print('Blocked localStorage: memory-only close, reload and manual switching OK')
 
 
 def check_navigation(browser, origin, width, height, shots, live_fonts):
@@ -225,7 +203,7 @@ def check_navigation(browser, origin, width, height, shots, live_fonts):
     page.goto(origin + '/de/?utm_source=test#example')
     expect(page.locator('.language-hint a')).to_have_attribute('href', '/es/')
     expect(page).to_have_url(origin + '/de/?utm_source=test#example')
-    page.get_by_role('button', name='Cerrar por ahora').press('Enter')
+    page.locator('.language-hint button.language-hint__close').press('Enter')
     assert page.evaluate('localStorage.length + sessionStorage.length') == 0
     expect(page.locator('.language-hint')).to_have_count(0)
     expect(page.locator('#home-title')).to_be_focused()
@@ -269,7 +247,7 @@ def check_navigation(browser, origin, width, height, shots, live_fonts):
         follow('.arrival-footer a[hreflang=es]', '/es/')
     follow('footer a[href="/privacy/"]', '/privacy/')
     expect(page.locator('h1')).to_contain_text('Privacy')
-    expect(page.locator('main')).to_contain_text('Show language suggestions')
+    expect(page.locator('main')).to_contain_text('Language suggestion notices use no cookies or browser storage')
     page.goto(origin + '/')
     page.locator('.arrival-footer a[href="/lines"]').click()
     assert_head(page, '/lines/')
