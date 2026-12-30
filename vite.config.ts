@@ -12,7 +12,7 @@ const priorityNames = new Set([
 const priorityPlaces = places.filter(([name]) => priorityNames.has(name));
 
 export default defineConfig(({ isSsrBuild, isPreview }) => ({
-  // The built site consists of real directories, not an SPA fallback.
+  // The built site consists of real directories; in preview exercise them without masking unknown URLs.
   appType: isPreview ? 'mpa' : 'spa',
   plugins: [react()],
   define: { __PRIORITY_PLACES__: JSON.stringify(priorityPlaces) },

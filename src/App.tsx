@@ -1,5 +1,6 @@
 import {useBilling, refreshBilling} from './billing';
 import {saveDraft, updateDraft, forgetDraft} from './lib/handoff';
+import { parseRoute, TOOL_SLUG_SET } from './lib/appRoute';
 import {loadEdition, validBirth, type EditionDraft} from './lib/edition';
 import {
   lazy,
@@ -153,36 +154,6 @@ const THEME_STORAGE_KEY = 'mapyourstars_theme_v3';
 
 const GROUP_COLORS = ['#82BFC6', '#D48A9A', '#9A8CC9'];
 
-const PLANET_SLUG_SET = new Set([
-  'sun-line',
-  'moon-line',
-  'mercury-line',
-  'venus-line',
-  'mars-line',
-  'jupiter-line',
-  'saturn-line',
-  'uranus-line',
-  'neptune-line',
-  'pluto-line',
-  'chiron-line',
-  'north-node-line',
-]);
-
-const TOOL_SLUG_SET = new Set([
-  'relocation-chart-calculator',
-  'birthday-solar-return-map',
-  'astrocartography-for-love',
-  'couples-astrocartography',
-  'best-places-to-live-astrology',
-]);
-
-const CELEBRITY_SLUG_SET = new Set([
-  'taylor-swift',
-  'albert-einstein',
-  'princess-diana',
-  'frida-kahlo',
-]);
-
 const VALID_PLANETS: ReadonlySet<Planet> = new Set([
   'Sun',
   'Moon',
@@ -197,30 +168,6 @@ const VALID_PLANETS: ReadonlySet<Planet> = new Set([
   'Chiron',
   'NorthNode',
 ]);
-
-function parseRoute(pathname: string): AppRoute {
-  const clean = pathname.split('?')[0].split('#')[0];
-  const normalized = clean.replace(/\/+$/, '') || '/';
-  if (normalized === '/how-to-read-astrocartography-map') return normalized;
-  if (normalized === '/sample-report') return normalized;
-  if (normalized === '/compare-cities') return normalized;
-  if (normalized === '/methodology') return normalized;
-  if (normalized === '/help' || normalized === '/for-digital-nomads') return normalized;
-  if (normalized === '/lines') return normalized;
-  if (normalized === '/celebrities') return normalized;
-  if (normalized.startsWith('/lines/')) {
-    const slug = normalized.slice('/lines/'.length);
-    if (PLANET_SLUG_SET.has(slug)) return normalized as AppRoute;
-  }
-  if (normalized.startsWith('/celebrities/')) {
-    const slug = normalized.slice('/celebrities/'.length);
-    if (CELEBRITY_SLUG_SET.has(slug)) return normalized as AppRoute;
-  }
-  if (normalized.startsWith('/') && TOOL_SLUG_SET.has(normalized.slice(1))) {
-    return normalized as AppRoute;
-  }
-  return '/';
-}
 
 function presetToBirthInput(preset: (typeof CELEBRITY_PRESETS)[number]): BirthInput {
   return {
@@ -326,7 +273,7 @@ function decodeSyncFragment(hash: string): SyncTravelerCompact[] | null {
 }
 
 export function App() {
-  const [route, setRoute] = useState<AppRoute>(() =>
+  const [route, setRoute] = useState<AppRoute | null>(() =>
     typeof window !== 'undefined' ? parseRoute(window.location.pathname) : '/',
   );
   const [globeStyle, setGlobeStyle] = useState<GlobeStyle>(loadSavedGlobeStyle);
@@ -737,6 +684,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (!route) return;
     pageView(route);
     const expected = route === '/' ? '/' : route + '/';
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
@@ -772,27 +720,28 @@ export function App() {
 
   const navigate = useCallback(
     (nextTarget: string) => {
-      const [rawPath, rawSearch] = nextTarget.split('?');
-      const parsed = parseRoute(rawPath || '/');
+      const parsed = parseRoute(nextTarget);
+      if (!parsed) return false;
+      const queryIndex = nextTarget.indexOf('?');
+      const search = queryIndex < 0 ? '' : nextTarget.slice(queryIndex);
       const publicPath = parsed === '/' ? parsed : parsed + '/';
-      const fullUrl = rawSearch ? `${publicPath}?${rawSearch}` : publicPath;
+      const fullUrl = publicPath + search;
       // Isolate the calculator from replay sessions and restore normal consent handling on exit.
       const comparing = parsed === '/compare-cities';
       if (comparing !== (parseRoute(window.location.pathname) === '/compare-cities')) {
         window.location.assign(comparing ? publicPath : fullUrl);
-        return;
+        return true;
       }
       if (typeof window !== 'undefined' && `${window.location.pathname}${window.location.search}` !== fullUrl) {
         window.history.pushState({}, '', fullUrl);
       }
       setRoute(parsed);
       setEditPopoverOpen(false);
-      if (rawSearch) {
-        applyQueryParams(`?${rawSearch}`);
-      }
+      if (search) applyQueryParams(search);
       if (parsed !== '/') {
         window.scrollTo({ top: 0, behavior: 'auto' });
       }
+      return true;
     },
     [applyQueryParams],
   );
@@ -1838,6 +1787,10 @@ export function App() {
     finishAtlasTask();
   }, []);
 
+  if (!route) {
+    return <main><h1>Page not found</h1><a href="/">Back to MapYourStars</a></main>;
+  }
+
   return (
     <div
       className={`app-shell ${
@@ -2296,16 +2249,12 @@ export function App() {
         <main
           className="editorial-page-wrap"
           onClick={(e) => {
-            const anchor = (e.target as HTMLElement | null)?.closest('a');
-            if (!anchor) return;
+            if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            const anchor = (e.target as Element).closest('a');
+            if (!anchor || anchor.target || anchor.hasAttribute('download')) return;
             const href = anchor.getAttribute('href');
-            if (!href || !href.startsWith('/') || href.startsWith('//') || route === '/compare-cities') return;
-            // Leave static documents, fragments and unknown paths to the browser (including real 404s).
-            const path = href.split('?')[0];
-            if (href.includes('#') || (path !== '/' && parseRoute(path) === '/')) return;
-            if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-            e.preventDefault();
-            navigate(href);
+            if (!href || route === '/compare-cities') return;
+            if (navigate(href)) e.preventDefault();
           }}
         >
           <Suspense

@@ -7,6 +7,9 @@ export const SITE_ORIGIN = 'https://mapyourstars.com';
 export const SITE_NAME = 'MapYourStars';
 export const SITE_LASTMOD = '2026-04-15';
 const GUIDE_MODIFIED = '2026-12-29';
+const METHOD_MODIFIED = '2026-12-30';
+const METHOD_DESCRIPTION =
+  'Follow a birth time through VSOP87 planetary calculations, sidereal time and spherical distance, then see where symbolic city scores begin.';
 
 export type PlanetSlug =
   | 'sun-line'
@@ -1125,24 +1128,29 @@ const EVERGREEN_ROUTES: RouteMeta[] = [
   {
     path: '/methodology',
     kind: 'methodology',
-    title: 'Astronomical Methodology, VSOP87 & Privacy Architecture | MapYourStars',
-    description:
-      'Transparent documentation of MapYourStars’ deterministic VSOP87, Keplerian Chiron, and Meeus True North Node astronomy, raised-cosine orb math, five-dimension city scoring, and 100% local browser privacy.',
+    title: 'How Astrocartography Lines and City Distances Work | MapYourStars',
+    description: METHOD_DESCRIPTION,
     canonical: pageUrl('/methodology'),
-    ogType: 'article',
+    ogType: 'website',
     changefreq: 'monthly',
     priority: '0.8',
-    lastmod: SITE_LASTMOD,
+    lastmod: METHOD_MODIFIED,
     jsonLd: [
       buildBreadcrumb([
         { name: 'Home', path: '/' },
         { name: 'Methodology & Privacy', path: '/methodology' },
       ]),
-      buildArticleSchema(
-        'Astronomical Methodology, VSOP87 & Privacy Architecture',
-        'Open astronomical stack, spherical line projection equations, planet affinities, angle multipliers, and local-first privacy architecture.',
-        '/methodology',
-      ),
+      {
+        '@context': 'https://schema.org',
+        '@type': 'AboutPage',
+        url: pageUrl('/methodology'),
+        name: 'From a birth time to a line on the globe',
+        description: METHOD_DESCRIPTION,
+        dateModified: METHOD_MODIFIED,
+        inLanguage: 'en',
+        about: { '@type': 'WebApplication', name: SITE_NAME, url: pageUrl('/') },
+        isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: pageUrl('/') },
+      },
     ],
   },
 ];

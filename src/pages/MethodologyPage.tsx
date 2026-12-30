@@ -1,503 +1,463 @@
-import { useMemo } from 'react';
 import {
   ANGLES,
+  ANGLE_MULTIPLIERS,
   BASELINE_SCORE,
   DIMENSIONS,
+  EARTH_RADIUS_KM,
   ORB_MAX_KM,
   PLANETS,
+  PLANET_BASE_AFFINITY,
+  UNKNOWN_SAMPLE_HOURS,
   orbWeight,
-} from '../engine';
-import type { Angle, Dimension, Planet } from '../engine';
+} from '../engine/astrocartography';
 import rawCities from '../data/relocationCities.json';
 import { BIRTHPLACE_COUNT } from '../data/birthplaceCount';
-import {
-  EDITORIAL_THEME_CSS,
-  handleEditorialRoute,
-  type SeoPageProps,
-} from './HowToReadPage';
+import { EDITORIAL_THEME_CSS, handleEditorialRoute, type SeoPageProps } from './HowToReadPage';
 
-const CITY_COUNT = (rawCities as unknown[]).length;
-
-type DocumentedPlanet = Planet | 'Chiron' | 'NorthNode';
-
-const PLANET_DISPLAY_NAMES: Partial<Record<DocumentedPlanet, string>> = {
-  NorthNode: 'North Node',
-};
-
-const DOCUMENTED_PLANET_WEIGHTS: Record<DocumentedPlanet, Record<Dimension, number>> = {
-  Sun: { Career: 18, Love: 10, Wealth: 12, Peace: 6, Nomad: 14 },
-  Moon: { Career: 2, Love: 16, Wealth: 6, Peace: 24, Nomad: 6 },
-  Mercury: { Career: 14, Love: 6, Wealth: 10, Peace: 4, Nomad: 20 },
-  Venus: { Career: 10, Love: 26, Wealth: 18, Peace: 20, Nomad: 10 },
-  Mars: { Career: 14, Love: 4, Wealth: 6, Peace: -10, Nomad: 12 },
-  Jupiter: { Career: 22, Love: 14, Wealth: 26, Peace: 14, Nomad: 24 },
-  Saturn: { Career: 16, Love: -6, Wealth: 8, Peace: -8, Nomad: -6 },
-  Uranus: { Career: 8, Love: -4, Wealth: 4, Peace: -10, Nomad: 24 },
-  Neptune: { Career: -4, Love: 10, Wealth: -4, Peace: 12, Nomad: 12 },
-  Pluto: { Career: 12, Love: -6, Wealth: 8, Peace: -14, Nomad: 4 },
-  Chiron: { Career: 6, Love: 12, Wealth: 2, Peace: 14, Nomad: 8 },
-  NorthNode: { Career: 16, Love: 14, Wealth: 10, Peace: 8, Nomad: 14 },
-};
-
-const DOCUMENTED_ANGLE_MULTIPLIERS: Record<Angle, Record<Dimension, number>> = {
-  MC: { Career: 1.55, Love: 0.75, Wealth: 1.25, Peace: 0.65, Nomad: 0.95 },
-  IC: { Career: 0.65, Love: 1.15, Wealth: 0.95, Peace: 1.55, Nomad: 0.7 },
-  ASC: { Career: 1.2, Love: 1.25, Wealth: 1.05, Peace: 0.95, Nomad: 1.45 },
-  DSC: { Career: 0.95, Love: 1.55, Wealth: 1.05, Peace: 1.0, Nomad: 1.0 },
-};
-
-const METH_EXTRA_CSS = `
-  .mys-meth-formula {
-    margin: 22px 0;
-    padding: 18px 22px;
-    background-color: var(--ed-plate);
+const METHOD_CSS = `
+  .mys-method .mys-mono-main { overflow-wrap: anywhere; }
+  .mys-method .mys-mono-prose a, .mys-method details a {
+    color: var(--ed-accent); text-decoration: underline; text-underline-offset: .2em;
+  }
+  .mys-method :focus-visible { outline: 2px solid var(--ed-accent); outline-offset: 3px; }
+  .mys-method header { padding-bottom: 12px; }
+  .mys-method-note {
+    margin: 0 0 22px;
+    padding: 12px 16px;
+    background: var(--ed-plate);
+    border-left: 2px solid var(--ed-accent);
+    font-size: 0.94rem;
+    color: var(--ed-muted);
+    max-width: 64ch;
+  }
+  .mys-method .mys-mono-section { padding: 42px 0; }
+  .mys-method .mys-mono-prose > :last-child { margin-bottom: 0; }
+  .mys-method .mys-mono-prose h3 { margin-top: 28px; }
+  .mys-method-example {
+    display: grid; grid-template-columns: 44% 1fr; align-items: center; gap: 30px;
+    background: var(--ed-plate);
     border: 1px solid var(--ed-rule);
+    border-top: 2px solid var(--ed-accent);
+    padding: 26px 28px;
+    margin: 34px 0 38px;
+  }
+  .mys-method-example svg { width: 100%; max-width: 340px; margin: auto; color: var(--ed-accent); display: block; }
+  .mys-method-example figcaption { max-width: 44ch; }
+  .mys-method-example p:last-child { margin-bottom: 0; }
+  .mys-method details {
+    margin-top: 26px;
+    border-top: 1px solid var(--ed-rule);
+    border-bottom: 1px solid var(--ed-rule);
+  }
+  .mys-method summary {
+    color: var(--ed-accent);
+    cursor: pointer;
+    padding: 16px 0;
+    font-weight: 500;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .mys-method summary::-webkit-details-marker { display: none; }
+  .mys-method summary::after {
+    content: '+';
     font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
-    font-size: 0.82rem;
+    font-size: 1.15rem;
+    color: var(--ed-accent);
+    flex-shrink: 0;
+  }
+  .mys-method details[open] > summary::after { content: '−'; }
+  .mys-method pre {
+    white-space: pre-wrap;
+    line-height: 1.75;
+    font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
+    font-size: .86rem;
+    background: var(--ed-plate);
+    padding: 18px 20px;
+    border: 1px solid var(--ed-rule-faint);
+    border-left: 2px solid var(--ed-accent);
+    margin: 16px 0 22px;
+  }
+  .mys-method .mys-mono-table th[scope=row] { color: var(--ed-ink); font-weight: 500; }
+  .mys-method .mys-mono-table tbody tr:hover { background: var(--ed-surface-subtle); }
+  .mys-method .mys-mono-table caption {
+    text-align: left;
+    font-family: var(--font-serif, 'EB Garamond', Georgia, serif);
+    font-size: 1.18rem;
+    font-weight: 500;
     color: var(--ed-ink);
-    overflow-x: auto;
-    line-height: 1.78;
-    white-space: pre;
+    padding-bottom: 10px;
+  }
+  .mys-orb-scale {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+    padding: 18px;
+    background: var(--ed-plate);
+    border: 1px solid var(--ed-rule);
+    list-style: none;
+    font-variant-numeric: tabular-nums;
+    margin: 24px 0 26px;
+  }
+  .mys-orb-scale li {
+    display: grid;
+    gap: 6px;
+    padding: 4px 6px;
+  }
+  .mys-orb-scale span {
+    color: var(--ed-muted);
+    font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
+    font-size: .8rem;
+  }
+  .mys-orb-scale strong {
+    font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
+    font-size: .95rem;
+    font-weight: 500;
+    color: var(--ed-ink);
+  }
+  .mys-orb-scale i { display: block; height: 5px; background: var(--ed-rule-faint); border-radius: 1px; overflow: hidden; }
+  .mys-orb-scale b { display: block; height: 100%; background: var(--ed-accent); }
+  .mys-method-cta-copy { max-width: 44ch; }
+  .mys-method-cta-copy h2 { font-size: 1.55rem; margin-bottom: 6px; }
+  .mys-method-cta-copy p { margin: 0; font-size: 0.94rem; color: var(--ed-muted); }
+  .mys-method-cta-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  @media (max-width: 640px) {
+    .mys-method-example { grid-template-columns: 1fr; padding: 18px; gap: 18px; }
+    .mys-method .mys-mono-main { padding: 28px 18px 52px; }
+    .mys-method .mys-mono-table th:first-child {
+      position: sticky; left: 0; background: var(--ed-bg); padding-right: 6px;
+    }
+    .mys-method .mys-mono-table .num { padding-inline: 4px; font: .82rem/1.6 system-ui, sans-serif; }
+    .mys-orb-scale { gap: 6px; padding: 12px 10px; }
+    .mys-orb-scale li { padding: 2px; }
+    .mys-orb-scale span { font-size: .72rem; }
+    .mys-orb-scale strong { font-size: .84rem; }
   }
 `;
 
-export function MethodologyPage(props: SeoPageProps = {}) {
-  const { theme } = props;
-  const sampleWeights = useMemo(
-    () => [0, 75, 175, 275, 350].map((d) => ({ d, w: orbWeight(d, ORB_MAX_KM) })),
-    [],
-  );
-
+function MeridianExample() {
   return (
-    <div className="mys-mono-page" data-theme={theme}>
-      <style>{EDITORIAL_THEME_CSS + METH_EXTRA_CSS}</style>
+    <figure className="mys-method-example">
+      <svg viewBox="0 0 320 246" role="img" aria-labelledby="meridian-title">
+        <title id="meridian-title">Earth from the North Pole: MC at 30° east, IC at 150° west, rising at 60° west and setting at 120° east.</title>
+        <g stroke="currentColor" fill="none">
+          <circle cx="160" cy="122" r="87" strokeDasharray="1 5.8" strokeWidth="3" opacity=".45" />
+          <circle cx="160" cy="122" r="79" strokeWidth="1.2" />
+          <circle cx="160" cy="122" r="52" opacity=".32" />
+          <circle cx="160" cy="122" r="26" opacity=".28" />
+          <path d="M160 43V201M81 122H239" opacity=".78" />
+          <path d="M199.5 53.6L120.5 190.4" strokeDasharray="3 4" opacity=".55" />
+          <path d="M194 63A68 68 0 0 0 166 54l6-3m-6 3 5 5" strokeWidth="1.2" />
+        </g>
+        <g fill="currentColor">
+          <circle cx="160" cy="43" r="5.2" /><circle cx="160" cy="201" r="4" />
+          <circle cx="81" cy="122" r="4" /><circle cx="239" cy="122" r="4" />
+        </g>
+        <g textAnchor="middle" fill="var(--ed-ink)" fontSize="13.5" fontWeight="500">
+          <text x="160" y="21" fill="var(--ed-accent)">MC · 30° E</text>
+          <text x="160" y="232">IC · 150° W</text>
+          <text x="34" y="118">DSC</text><text x="34" y="136" fill="var(--ed-muted)" fontSize="12">120° E</text>
+          <text x="286" y="118">ASC</text><text x="286" y="136" fill="var(--ed-muted)" fontSize="12">60° W</text>
+          <text x="215" y="45" fill="var(--ed-muted)" fontSize="12">0°</text>
+        </g>
+      </svg>
+      <figcaption>
+        <h2>One sky, four lines</h2>
+        <p>
+          Looking down on the North Pole, imagine a body above the equator at 30° east. It is
+          crossing the upper meridian there, rising at 60° west and setting at 120° east.
+          The lower crossing is on the far side of Earth, at 150° west.
+        </p>
+        <p className="mys-mono-muted">Illustration only. The dashed line marks Greenwich’s meridian and its opposite.</p>
+      </figcaption>
+    </figure>
+  );
+}
 
+function ScoringTables() {
+  return (
+    <details>
+      <summary>Inspect the equations, planet weights and angle multipliers</summary>
+      <p>RA and GAST are in hours. Longitudes are east-positive and wrapped to ±180°.</p>
+      <pre>{`MC = wrap((RA − GAST) × 15°)
+IC = wrap(MC + 180°)
+H = acos(−tan(latitude) × tan(declination))
+ASC = wrap(MC − H)   DSC = wrap(MC + H)
+
+For 0 ≤ d < ${ORB_MAX_KM} km:
+w(d) = 0.5 × (1 + cos(π × d / ${ORB_MAX_KM}))
+Otherwise, for d ≥ ${ORB_MAX_KM} km: w(d) = 0`}</pre>
+      <p>
+        The hour angle H applies only where the body meets the horizon. The engine traces the
+        equivalent semicircles in three dimensions. For each theme, multiply the planet weight
+        by the angle multiplier and the proximity weight, then sum the contributions.
+        The scorer skips negligible weights and rounds contributions to two decimals.
+      </p>
+      <div className="mys-mono-table-wrap" tabIndex={0} role="region" aria-label="Planet weights by theme">
+        <table className="mys-mono-table">
+          <caption>Planet base affinities at zero distance</caption>
+          <thead><tr>
+            <th scope="col">Body</th>
+            {DIMENSIONS.map(dim => <th key={dim} scope="col" className="num">{dim}</th>)}
+          </tr></thead>
+          <tbody>
+            {PLANETS.map(planet => (
+              <tr key={planet}>
+                <th scope="row">{planet === 'NorthNode' ? 'North Node' : planet}</th>
+                {DIMENSIONS.map(dim => {
+                  const value = PLANET_BASE_AFFINITY[planet][dim] ?? 0;
+                  return <td className="num" key={dim}>{value > 0 ? '+' : ''}{value}</td>;
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mys-mono-table-wrap" tabIndex={0} role="region" aria-label="Angle multipliers by theme">
+        <table className="mys-mono-table">
+          <caption>Angle multipliers</caption>
+          <thead><tr>
+            <th scope="col">Angle</th>
+            {DIMENSIONS.map(dim => <th key={dim} scope="col" className="num">{dim}</th>)}
+          </tr></thead>
+          <tbody>
+            {ANGLES.map(angle => (
+              <tr key={angle}>
+                <th scope="row">{angle}</th>
+                {DIMENSIONS.map(dim => (
+                  <td key={dim} className="num">×{ANGLE_MULTIPLIERS[angle][dim].toFixed(2)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p>With Δ as the sum for a theme, the score starts at {BASELINE_SCORE} and flattens toward either end:</p>
+      <pre>{`Δ ≥ 0: ${BASELINE_SCORE} + (100 − ${BASELINE_SCORE}) × (1 − exp(−Δ / 38))
+Δ < 0: ${BASELINE_SCORE} − (${BASELINE_SCORE} − 5) × (1 − exp(Δ / 38))`}</pre>
+      <p>
+        The overall score starts with the rounded average of the five theme scores. Saturn,
+        Pluto or Mars within 120 km can subtract up to 28 points unless a Sun, Jupiter or Venus
+        line in that range carries at least as much weight as the strongest of the three.
+        An unopposed dominant Saturn, Pluto or Mars line under 90 km caps the result at 66.
+      </p>
+      <p>
+        For two people the blend is 70% of the mean plus 30% of the lower score, with up to
+        six extra points for a shared intersection. A city’s score spread across sampled times
+        is labeled high stability at 0–5 points, medium at 6–14 and time-sensitive at 15 or more.
+        Testing just one time cannot reveal uncertainty.
+      </p>
+    </details>
+  );
+}
+
+export function MethodologyPage(props: SeoPageProps = {}) {
+  return (
+    <div className="mys-mono-page mys-method" data-theme={props.theme}>
+      <style>{EDITORIAL_THEME_CSS + METHOD_CSS}</style>
       <main className="mys-mono-main">
         <article>
-          <header style={{ paddingBottom: '34px' }}>
-            <h1>Methodology, astronomy, and privacy</h1>
+          <header>
+            <h1>From a birth time to a line on the globe</h1>
             <p className="mys-mono-lead">
-              Every globe projection, line crossing, relocated house wheel, distance measurement,
-              and city score on MapYourStars is computed deterministically inside your browser from
-              published astronomical algorithms and open geographic datasets.
+              At the moment you were born, where on Earth was Venus rising? MapYourStars draws
+              the places that share that view. Geometry puts the line on the map. The meaning
+              you give it is a separate question.
             </p>
+            <p className="mys-method-note">
+              The readings are for entertainment and self-reflection. Neither a line nor a city
+              score predicts how a move, relationship or career will turn out.
+            </p>
+            <nav className="mys-mono-toc" aria-label="Methodology sections">
+              <a href="#clock-heading">Clock &amp; UTC</a>
+              <a href="#sky-heading">VSOP87 ephemeris</a>
+              <a href="#geometry-heading">Four angular lines</a>
+              <a href="#orb-heading">Distance &amp; orb</a>
+              <a href="#sources-heading">Sources &amp; privacy</a>
+            </nav>
           </header>
+          <MeridianExample />
 
-          {/* Section 1: Open Stack */}
-          <section className="mys-mono-section" aria-labelledby="stack-heading">
+          <section className="mys-mono-section" aria-labelledby="clock-heading">
             <div className="mys-mono-prose">
-              <h2 id="stack-heading">Open astronomical and geographic stack</h2>
+              <h2 id="clock-heading">Start with the clock, not the map</h2>
               <p>
-                MapYourStars separates geometric ephemeris calculations from editorial prose. Every
-                core calculation runs offline in JavaScript using permissively licensed libraries
-                and public cartographic datasets:
+                A birth record usually shows local time. The birthplace identifies a time zone,
+                and the browser uses its historical rules to convert the reading to Coordinated
+                Universal Time (UTC). Today’s offset might be wrong for that date. When daylight
+                saving time ends, the same hour can occur twice. The calculator flags repeated
+                and skipped times. Records before 1970 can be less reliable in some time zones.
+              </p>
+              <p>
+                Earth turns about 15° relative to the stars in an hour. Four minutes of uncertainty
+                can shift a meridian by roughly one degree. The body moves too, and a degree of
+                longitude covers less ground near the poles. If the record says “around noon,”
+                compare times on either side of noon with the date and birthplace held fixed.
+              </p>
+              <h3>What if the birth time is unknown?</h3>
+              <p>
+                A date alone cannot locate a personal line. Noon is an example, not a recovered
+                birth time. The engine’s unknown-time sensitivity check samples six local times
+                ({UNKNOWN_SAMPLE_HOURS.map(hour => `${String(hour).padStart(2, '0')}:00`).join(', ')}).
+                It can show how city scores vary, but it misses the hours between samples and
+                cannot identify the correct chart. Avoid interpreting a close crossing as exact.
               </p>
             </div>
+          </section>
 
-            <div className="mys-mono-table-wrap">
-              <table className="mys-mono-table">
-                <thead>
-                  <tr>
-                    <th>Layer</th>
-                    <th>Source / library</th>
-                    <th>License</th>
-                    <th>Role in MapYourStars</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>Planetary Ephemeris</td>
-                    <td>
-                      <code className="mys-mono-code">astronomy-engine</code> (VSOP87) + local
-                      Keplerian &amp; Meeus solvers
-                    </td>
-                    <td>MIT</td>
-                    <td>
-                      Apparent geocentric equatorial (RA, Dec) and tropical ecliptic coordinates,
-                      true obliquity, and Greenwich Apparent Sidereal Time (GAST) for all twelve
-                      bodies (48 planetary lines): ten classical and outer bodies via VSOP87,
-                      Chiron via J2000 Keplerian elements, and the True North Node via Meeus
-                      lunar-node perturbations.
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Birthplace Index</td>
-                    <td>
-                      GeoNames <code className="mys-mono-code">cities15000</code>
-                    </td>
-                    <td>CC BY 4.0</td>
-                    <td>
-                      {BIRTHPLACE_COUNT.toLocaleString()} verified global settlements with IANA
-                      timezones and WGS84 coordinates, plus quantized offline night-light clusters.
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Relocation Catalog</td>
-                    <td>Curated global destination atlas</td>
-                    <td>CC BY 4.0</td>
-                    <td>
-                      {CITY_COUNT.toLocaleString()} world cities tagged across six continents with
-                      curated iconic, creative, sanctuary, and hidden-gem tiers.
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Cartographic &amp; Planetarium Engine</td>
-                    <td>
-                      <code className="mys-mono-code">Three.js</code>, NASA Blue/Black Marble &amp;
-                      Natural Earth 110m
-                    </td>
-                    <td>MIT / Public Domain</td>
-                    <td>
-                      Bundled local planetary imagery and antimeridian-clean geometry rendered as a
-                      photorealistic 3D Earth and flat 2D Vellum Atlas with zero external tile or
-                      CDN calls.
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Historical Timezones</td>
-                    <td>
-                      Native <code className="mys-mono-code">Intl.DateTimeFormat</code>
-                    </td>
-                    <td>Runtime standard</td>
-                    <td>
-                      Iterative wall-clock-to-UTC inversion using your system IANA timezone
-                      database, explicitly flagging ambiguous and skipped DST hours.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+          <section className="mys-mono-section" id="stack-heading" aria-labelledby="sky-heading">
+            <div className="mys-mono-prose">
+              <h2 id="sky-heading">What VSOP87 contributes</h2>
+              <p>
+                <a href="https://github.com/cosinekitty/astronomy">Astronomy Engine</a> uses
+                selected terms from VSOP87, a mathematical model of planetary motion. Adding
+                periodic terms for a given time gives positions relative to the Sun. To find a
+                direction in our sky, the calculation also needs Earth’s position. A planet’s
+                longitude around the Sun is not a longitude on a world map.
+              </p>
+              <p>
+                The Moon has a separate lunar model, and Pluto uses a numerical model.
+                MapYourStars estimates Chiron’s orbit from Keplerian elements and calculates
+                the True North Node using lunar terms from Jean Meeus’s <em>Astronomical Algorithms</em>.
+                That node is where the Moon’s orbit crosses the ecliptic heading north, not
+                a visible body.
+              </p>
+              <p>
+                For each direction we need two coordinates for the date: right ascension (RA),
+                measured in hours around the celestial equator, and declination, measured in
+                degrees north or south of it. For the ten standard bodies the atlas uses one
+                reference observer at 0° latitude, 0° longitude and sea level rather than a
+                different observer in each city. This choice matters most for the nearby Moon.
+              </p>
             </div>
+          </section>
 
-            <div className="mys-mono-prose" style={{ marginTop: '26px' }}>
-              <h3>Timezone resolution and pre-1970 limits</h3>
+          <section className="mys-mono-section" id="formula-heading" aria-labelledby="geometry-heading">
+            <div className="mys-mono-prose">
+              <h2 id="geometry-heading">How a direction becomes four lines</h2>
+              <h3>Midheaven (MC) and Imum Coeli (IC)</h3>
               <p>
-                Local birth times pass through an explicit Daylight Saving Time verification step.
-                Fall-back clock transitions that occur twice set{' '}
-                <code className="mys-mono-code">isDstAmbiguous</code> and present both UTC offsets;
-                spring-forward skipped hours set{' '}
-                <code className="mys-mono-code">isDstNonExistent</code> and advance cleanly to the
-                post-transition offset.
+                Greenwich apparent sidereal time (GAST) tells us which right ascension crosses
+                the Greenwich meridian. Subtract GAST from the body’s RA and multiply by 15° per
+                hour. In the illustration, an RA of 10 hours and a GAST of 8 hours give an upper
+                crossing at 30° east. The opposite meridian, 180° away, is the IC at 150° west.
               </p>
               <p>
-                For birth years prior to <strong>1970</strong>, historical municipal offsets in
-                system IANA databases can be approximate. Whenever a chart predates 1970, the engine
-                flags <code className="mys-mono-code">isPre1970</code> and recommends checking the{' '}
-                <code className="mys-mono-code">±30m</code> sensitivity envelope.
+                The MC does not mean the body is directly overhead everywhere along the line.
+                It reaches the zenith only where the observer’s latitude also matches the
+                body’s declination.
               </p>
+              <h3>Ascendant (ASC or AC) and Descendant (DSC or DC)</h3>
+              <p>
+                Imagine an arrow pointing toward the body and another pointing straight up from
+                where you stand. When the arrows form a right angle, the body is on the ideal
+                horizon. On a spherical Earth these locations form a great circle. Its rising
+                half is ASC and its setting half is DSC. At some high latitudes a body may never
+                rise or set that day.
+              </p>
+              <p>
+                The flat atlas splits curves at ±180° longitude. A line can leave one edge and
+                continue on the other. The geometric horizon ignores hills, buildings and
+                atmospheric refraction. Do not use it for navigation or timing an observation.
+              </p>
+            </div>
+          </section>
 
-              <h3>Deterministic Chiron and True North Node calculation</h3>
+          <section className="mys-mono-section" aria-labelledby="orb-heading">
+            <div className="mys-mono-prose">
+              <h2 id="orb-heading">How close is close? Distance and orb</h2>
               <p>
-                To extend the classical ten-body VSOP87 atlas to <strong>48 planetary lines</strong>{' '}
-                (12 bodies × 4 angles) without any external server calls, MapYourStars runs two
-                transparent analytical solvers locally in JavaScript:
+                We measure the shortest angular distance to the correct half of the line, not
+                pixels on a screenshot. If the nearest point on the full circle belongs to the
+                other half, an endpoint is closer on the intended arc. Multiplying the angle in
+                radians by Earth’s mean radius ({EARTH_RADIUS_KM.toLocaleString('en-US', { maximumFractionDigits: 4 })} km)
+                gives the distance on the surface.
               </p>
-              <ul className="mys-mono-list">
-                <li>
-                  <strong>Chiron (J2000 Keplerian solver):</strong> integrates published JPL/MPC
-                  J2000 orbital elements (<code className="mys-mono-code">a = 13.698 AU</code>,{' '}
-                  <code className="mys-mono-code">e = 0.3792</code>,{' '}
-                  <code className="mys-mono-code">i = 6.931°</code>) by solving Kepler&rsquo;s
-                  equation <code className="mys-mono-code">M = E - e sin E</code>, subtracting
-                  Earth&rsquo;s heliocentric vector, and rotating geocentric ecliptic coordinates
-                  into apparent equatorial <code className="mys-mono-code">(RA, Dec)</code> via
-                  true obliquity.
-                </li>
-                <li>
-                  <strong>True North Node (Meeus Ch. 47):</strong> evaluates Jean Meeus&rsquo;s{' '}
-                  <em>Astronomical Algorithms</em> mean ascending lunar node longitude combined with
-                  periodic solar and lunar perturbation terms on the ecliptic plane (
-                  <code className="mys-mono-code">β = 0°</code>), then projects directly to apparent
-                  equatorial coordinates for unbroken meridian and horizon curves.
-                </li>
+              <p>
+                The <strong>orb</strong> is the distance range chosen for scoring, not an error
+                margin in the planet’s orbit. A raised cosine gives full weight on the line,
+                half at {ORB_MAX_KM / 2} km and zero at or beyond {ORB_MAX_KM} km.
+              </p>
+              <ul className="mys-orb-scale" aria-label="Distance and proximity weight">
+                {[0, 75, ORB_MAX_KM / 2, 275, ORB_MAX_KM].map(distance => {
+                  const weight = `${Math.round(orbWeight(distance, ORB_MAX_KM) * 100)}%`;
+                  return (
+                    <li key={distance}>
+                      <span>{distance} km</span>
+                      <i aria-hidden="true"><b style={{ width: weight }} /></i>
+                      <strong>{weight}</strong>
+                    </li>
+                  );
+                })}
               </ul>
+              <p>
+                Planet weights, angle multipliers and themes are editorial choices. A 50% weight
+                does not mean a 50% chance of finding work or meeting someone. Compare the{' '}
+                <a href="/embed/line-glossary/">planet line glossary</a> with the{' '}
+                <a href="/lines/">full index of 48 lines</a> to see how the same planet can
+                suggest different questions.
+              </p>
             </div>
+            <ScoringTables />
           </section>
 
-          {/* Section 2: V2 Astronomical Modules */}
-          <section className="mys-mono-section" aria-labelledby="v2-modules-heading">
+          <section className="mys-mono-section" aria-labelledby="sources-heading">
             <div className="mys-mono-prose">
-              <h2 id="v2-modules-heading">Extended astronomical layers</h2>
+              <h2 id="sources-heading">Sources, privacy and practical limits</h2>
               <p>
-                Beyond primary angular meridians and horizon curves, MapYourStars computes five
-                additional deterministic overlays locally in the browser:
+                The birthplace index adapts {BIRTHPLACE_COUNT.toLocaleString('en-US')} entries from{' '}
+                <a href="https://www.geonames.org/">GeoNames cities15000</a>. The relocation catalog
+                covers {rawCities.length} destinations. Both datasets use the{' '}
+                <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0 license</a>.
+                Astronomy Engine and Three.js are MIT-licensed. NASA Blue Marble and Black Marble
+                imagery and Natural Earth geography provide the visual context. Switching between
+                globe and flat map does not change the spherical distances.
               </p>
-            </div>
-
-            <div className="mys-mono-grid-2">
-              <div className="mys-mono-rule-item">
-                <h3>Birth-moment Solar Terminator</h3>
-                <p style={{ margin: 0, fontSize: '0.94rem' }}>
-                  Computes the Sun&rsquo;s subsolar latitude (declination) and longitude at birth
-                  UTC, tracing the exact great-circle twilight boundary and night hemisphere polygon
-                  split cleanly across the ±180° antimeridian.
-                </p>
-              </div>
-              <div className="mys-mono-rule-item">
-                <h3>Paran crossings</h3>
-                <p style={{ margin: 0, fontSize: '0.94rem' }}>
-                  Detects pairwise intersections across all computed planetary polylines on Earth,
-                  deduplicates near-coincident nodes, and exposes east–west latitude band matching
-                  within a selectable degree orb.
-                </p>
-              </div>
-              <div className="mys-mono-rule-item">
-                <h3>Relocated birth charts (Whole-Sign)</h3>
-                <p style={{ margin: 0, fontSize: '0.94rem' }}>
-                  Computes true tropical ecliptic longitudes alongside local Ascendant and
-                  Midheaven from local sidereal time and true obliquity, assigning all twelve bodies
-                  (including Chiron and the True North Node) to Whole-Sign houses and flagging
-                  angular 1st/4th/7th/10th placements.
-                </p>
-              </div>
-              <div className="mys-mono-rule-item">
-                <h3>Local Space &amp; 2027 transits</h3>
-                <p style={{ margin: 0, fontSize: '0.94rem' }}>
-                  Projects horizontal planetary azimuth bearings from your origin city as spherical
-                  geodesic rays, and separately computes slow-moving 2027 outer-planet angular lines
-                  for seasonal timing context.
-                </p>
-              </div>
-            </div>
-          </section>
-
-          {/* Section 3: Geometric Projection & Scoring Formulas */}
-          <section className="mys-mono-section" aria-labelledby="formula-heading">
-            <div className="mys-mono-prose">
-              <h2 id="formula-heading">Line geometry, orb attenuation, and five-dimension scoring</h2>
-              <p>
-                Every celestial body generates four polylines sampled across Earth&rsquo;s surface
-                and split cleanly at the ±180° antimeridian so no line wraps across the map canvas:
+              <p id="v2-modules-heading">
+                The same sky coordinates support the solar day–night boundary, line crossings
+                and relocated Whole-Sign charts. Local Space draws bearings from an origin,
+                while transit maps use a different instant. Check the layer, time zone and UTC
+                time first if two maps disagree.
               </p>
-            </div>
-
-            <div className="mys-meth-formula">
-{`Sub-planetary longitude (MC):  lon_MC = normalize((RA - GAST) × 15°)
-Opposite meridian (IC):        lon_IC = normalize(lon_MC + 180°)
-Rising horizon curve (ASC):    lon_ASC(lat) = normalize(lon_MC - acos(-tan(lat) × tan(dec)))
-Setting horizon curve (DSC):   lon_DSC(lat) = normalize(lon_MC + acos(-tan(lat) × tan(dec)))
-
-Raised-cosine orb weight:      w(d) = 0.5 × (1 + cos(π × d / ${ORB_MAX_KM}))   for 0 ≤ d < ${ORB_MAX_KM} km
-                               w(d) = 0                                   for d ≥ ${ORB_MAX_KM} km`}
-            </div>
-
-            <p className="mys-mono-muted" style={{ fontSize: '0.88rem' }}>
-              Live verification via <code className="mys-mono-code">orbWeight()</code>:{' '}
-              {sampleWeights.map((p) => `${p.d} km → ${p.w.toFixed(2)}`).join(' · ')}. Spherical
-              distances use Earth mean radius <code className="mys-mono-code">6,371.0088 km</code>.
-            </p>
-
-            <div className="mys-mono-prose" style={{ marginTop: '28px' }}>
-              <h3>Planet base affinities (at exact 0 km orb)</h3>
-            </div>
-
-            <div className="mys-mono-table-wrap">
-              <table className="mys-mono-table">
-                <thead>
-                  <tr>
-                    <th>Body</th>
-                    {DIMENSIONS.map((dim) => (
-                      <th key={dim} className="num">
-                        {dim}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {PLANETS.map((planet) => (
-                    <tr key={planet}>
-                      <td style={{ fontWeight: 500 }}>
-                        {PLANET_DISPLAY_NAMES[planet] ?? planet}
-                      </td>
-                      {DIMENSIONS.map((dim) => {
-                        const val = DOCUMENTED_PLANET_WEIGHTS[planet][dim];
-                        return (
-                          <td
-                            key={dim}
-                            className="num"
-                            style={{
-                              color:
-                                val < 0
-                                  ? 'var(--ed-negative)'
-                                  : val >= 20
-                                    ? 'var(--ed-accent)'
-                                    : 'var(--ed-ink)',
-                            }}
-                          >
-                            {val > 0 ? `+${val}` : val}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="mys-mono-prose" style={{ marginTop: '28px' }}>
-              <h3>Angle multipliers</h3>
-            </div>
-
-            <div className="mys-mono-table-wrap">
-              <table className="mys-mono-table">
-                <thead>
-                  <tr>
-                    <th>Angle</th>
-                    {DIMENSIONS.map((dim) => (
-                      <th key={dim} className="num">
-                        {dim}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {ANGLES.map((angle) => (
-                    <tr key={angle}>
-                      <td style={{ fontWeight: 500 }}>{angle}</td>
-                      {DIMENSIONS.map((dim) => (
-                        <td key={dim} className="num">
-                          ×{DOCUMENTED_ANGLE_MULTIPLIERS[angle][dim].toFixed(2)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="mys-meth-formula">
-{`Positive delta (Δ ≥ 0):  score = ${BASELINE_SCORE} + (100 - ${BASELINE_SCORE}) × (1 - e^(-Δ / 38))
-Negative delta (Δ < 0):  score = ${BASELINE_SCORE} - (${BASELINE_SCORE} - 5)   × (1 - e^( Δ / 38))
-Overall composite:       round((Career + Love + Wealth + Peace + Nomad) / 5)
-Couples blend:           0.70 × mean(A, B) + 0.30 × min(A, B) + mutual intersection bonus (≤ +6)`}
-            </div>
-
-            <ul className="mys-mono-list">
-              <li>
-                <strong>High stability:</strong> score spread across the tested window is{' '}
-                <code className="mys-mono-code">≤ 5</code> points.
-              </li>
-              <li>
-                <strong>Medium stability:</strong> score spread falls between{' '}
-                <code className="mys-mono-code">6</code> and{' '}
-                <code className="mys-mono-code">14</code> points.
-              </li>
-              <li>
-                <strong>Time-sensitive:</strong> score spread is{' '}
-                <code className="mys-mono-code">≥ 15</code> points—confirm birth time before
-                relying on tight crossings.
-              </li>
-            </ul>
-            <p className="mys-mono-muted" style={{ fontSize: '0.88rem' }}>
-              Modeling scope note: lines are computed on a spherical Earth without topographic
-              elevation or atmospheric refraction so every coordinate and score remains fully
-              auditable and reproducible.
-            </p>
-          </section>
-
-          {/* Section 4: Privacy */}
-          <section className="mys-mono-section" aria-labelledby="privacy-heading">
-            <div className="mys-mono-prose">
-              <h2 id="privacy-heading">Privacy and local-first architecture</h2>
-              <p>
-                All ephemeris computation, timezone resolution, birthplace search, relocated house
-                wheels, city scoring, and collectible 1080×1920 PNG poster rendering execute purely
-                inside your browser:
+              <p id="privacy-heading">
+                Chart calculations run in your browser. Saved places can remain on your device,
+                and a shared link may reveal chart information to its recipients. See the{' '}
+                <a href="/privacy/">privacy policy</a> for storage, analytics and checkout.
+                To report a discrepancy, email <a href="mailto:hello@mapyourstars.com">hello@mapyourstars.com</a>
+                {' '}with a fictional UTC example, body, angle and approximate location, not a birth certificate.
               </p>
-              <ul className="mys-mono-list">
-                <li>
-                  Your birth date, time, and coordinates are <strong>never sent to or saved in a
-                  server database</strong>.
-                </li>
-                <li>
-                  Poster exports include a privacy toggle (<strong>enabled by default</strong>) to
-                  omit your birth date and exact birth time from shareable artwork.
-                </li>
-                <li>
-                  Personal Life Map entries persist strictly in your browser&rsquo;s{' '}
-                  <code className="mys-mono-code">localStorage</code> and can be cleared anytime.
-                </li>
-                <li>
-                  Partner comparison invite links carry parameters strictly inside the client-side
-                  URL hash fragment (<code className="mys-mono-code">#sync=…</code>), never sent to
-                  application servers.
-                </li>
-              </ul>
-            </div>
-          </section>
-
-          {/* Section 5: IP & Compliance */}
-          <section className="mys-mono-section" aria-labelledby="compliance-heading">
-            <div className="mys-mono-prose">
-              <h2 id="compliance-heading">Intellectual property and compliance notice</h2>
-              <p>
-                MapYourStars is an independent software publication and is not affiliated with or
-                endorsed by any third-party commercial astrology service or legacy cartography
-                brand. All visual editions, cartographic diagrams, relocated wheel illustrations,
-                editorial essays, and destination notes are original works created for this site.
-              </p>
-              <p>
-                All outputs are offered strictly for{' '}
-                <strong>cultural self-reflection, historical astronomy appreciation, and creative
-                exploration</strong>. They do not constitute legal, immigration, medical,
-                psychological, career, or financial advice, and carry no guarantee of personal
-                outcomes.
+              <p id="compliance-heading">
+                MapYourStars is an independent publication. Its developer sets the scoring weights;
+                no third-party astrology service endorses the atlas. Readings are not scientifically
+                validated predictions or legal, immigration, medical, psychological, career or
+                financial advice. For a move, check visas, housing, health care and your own
+                experience of the place rather than relying on a score.
               </p>
             </div>
           </section>
-
           <div className="mys-mono-cta">
-            <div style={{ maxWidth: '48ch' }}>
-              <h2 style={{ fontSize: '1.65rem', marginBottom: '6px' }}>
-                Inspect the live engine yourself
-              </h2>
-              <p className="mys-mono-muted" style={{ margin: 0, fontSize: '0.94rem' }}>
-                Open the printable sample dossier or launch the interactive 3D globe directly in
-                your browser.
-              </p>
+            <div className="mys-method-cta-copy">
+              <h2>Inspect these equations on your own chart</h2>
+              <p>Compute all 48 planetary lines locally in your browser or preview a finished relocation monograph.</p>
             </div>
-            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-              <a
-                href="/sample-report/"
-                className="mys-mono-btn-ghost"
-                style={{ padding: '11px 20px' }}
-                onClick={(e) => handleEditorialRoute('/sample-report', props, e)}
-              >
-                View Sample Report
-              </a>
-              <button
-                type="button"
-                className="mys-mono-btn-primary"
-                onClick={() => handleEditorialRoute('/', props)}
-              >
-                Open the interactive atlas
-              </button>
+            <div className="mys-method-cta-actions">
+              <a href="/sample-report/" className="mys-mono-btn-ghost"
+                onClick={e => handleEditorialRoute('/sample-report', props, e)}>View sample report</a>
+              <a href="/" className="mys-mono-btn-primary"
+                onClick={e => handleEditorialRoute('/', props, e)}>Open the interactive atlas</a>
             </div>
           </div>
         </article>
       </main>
-
       <footer className="mys-mono-footer">
-<div style={{display:"flex",gap:"1rem",flexWrap:"wrap"}}><a href="/terms/">Terms &amp; refunds</a> <a href="/privacy/">Privacy</a> <a href="mailto:hello@mapyourstars.com">Support</a></div>
-        <span>
-          © {new Date().getFullYear()} MapYourStars · Built on open astronomy and open geo data.
-        </span>
-        <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
-          <a
-            href="/how-to-read-astrocartography-map/"
-            onClick={(e) => handleEditorialRoute('/how-to-read-astrocartography-map', props, e)}
-          >
-            Reading Guide
-          </a>
-          <a
-            href="/sample-report/"
-            onClick={(e) => handleEditorialRoute('/sample-report', props, e)}
-          >
-            Sample Report
-          </a>
-          <a href="/" onClick={(e) => handleEditorialRoute('/', props, e)}>
-            Interactive Atlas
-          </a>
-        </div>
+        <span>© {new Date().getFullYear()} MapYourStars</span>
+        <a href="/how-to-read-astrocartography-map/"
+          onClick={e => handleEditorialRoute('/how-to-read-astrocartography-map', props, e)}>Reading guide</a>
+        <a href="/terms/">Terms &amp; refunds</a>
+        <a href="/privacy/">Privacy</a>
+        <a href="mailto:hello@mapyourstars.com">Support</a>
       </footer>
     </div>
   );

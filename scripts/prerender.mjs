@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -133,6 +134,38 @@ function buildSitemapXml(routes) {
   return lines.join('\n');
 }
 
+// Keep clipboard access on the publisher page and framing on the card only.
+// Hash the built documents after HTML newline normalization; replace the atlas CSP.
+function writeGlossaryHeaders() {
+  writeDocumentHeaders('/embed/line-glossary/', {
+    frames: "frame-ancestors *; sandbox allow-scripts; frame-src 'none'",
+    clipboard: '()', robots: 'noindex, nofollow',
+  });
+  writeDocumentHeaders('/widgets/line-glossary/', {
+    frames: "frame-ancestors 'none'; frame-src 'self'",
+    clipboard: '(self)', robots: 'noindex, follow',
+  });
+}
+
+function writeDocumentHeaders(route, { frames, clipboard, robots }) {
+  const html = fs.readFileSync(path.join(DIST_DIR, route, 'index.html'), 'utf8').replace(/\r\n?/g, '\n');
+  const hash = (tag) => {
+    const matches = [...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'g'))];
+    if (matches.length !== 1) throw new Error(`Expected one inline ${tag} in ${route}`);
+    return `'sha256-${createHash('sha256').update(matches[0][1]).digest('base64')}'`;
+  };
+  fs.appendFileSync(path.join(DIST_DIR, '_headers'), `
+${route}
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; ${frames}; script-src ${hash('script')}; style-src ${hash('style')}; connect-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), clipboard-read=(), clipboard-write=${clipboard}
+  X-Robots-Tag: ${robots}
+  Cache-Control: public, max-age=300
+`);
+}
+
 function scanDistForForbiddenFiles(dir) {
   const forbidden = [];
   const stack = [dir];
@@ -214,7 +247,7 @@ async function main() {
     fs.writeFileSync(outPath, finalHtml, 'utf8');
 
     // Per-route strict checks
-    const hasH1 = /<h1[\s>][\s\S]*?<\/h1>/i.test(finalHtml);
+    const hasH1 = (finalHtml.match(/<h1[\s>]/gi) ?? []).length === 1;
     const hasTitle = finalHtml.includes(`<title>${escapeHtml(meta.title)}</title>`);
     const hasCanonical = finalHtml.includes(`rel="canonical" href="${escapeAttr(canonicalHref)}"`);
     const schemaCount = (finalHtml.match(/type="application\/ld\+json"/gi) ?? []).length;
@@ -225,11 +258,7 @@ async function main() {
     if (route.path === '/' && !finalHtml.includes('data-app-styles')) {
       errors.push('Home page is missing its stylesheet hint');
     }
-    if (!hasH1) errors.push(`${route.path}: missing <h1>`);
-    if ((route.kind === 'help' || route.kind === 'for-digital-nomads') &&
-        finalHtml.match(/<h1[\s>]/gi)?.length !== 1) {
-      errors.push(`${route.path}: expected exactly one source <h1>`);
-    }
+    if (!hasH1) errors.push(`${route.path}: expected exactly one <h1>`);
     if (!hasTitle) errors.push(`${route.path}: missing expected <title>`);
     if (!hasCanonical) errors.push(`${route.path}: missing canonical ${canonicalHref}`);
     if (schemaCount < 1) errors.push(`${route.path}: missing application/ld+json`);
@@ -283,7 +312,7 @@ async function main() {
   }
 
   // Only fingerprinted bundles are immutable. Never cache a missing asset as JS.
-  // Use a minimal asset-specific 404 in addition to the public not-found page.
+  // All public routes have their own HTML. Keep a separate 404 for missing chunks.
   const assetDir = path.join(DIST_DIR, 'assets');
   const bundles = fs.readdirSync(assetDir).filter((file) => /\.(js|css)$/.test(file)).sort();
   fs.writeFileSync(path.join(assetDir, '404.html'), '<!doctype html><title>Asset not found</title>Asset not found\n');
@@ -318,6 +347,8 @@ async function main() {
       errors.push(`${pathname}: expected a local 1200x630 PNG`);
     }
   }
+
+  writeGlossaryHeaders();
 
   // Verify required Cloudflare Pages public artifacts remain intact
   if (fs.existsSync(path.join(DIST_DIR, '_redirects'))) errors.push('Unexpected dist/_redirects');

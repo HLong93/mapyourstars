@@ -1,0 +1,29 @@
+import type { AppRoute } from '../components/TopBar';
+
+// Keep the large SEO manifest out of the initial client bundle. A test checks parity.
+export const TOOL_SLUG_SET: ReadonlySet<string> = new Set([
+  'relocation-chart-calculator',
+  'birthday-solar-return-map',
+  'astrocartography-for-love',
+  'couples-astrocartography',
+  'best-places-to-live-astrology',
+]);
+
+export const APP_ROUTES: ReadonlySet<string> = new Set([
+  '/', '/how-to-read-astrocartography-map', '/sample-report', '/compare-cities', '/methodology',
+  '/help', '/for-digital-nomads',
+  '/lines', '/lines/sun-line', '/lines/moon-line', '/lines/mercury-line',
+  '/lines/venus-line', '/lines/mars-line', '/lines/jupiter-line', '/lines/saturn-line',
+  '/lines/uranus-line', '/lines/neptune-line', '/lines/pluto-line', '/lines/chiron-line',
+  '/lines/north-node-line', '/celebrities', '/celebrities/taylor-swift',
+  '/celebrities/albert-einstein', '/celebrities/princess-diana', '/celebrities/frida-kahlo',
+  ...Array.from(TOOL_SLUG_SET, slug => `/${slug}`),
+]);
+
+/** A non-match belongs to the browser (static document, asset or real 404). */
+export function parseRoute(href: string): AppRoute | null {
+  if (!href.startsWith('/') || href.startsWith('//') || href.includes('#')) return null;
+  const path = href.split('?', 1)[0];
+  const normalized = path === '/' ? path : path.replace(/\/$/, '');
+  return APP_ROUTES.has(normalized) ? normalized as AppRoute : null;
+}
