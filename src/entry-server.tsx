@@ -22,6 +22,7 @@ import { LinesHubPage } from './pages/LinesHubPage';
 import { PlanetLineGuidePage } from './pages/PlanetLineGuidePage';
 import { ToolLandingPage } from './pages/ToolLandingPage';
 import CompareCitiesPage from './pages/CompareCitiesPage';
+import { CityPairPage } from './pages/CityPairPage';
 import { CelebritiesHubPage } from './pages/CelebritiesHubPage';
 import { CelebrityStoryPage } from './pages/CelebrityStoryPage';
 
@@ -366,6 +367,8 @@ function renderRouteComponent(meta: RouteMeta) {
     case 'tool-landing':
       if (meta.toolSlug === 'compare-cities') return <CompareCitiesPage />;
       return <ToolLandingPage toolSlug={meta.toolSlug} theme="nocturne" />;
+    case 'city-pair':
+      return <CityPairPage slug={meta.cityPairSlug!} theme="nocturne" />;
     case 'celebrities-hub':
       return <CelebritiesHubPage theme="nocturne" />;
     case 'celebrity-story':

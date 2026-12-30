@@ -870,6 +870,78 @@
   padding-bottom: 16px;
 }
 
+/* Explore City Pairs Section (between results disclaimer and Personal offer) */
+.cc-pairs {
+  margin: 0 0 28px;
+  padding: 22px 26px;
+  border: 1px solid var(--border-brass);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+
+.cc-pairs__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-hairline);
+  margin-bottom: 16px;
+}
+
+.cc-pairs__head h2 {
+  font-size: clamp(21px, 2.2vw, 26px);
+}
+
+.cc-pairs__head p {
+  font-size: 13.5px;
+  color: var(--ink-muted);
+  max-width: 58ch;
+}
+
+.cc-pairs__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+
+.cc-pair-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cc-pair-item__title {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 500;
+  color: var(--ink-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--border-brass-strong);
+  text-underline-offset: 4px;
+}
+
+.cc-pair-item__meta {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.cc-pair-item__sample {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  width: fit-content;
+  font-size: 13.5px;
+  color: var(--brass);
+  text-underline-offset: 3px;
+}
+
 /* Disclaimer & Editorial Offer Plate */
 .cc .cc-disclaimer {
   margin: 22px auto 34px;
@@ -986,6 +1058,8 @@
 @media (max-width: 860px) {
   .cc { max-width: 660px; }
   .cc-grid { grid-template-columns: minmax(0, 1fr); }
+  .cc-pairs { padding: 18px 20px; }
+  .cc-pairs__list { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .cc-intro { padding: 24px 0 20px; }
   .cc-lead { font-size: 17px; }
   .cc-offer { display: block; padding: 24px; }

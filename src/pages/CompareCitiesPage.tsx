@@ -1,9 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, Compass, Lock, Sparkles } from 'lucide-react';
 import { BirthplaceSearch, type SelectedBirthplace } from '../components/BirthplaceSearch';
+import { CITY_PAIRS, getCityPairFromSearch } from '../data/cityPairs';
 import rawCities from '../data/relocationCities.json';
 import { formatUtcOffset, type CityLocation, type TimezoneResolution } from '../engine';
 import { birthSky, pairError, resolveBirth, type Fold, type Comparison } from '../engine/twoCityScorer';
+import { usePersonalOffer } from '../lib/personalOffer';
 import { reportComparison } from '../lib/siteEvents';
 import { SITE_ORIGIN, TOOL_FAQS } from '../seo/routesManifest';
 import CityComparison from './CityComparison';
@@ -88,17 +90,30 @@ function SharePreview({ result, sample }: { result: Comparison; sample: boolean 
 }
 
 export default function CompareCitiesPage({ ownsReport = false }: { ownsReport?: boolean }) {
+  const offer = usePersonalOffer(ownsReport);
   const [birth, setBirth] = useState<typeof empty>(empty);
   const [selected, setSelected] = useState(false);
   const [sampleInput, setSampleInput] = useState(false);
   const [resetKey, setResetKey] = useState(0);
   const [foldTime, setFoldTime] = useState<TimezoneResolution | null>(null);
   const [fold, setFold] = useState<Fold>();
+  const [defaultPair, setDefaultPair] = useState<readonly [CityLocation, CityLocation]>(initialPair);
   const [a, setA] = useState<Destination>(initialPair[0]);
   const [b, setB] = useState<Destination>(initialPair[1]);
   const [sky, setSky] = useState<Sky | null>(sampleSky);
   const [error, setError] = useState<string | null>(() => sky ? null : unavailable);
   const output = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const matched = getCityPairFromSearch(window.location.search);
+    if (!matched) return;
+    const nextA = atlas.get(matched.aId);
+    const nextB = atlas.get(matched.bId);
+    if (!nextA || !nextB) return;
+    setDefaultPair([nextA, nextB]);
+    setA(nextA);
+    setB(nextB);
+  }, []);
   const pairIssue = a && b ? pairError(a, b) : 'Select both destinations to compare them.';
   const placeIssue = !!error && !selected && !!birth.birthDate && !!birth.birthTime;
   const compare = () => {
@@ -127,8 +142,8 @@ export default function CompareCitiesPage({ ownsReport = false }: { ownsReport?:
   function reset(useSample: boolean) {
     editBirth(useSample ? sample : empty, useSample);
     setResetKey(k => k + 1);
-    setA(initialPair[0]);
-    setB(initialPair[1]);
+    setA(defaultPair[0]);
+    setB(defaultPair[1]);
     if (useSample) {
       setSampleInput(true);
       const next = sampleSky();
@@ -228,16 +243,33 @@ export default function CompareCitiesPage({ ownsReport = false }: { ownsReport?:
           </div>}
         </section>
       </div>
-      <p className="cc-disclaimer">For entertainment and self-reflection only. These symbolic scores don’t predict income, relationships or safety. Check real costs, visas and local conditions before moving.</p>
+      <p className="cc-disclaimer">For entertainment and self-reflection only. These symbolic scores reflect planetary-line model weights rather than probabilities, and don’t predict income, relationships or safety. Check real costs, visas and local conditions before moving.</p>
+      <section className="cc-pairs" aria-labelledby="cc-pairs-heading">
+        <div className="cc-pairs__head">
+          <h2 id="cc-pairs-heading">Explore city pairs</h2>
+          <p>Read side-by-side clock and line notes for two relocation pairs, or inspect their Chapter IV sample tables.</p>
+        </div>
+        <div className="cc-pairs__list">
+          {CITY_PAIRS.map((pair) => (
+            <div key={pair.slug} className="cc-pair-item">
+              <a className="cc-pair-item__title" href={`${pair.path}/`}>{pair.h1}</a>
+              <p className="cc-pair-item__meta">{pair.pairLinkSummary}</p>
+              <a className="cc-pair-item__sample" href={`/sample-report/#${pair.sampleAnchor}`}>
+                Preview {pair.breadcrumbLabel} sample chapter
+              </a>
+            </div>
+          ))}
+        </div>
+      </section>
       <section className="cc-offer">
         <div>
-          <p className="cc-offer-kicker">Personal edition ({ownsReport ? 'already unlocked' : '$19 one-time'})</p>
+          <p className="cc-offer-kicker">{offer.badgeLabel}</p>
           <h2>Compare two places or explore your full map?</h2>
-          <p>Two-city comparisons are always free. The personal report ranks all 291 atlas cities worldwide and includes detailed line interpretations. Enter your birth details again in the atlas to get started.</p>
+          <p>Two-city comparisons across all four axes and 48 line distances are always free. The Personal report ranks all 291 atlas cities worldwide, includes detailed line interpretations, and formats a printable monograph via Print / Save as PDF. {offer.reenterNote}</p>
           <button type="button" className="inline-action" onClick={() => document.getElementById('cc-A')?.focus()}>Keep comparing for free</button>
         </div>
         <div className="cc-links">
-          <a className="btn btn--brass" href="/?intent=fresh-start">{ownsReport ? 'Open my report' : 'Start my personal map'}</a>
+          <a className="btn btn--brass" href={offer.ctaHref}>{offer.ctaLabel}</a>
           <a href="/sample-report/">See a sample report</a>
         </div>
       </section>

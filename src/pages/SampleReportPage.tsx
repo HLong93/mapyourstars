@@ -3,7 +3,6 @@ import { AlertTriangle, ArrowRight, CalendarClock, ShieldCheck, Sparkles } from 
 import {
   DIMENSIONS,
   ORB_MAX_KM,
-  compareCities,
   computeCautionCities,
   computeChartFromBirthInput,
   computeChartSignature,
@@ -15,7 +14,7 @@ import {
   formatUtcOffset,
   scoreCities,
 } from '../engine';
-import type { BirthInput, CityLocation, CityScoreResult } from '../engine';
+import type { CityLocation, CityScoreResult } from '../engine';
 import {
   PARCHMENT_PLANET_COLORS,
   PLANET_COLORS,
@@ -27,8 +26,15 @@ import {
   getRelocatedRisingShiftNarrative,
   getRelocatedSignNarrative,
 } from '../data/interpretations';
-import { CELEBRITY_PRESETS, PRESET_DISCLAIMER } from '../data/celebrityPresets';
+import { PRESET_DISCLAIMER } from '../data/celebrityPresets';
 import rawCities from '../data/relocationCities.json';
+import {
+  computeSampleChapterComparisons,
+  getSampleArchivePresets,
+  presetToSampleBirthInput,
+} from '../lib/sampleChapter';
+import { extractAuditRow } from '../lib/sampleChapterAudit';
+import { usePersonalOffer } from '../lib/personalOffer';
 import { RelocatedWheel } from '../components/RelocatedWheel';
 import {
   MonographAstrolabeCrest,
@@ -41,11 +47,7 @@ import '../styles/monograph.css';
 
 const ALL_CITIES = rawCities as CityLocation[];
 
-const SAMPLE_IDS = ['taylor-swift', 'albert-einstein'] as const;
-
-function findCity(id: string, fallback: CityLocation): CityLocation {
-  return ALL_CITIES.find((c) => c.id === id) ?? fallback;
-}
+const SAMPLE_HASH_TARGETS = new Set(['#personal', '#lisbon-vs-tokyo', '#tokyo-vs-new-york']);
 
 function formatCoord(lat: number, lon: number): string {
   return `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
@@ -57,16 +59,28 @@ function formatPlanetName(planet: keyof typeof PLANET_COLORS): string {
 
 export function SampleReportPage(props: SeoPageProps = {}) {
   const { theme } = props;
-  // The lazy client page replaces the pre-rendered fragment target.
+  const offer = usePersonalOffer();
+
+  // The lazy client page replaces the pre-rendered fragment target; restore deep-link position.
   useEffect(() => {
-    if (location.hash === '#personal') document.getElementById('personal')?.scrollIntoView();
+    let frame = 0;
+    function scrollToFragment() {
+      cancelAnimationFrame(frame);
+      if (!SAMPLE_HASH_TARGETS.has(window.location.hash)) return;
+      const targetId = window.location.hash.slice(1);
+      frame = requestAnimationFrame(() => {
+        document.getElementById(targetId)?.scrollIntoView({ block: 'start' });
+      });
+    }
+    scrollToFragment();
+    window.addEventListener('hashchange', scrollToFragment);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('hashchange', scrollToFragment);
+    };
   }, []);
-  const archiveSamples = useMemo(() => {
-    const matched = SAMPLE_IDS.map((id) =>
-      CELEBRITY_PRESETS.find((p) => p.id === id),
-    ).filter((p): p is (typeof CELEBRITY_PRESETS)[number] => Boolean(p));
-    return matched.length > 0 ? matched : [CELEBRITY_PRESETS[0]];
-  }, []);
+
+  const archiveSamples = useMemo(() => getSampleArchivePresets(), []);
 
   const [selectedId, setSelectedId] = useState<string>(archiveSamples[0].id);
 
@@ -76,15 +90,7 @@ export function SampleReportPage(props: SeoPageProps = {}) {
   );
 
   const report = useMemo(() => {
-    const birthInput: BirthInput = {
-      birthDate: preset.birthDate,
-      birthTime: preset.birthTime,
-      tz: preset.tz,
-      lat: preset.lat,
-      lon: preset.lon,
-      city: preset.city,
-      country: preset.country,
-    };
+    const birthInput = presetToSampleBirthInput(preset);
 
     const { timezone, lines } = computeChartFromBirthInput(birthInput);
     const ranked = scoreCities(lines, ALL_CITIES);
@@ -107,28 +113,23 @@ export function SampleReportPage(props: SeoPageProps = {}) {
     const cautionPreview = computeCautionCities(lines, ALL_CITIES, 3, topIds);
     const personalTransits = computePersonalTransits(birthInput, displayPool.slice(0, 10), 2026, 2027).slice(0, 4);
 
-    const lisbon = findCity('lisbon', displayPool[0].city);
-    const tokyo = findCity('tokyo', displayPool[1].city);
-    const newYork = findCity('new-york', displayPool[2].city);
-
-    const vsLisbonTokyo = compareCities(lines, lisbon, tokyo);
-    const vsTokyoNewYork = compareCities(lines, tokyo, newYork);
+    const chapterComparisons = computeSampleChapterComparisons(preset, lines);
 
     const sensitivity15 = computeTimeSensitivity(birthInput, ALL_CITIES, 15);
     const sensById = new Map(sensitivity15.cities.map((c) => [c.city.id, c]));
 
+    const pairCityIds = chapterComparisons.flatMap((item) => [item.cityA.id, item.cityB.id]);
     const verificationIds = Array.from(
       new Set([
         ...top3.map((r) => r.city.id),
-        lisbon.id,
-        tokyo.id,
-        newYork.id,
+        ...pairCityIds,
         ...displayPool.slice(3, 6).map((r) => r.city.id),
       ]),
     );
     const verificationRows = verificationIds
       .map((id) => sensById.get(id))
-      .filter((item): item is NonNullable<typeof item> => Boolean(item));
+      .filter((item): item is NonNullable<typeof item> => Boolean(item))
+      .map(extractAuditRow);
 
     return {
       birthInput,
@@ -144,8 +145,7 @@ export function SampleReportPage(props: SeoPageProps = {}) {
       top3,
       cautionPreview,
       personalTransits,
-      vsLisbonTokyo,
-      vsTokyoNewYork,
+      chapterComparisons,
       sensitivitySummary: sensitivity15.summary,
       verificationRows,
     };
@@ -643,66 +643,100 @@ export function SampleReportPage(props: SeoPageProps = {}) {
               </div>
             </header>
 
-            {[report.vsLisbonTokyo, report.vsTokyoNewYork].map((cmp) => (
-              <div
-                key={`${cmp.cityA.city.id}-${cmp.cityB.city.id}`}
-                style={{ marginBottom: 28, breakInside: 'avoid' }}
-              >
-                <h3 className="monograph-subhead" style={{ marginTop: 0 }}>
-                  {cmp.cityA.city.name} vs {cmp.cityB.city.name}
-                </h3>
-                <p className="monograph-prose" style={{ fontSize: '0.98rem', marginBottom: 10 }}>
-                  {cmp.summary.replace(/\bby 1 pts\b/g, 'by 1 pt')}
-                </p>
+            {report.chapterComparisons.map((item) => {
+              const cmp = item.comparison;
+              return (
+                <section
+                  key={item.pair.slug}
+                  id={item.pair.sampleAnchor}
+                  aria-labelledby={`sample-cmp-${item.pair.slug}`}
+                  style={{ marginBottom: 32, breakInside: 'avoid', scrollMarginTop: '90px' }}
+                >
+                  <h3
+                    id={`sample-cmp-${item.pair.slug}`}
+                    className="monograph-subhead"
+                    style={{ marginTop: 0 }}
+                  >
+                    {cmp.cityA.city.name} vs {cmp.cityB.city.name}
+                  </h3>
+                  <p className="monograph-prose" style={{ fontSize: '0.98rem', marginBottom: 10 }}>
+                    {item.formattedSummary}
+                  </p>
 
-                <div className="monograph-table-wrap">
-                  <table className="monograph-table">
-                    <thead>
-                      <tr>
-                        <th>Dimension</th>
-                        <th className="num">{cmp.cityA.city.name}</th>
-                        <th className="num">{cmp.cityB.city.name}</th>
-                        <th className="num">Delta (A − B)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {cmp.dimensionDiffs.map((row) => (
-                        <tr key={row.dimension}>
-                          <td>{row.dimension}</td>
-                          <td className="num">{row.scoreA}</td>
-                          <td className="num">{row.scoreB}</td>
-                          <td
-                            className="num"
-                            style={{
-                              color:
-                                row.delta > 0
-                                  ? 'var(--mg-positive)'
-                                  : row.delta < 0
-                                    ? 'var(--mg-caution)'
-                                    : 'var(--mg-muted)',
-                            }}
-                          >
-                            {row.delta > 0 ? `+${row.delta}` : row.delta}
+                  <div className="monograph-table-wrap">
+                    <table className="monograph-table monograph-table--compare">
+                      <thead>
+                        <tr>
+                          <th>Dimension</th>
+                          <th className="num">{cmp.cityA.city.name}</th>
+                          <th className="num">{cmp.cityB.city.name}</th>
+                          <th className="num">Delta (A − B)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {cmp.dimensionDiffs.map((row) => (
+                          <tr key={row.dimension}>
+                            <td>{row.dimension}</td>
+                            <td className="num">{row.scoreA}</td>
+                            <td className="num">{row.scoreB}</td>
+                            <td
+                              className="num"
+                              style={{
+                                color:
+                                  row.delta > 0
+                                    ? 'var(--mg-positive)'
+                                    : row.delta < 0
+                                      ? 'var(--mg-caution)'
+                                      : 'var(--mg-muted)',
+                              }}
+                            >
+                              {row.delta > 0 ? `+${row.delta}` : row.delta}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr>
+                          <td style={{ fontWeight: 600 }}>Composite overall</td>
+                          <td className="num" style={{ fontWeight: 600 }}>
+                            {cmp.cityA.overallScore}
+                          </td>
+                          <td className="num" style={{ fontWeight: 600 }}>
+                            {cmp.cityB.overallScore}
+                          </td>
+                          <td className="num" style={{ fontWeight: 600, color: 'var(--mg-bronze)' }}>
+                            {cmp.overallDelta > 0 ? `+${cmp.overallDelta}` : cmp.overallDelta}
                           </td>
                         </tr>
-                      ))}
-                      <tr>
-                        <td style={{ fontWeight: 600 }}>Composite overall</td>
-                        <td className="num" style={{ fontWeight: 600 }}>
-                          {cmp.cityA.overallScore}
-                        </td>
-                        <td className="num" style={{ fontWeight: 600 }}>
-                          {cmp.cityB.overallScore}
-                        </td>
-                        <td className="num" style={{ fontWeight: 600, color: 'var(--mg-bronze)' }}>
-                          {cmp.overallDelta > 0 ? `+${cmp.overallDelta}` : cmp.overallDelta}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div
+                    className="no-print"
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '10px 18px',
+                      marginTop: 12,
+                      fontFamily: 'var(--font-sans, sans-serif)',
+                      fontSize: '0.86rem',
+                    }}
+                  >
+                    <a
+                      href={`${item.pair.path}/`}
+                      style={{ color: 'var(--mg-bronze)', fontWeight: 600, textUnderlineOffset: '3px' }}
+                    >
+                      Read {cmp.cityA.city.name} vs {cmp.cityB.city.name} comparison guide
+                    </a>
+                    <a
+                      href={`/compare-cities/?pair=${item.pair.slug}`}
+                      style={{ color: 'var(--mg-ink-soft)', textUnderlineOffset: '3px' }}
+                    >
+                      Compare {cmp.cityA.city.name} and {cmp.cityB.city.name} free
+                    </a>
+                  </div>
+                </section>
+              );
+            })}
 
             {/* ±15m Birth-Time Stability Verification Table */}
             <h3 className="monograph-subhead">Birth-Time Stability Verification (±15 minutes)</h3>
@@ -729,33 +763,28 @@ export function SampleReportPage(props: SeoPageProps = {}) {
                   </tr>
                 </thead>
                 <tbody>
-                  {report.verificationRows.map((row) => {
-                    const minus = row.sampleScores.find((s) => s.label === '-15m')?.overallScore;
-                    const nom = row.sampleScores.find((s) => s.label === 'Nominal')?.overallScore;
-                    const plus = row.sampleScores.find((s) => s.label === '+15m')?.overallScore;
-                    return (
-                      <tr key={row.city.id}>
-                        <td>
-                          <strong>{row.city.name}</strong>,{' '}
-                          <span style={{ color: 'var(--mg-muted)' }}>{row.city.country}</span>
-                        </td>
-                        <td className="num">#{row.primaryRank}</td>
-                        <td className="num">{minus ?? '—'}</td>
-                        <td className="num" style={{ fontWeight: 600 }}>
-                          {nom ?? row.primaryScore}
-                        </td>
-                        <td className="num">{plus ?? '—'}</td>
-                        <td className="num">
-                          {row.scoreSpread} {row.scoreSpread === 1 ? 'pt' : 'pts'}
-                        </td>
-                        <td>
-                          <span className={`monograph-pill monograph-pill--${row.stability}`}>
-                            {row.stability}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {report.verificationRows.map((row) => (
+                    <tr key={row.cityId}>
+                      <td>
+                        <strong>{row.cityName}</strong>,{' '}
+                        <span style={{ color: 'var(--mg-muted)' }}>{row.country}</span>
+                      </td>
+                      <td className="num">#{row.primaryRank}</td>
+                      <td className="num">{row.minus15 ?? '—'}</td>
+                      <td className="num" style={{ fontWeight: 600 }}>
+                        {row.nominal}
+                      </td>
+                      <td className="num">{row.plus15 ?? '—'}</td>
+                      <td className="num">
+                        {row.scoreSpread} {row.scoreSpread === 1 ? 'pt' : 'pts'}
+                      </td>
+                      <td>
+                        <span className={`monograph-pill monograph-pill--${row.stability}`}>
+                          {row.stability}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -763,22 +792,66 @@ export function SampleReportPage(props: SeoPageProps = {}) {
             {/* Complete Edition Scope & Archival Colophon */}
             <aside id="personal" style={{ scrollMarginTop: '90px' }} className="monograph-colophon" aria-label="Full monograph scope and disclaimer">
               <h3>Complete 30-Page Monograph Scope &amp; Cultural Self-Reflection Notice</h3>
+              <p style={{ margin: '0 0 8px', fontWeight: 600, color: 'var(--mg-bronze)' }}>
+                {offer.badgeLabel}
+              </p>
               <p style={{ margin: '0 0 10px' }}>
                 Every personal sky includes a complimentary full-fidelity <strong>Chapter I</strong>{' '}
-                monograph preview. Commissioning the complete one-time digital edition (
-                <strong>$19 Personal</strong> / <strong>$29 Couples &amp; Shared Horizons</strong>,
-                no subscription, <a href="/terms/">refund terms</a>) includes all 20 Power Cities,
-                10 Crucible Avoidance Zones, your personal 2026–2027 Transit Calendar, ±15m
-                Stability Audit Table and A4 print-to-PDF export. The birthday chapter is an
-                optional $7 add-on. Calculations run in your browser across 48 planetary lines (
+                monograph preview and free two-city comparisons across all 48 planetary lines.{' '}
+                {offer.status === 'standard' ? (
+                  <>
+                    Commissioning the complete one-time digital edition (
+                    <strong>$19 Personal</strong> / <strong>$29 Couples &amp; Shared Horizons</strong>,
+                    no subscription, <a href="/terms/">refund terms</a>)
+                  </>
+                ) : offer.status === 'non-standard' && offer.priceDisplay ? (
+                  <>
+                    Commissioning the complete one-time digital edition (
+                    <strong>{offer.priceDisplay} Personal</strong>, no subscription,{' '}
+                    <a href="/terms/">refund terms</a>)
+                  </>
+                ) : offer.status === 'owned' ? (
+                  <>
+                    Your unlocked digital edition (<a href="/terms/">terms</a>)
+                  </>
+                ) : (
+                  <>
+                    The optional one-time Personal digital edition (<a href="/terms/">refund terms</a>)
+                  </>
+                )}{' '}
+                includes all 20 Power Cities, 10 Crucible Avoidance Zones, your personal 2026–2027
+                Transit Calendar, ±15m Stability Audit Table and browser Print / Save as PDF layout.
+                The birthday chapter is an optional $7 add-on. Calculations run in your browser
+                across 48 planetary lines (
                 {ZODIAC_GLYPHS[report.leadDiff.relocatedChart.ascSign]} Tropical · Whole Sign).
               </p>
-              <p style={{ margin: 0 }}>
+              <p style={{ margin: '0 0 12px' }}>
                 MapYourStars pairs deterministic VSOP87, Keplerian Chiron, and Meeus lunar-node
                 projections with original editorial commentary strictly for cultural
                 self-reflection, creative exploration, and travel inspiration. It does not
                 constitute immigration, legal, medical, psychological, career, or financial advice.
               </p>
+              <div
+                className="no-print"
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: '10px 16px',
+                  fontFamily: 'var(--font-sans, sans-serif)',
+                  fontSize: '0.86rem',
+                }}
+              >
+                <a className="monograph-btn monograph-btn--bronze" href={offer.ctaHref}>
+                  {offer.ctaLabel}
+                </a>
+                <a
+                  href="/compare-cities/"
+                  style={{ color: 'var(--mg-bronze)', fontWeight: 600, textUnderlineOffset: '3px' }}
+                >
+                  Keep comparing for free
+                </a>
+              </div>
             </aside>
           </section>
 

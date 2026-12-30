@@ -1425,6 +1425,27 @@
     border-radius: 16px;
     justify-content: center;
   }
+  .monograph-table--compare th {
+    white-space: normal;
+    letter-spacing: 0.02em;
+    font-size: 0.67rem;
+    padding: 8px 6px 8px 0;
+    line-height: 1.3;
+  }
+  .monograph-table--compare td {
+    padding: 9px 6px 9px 0;
+    font-size: 0.8rem;
+  }
+  .monograph-table--compare th.num,
+  .monograph-table--compare td.num {
+    padding-left: 4px;
+    padding-right: 6px;
+    font-size: 0.76rem;
+  }
+  .monograph-table--compare th.num:last-child,
+  .monograph-table--compare td.num:last-child {
+    padding-right: 0;
+  }
 }
 
 /* ============================================================================

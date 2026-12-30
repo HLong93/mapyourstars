@@ -1,6 +1,7 @@
 import {useBilling, refreshBilling} from './billing';
 import {saveDraft, updateDraft, forgetDraft} from './lib/handoff';
 import { parseRoute, TOOL_SLUG_SET } from './lib/appRoute';
+import { getCityPairByPath, getWhitelistedPairQuery } from './data/cityPairs';
 import {loadEdition, validBirth, type EditionDraft} from './lib/edition';
 import {
   lazy,
@@ -142,6 +143,7 @@ const LinesHubPage = lazy(() => import('./pages/LinesHubPage'));
 const PlanetLineGuidePage = lazy(() => import('./pages/PlanetLineGuidePage'));
 const ToolLandingPage = lazy(() => import('./pages/ToolLandingPage'));
 const CompareCitiesPage = lazy(() => import('./pages/CompareCitiesPage'));
+const CityPairPage = lazy(() => import('./pages/CityPairPage'));
 const CelebritiesHubPage = lazy(() => import('./pages/CelebritiesHubPage'));
 const CelebrityStoryPage = lazy(() => import('./pages/CelebrityStoryPage'));
 
@@ -740,9 +742,11 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
       const publicPath = parsed === '/' ? parsed : parsed + '/';
       const fullUrl = publicPath + search;
       // Isolate the calculator from replay sessions and restore normal consent handling on exit.
+      // Forward only a whitelisted ?pair= slug when entering /compare-cities/ so unverified params never pass.
       const comparing = parsed === '/compare-cities';
       if (comparing !== (parseRoute(window.location.pathname) === '/compare-cities')) {
-        window.location.assign(comparing ? publicPath : fullUrl);
+        const compareTarget = publicPath + getWhitelistedPairQuery(search);
+        window.location.assign(comparing ? compareTarget : fullUrl);
         return true;
       }
       if (typeof window !== 'undefined' && `${window.location.pathname}${window.location.search}` !== fullUrl) {
@@ -2397,6 +2401,24 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
               />
             )}
             {route === '/compare-cities' && <CompareCitiesPage ownsReport={billing.access.includes('personal')} />}
+            {route.startsWith('/compare-cities/') && (() => {
+              const pair = getCityPairByPath(route);
+              return pair ? (
+                <CityPairPage
+                  slug={pair.slug}
+                  onLaunchMap={() => {
+                    setAtlasMode('studio');
+                    navigate('/');
+                  }}
+                  onBackToAtlas={() => {
+                    setAtlasMode('studio');
+                    navigate('/');
+                  }}
+                  onNavigate={(r) => navigate(r)}
+                  theme={theme}
+                />
+              ) : null;
+            })()}
             {TOOL_SLUG_SET.has(route.slice(1)) && (
               <ToolLandingPage
                 toolSlug={route.slice(1) as

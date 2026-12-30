@@ -1,0 +1,333 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import {
+  CITY_PAIRS,
+  HERO_FIRST_ANSWER,
+  REFERENCE_CLOCK_UTC,
+  formatCityClockSnapshot,
+  getCityPair,
+  getCityPairFromSearch,
+  getWhitelistedPairQuery,
+  resolvePairCities,
+} from '../src/data/cityPairs';
+import { PRESET_DISCLAIMER } from '../src/data/celebrityPresets';
+import { renderRoute } from '../src/entry-server';
+import { APP_ROUTES, parseRoute } from '../src/lib/appRoute';
+import {
+  FALLBACK_PERSONAL_LABEL,
+  OWNED_PERSONAL_LABEL,
+  STANDARD_PERSONAL_LABEL,
+  resolvePersonalOffer,
+} from '../src/lib/personalOffer';
+import {
+  SAMPLE_CHAPTER_BADGE,
+  computeSampleChapterPair,
+  getSampleArchivePresets,
+} from '../src/lib/sampleChapter';
+import { computeSamplePairAudit } from '../src/lib/sampleChapterAudit';
+import { CityPairPage } from '../src/pages/CityPairPage';
+import { getRouteMeta, SITE_ORIGIN } from '../src/seo/routesManifest';
+
+describe('city-pair whitelist and Intl reference clocks', () => {
+  it('registers only lisbon-vs-tokyo and tokyo-vs-new-york in exact order', () => {
+    expect(CITY_PAIRS.map((p) => [p.slug, p.aId, p.bId, p.sampleAnchor])).toEqual([
+      ['lisbon-vs-tokyo', 'lisbon', 'tokyo', 'lisbon-vs-tokyo'],
+      ['tokyo-vs-new-york', 'tokyo', 'new-york', 'tokyo-vs-new-york'],
+    ]);
+
+    for (const pair of CITY_PAIRS) {
+      expect(APP_ROUTES.has(pair.path)).toBe(true);
+      expect(parseRoute(`${pair.path}/`)).toBe(pair.path);
+      expect(getCityPair(pair.slug)).toBe(pair);
+      expect(getCityPairFromSearch(`?pair=${pair.slug}`)).toBe(pair);
+      expect(getWhitelistedPairQuery(`?pair=${pair.slug}&utm_source=test`)).toBe(`?pair=${pair.slug}`);
+    }
+  });
+
+  it('rejects reversed, same-city, and unknown pair slugs everywhere', () => {
+    const invalidSlugs = [
+      'tokyo-vs-lisbon',
+      'new-york-vs-tokyo',
+      'lisbon-vs-lisbon',
+      'tokyo-vs-tokyo',
+      'london-vs-paris',
+      'lisbon/tokyo',
+      '',
+    ];
+    for (const bad of invalidSlugs) {
+      expect(getCityPair(bad)).toBeUndefined();
+      expect(getCityPairFromSearch(`?pair=${encodeURIComponent(bad)}`)).toBeUndefined();
+      expect(getWhitelistedPairQuery(`?pair=${encodeURIComponent(bad)}`)).toBe('');
+      const path = `/compare-cities/${bad}/`;
+      if (bad) {
+        expect(parseRoute(path)).toBeNull();
+        expect(getRouteMeta(path)).toBeUndefined();
+        expect(() => renderRoute(path)).toThrow('Unknown prerender route');
+      }
+    }
+  });
+
+  it('formats 2027-01-15 15:00 UTC via Intl with explicit dates for Lisbon, Tokyo, and New York', () => {
+    const lisbon = formatCityClockSnapshot('Europe/Lisbon', REFERENCE_CLOCK_UTC);
+    const tokyo = formatCityClockSnapshot('Asia/Tokyo', REFERENCE_CLOCK_UTC);
+    const newYork = formatCityClockSnapshot('America/New_York', REFERENCE_CLOCK_UTC);
+
+    expect(lisbon.timeLabel).toBe('15:00');
+    expect(lisbon.dateLabel).toBe('15 Jan 2027');
+
+    expect(tokyo.timeLabel).toBe('00:00');
+    expect(tokyo.dateLabel).toBe('16 Jan 2027');
+
+    expect(newYork.timeLabel).toBe('10:00');
+    expect(newYork.dateLabel).toBe('15 Jan 2027');
+  });
+});
+
+describe('city-pair SSR contract, copy, and structured data', () => {
+  it.each(CITY_PAIRS)('renders %s with required headings, links, clocks, and WebPage + BreadcrumbList only', (pair) => {
+    const { html, meta } = renderRoute(`${pair.path}/`);
+    const { cityA, cityB } = resolvePairCities(pair);
+
+    expect(meta.canonical).toBe(`${SITE_ORIGIN}${pair.path}/`);
+    expect(meta.title).toBe(`${pair.h1}: A Relocation Comparison | MapYourStars`);
+    expect(meta.title.length).toBeGreaterThanOrEqual(15);
+    expect(meta.title.length).toBeLessThanOrEqual(80);
+    expect(meta.description.length).toBeGreaterThanOrEqual(50);
+    expect(meta.description.length).toBeLessThanOrEqual(165);
+
+    // Exact schema types: BreadcrumbList + WebPage, zero Offer or Rating
+    expect(meta.jsonLd.map((s) => s['@type']).sort()).toEqual(['BreadcrumbList', 'WebPage']);
+    const serializedSchema = JSON.stringify(meta.jsonLd);
+    expect(serializedSchema).not.toMatch(/"Offer"|"offers"|"Product"|"AggregateRating"|"Rating"/i);
+    const breadcrumb = meta.jsonLd.find((s) => s['@type'] === 'BreadcrumbList') as {
+      itemListElement: { position: number; name: string; item: string }[];
+    };
+    expect(breadcrumb.itemListElement).toEqual([
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_ORIGIN}/` },
+      { '@type': 'ListItem', position: 2, name: 'Compare two cities', item: `${SITE_ORIGIN}/compare-cities/` },
+      { '@type': 'ListItem', position: 3, name: pair.breadcrumbLabel, item: `${SITE_ORIGIN}${pair.path}/` },
+    ]);
+
+    // Exact single H1 and exact H2 sequence
+    expect(html.match(/<h1[\s>]/g)).toHaveLength(1);
+    expect(html).toContain(`<h1>${pair.h1}</h1>`);
+    const h2s = [...html.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => m[1].trim());
+    expect(h2s).toEqual([
+      'What changes between these cities?',
+      'How to read the lines',
+      'Preview the city chapter',
+      'What to check before moving',
+    ]);
+
+    // Above-the-fold copy, primary & secondary actions, and tail links
+    expect(html).toContain(HERO_FIRST_ANSWER);
+    expect(html).toContain(`href="/compare-cities/?pair=${pair.slug}"`);
+    expect(html).toContain('Compare these cities free');
+    expect(html).toContain('Preview the PDF chapter');
+    expect(html).toContain(`href="/sample-report/#${pair.sampleAnchor}"`);
+    expect(html).toContain(`href="/compare-cities/${pair.otherSlug}/"`);
+    expect(html).toContain('href="/methodology/"');
+    expect(html).toContain('href="/lines/"');
+    expect(html).toContain('GeoNames');
+    expect(html).toContain(cityA.tz!);
+    expect(html).toContain(cityB.tz!);
+
+    // Honest sample chapter boundaries, print phrasing, and zero popularity claims
+    expect(html).toContain(SAMPLE_CHAPTER_BADGE);
+    expect(html).toContain(PRESET_DISCLAIMER);
+    expect(html).toContain('Print / Save as PDF');
+    expect(html).not.toMatch(/\b(most popular|trending cities|hottest relocation|top hotspot)\b/i);
+    expect(html).not.toMatch(/href="[^"?]*\?[^"#]*(?:date|time|birth|score)/i);
+  });
+
+  it('keeps both pages genuinely distinct in clock examples, line lenses, and checklist copy', () => {
+    const lisbonHtml = renderRoute('/compare-cities/lisbon-vs-tokyo/').html;
+    const nyHtml = renderRoute('/compare-cities/tokyo-vs-new-york/').html;
+
+    expect(lisbonHtml).toContain('Europe/Lisbon');
+    expect(lisbonHtml).toContain('15:00');
+    expect(lisbonHtml).toContain('16 Jan 2027');
+    expect(lisbonHtml).toContain('Stability');
+
+    expect(nyHtml).toContain('America/New_York');
+    expect(nyHtml).toContain('10:00');
+    expect(nyHtml).toContain('Previous calendar day');
+    expect(nyHtml).toContain('Venus line');
+    expect(nyHtml).toContain('Connections');
+  });
+});
+
+describe('Chapter IV parity, anchors, and async failure resilience', () => {
+  it('matches SampleReportPage Chapter IV summary, deltas, and ±15m audit across both archive presets', () => {
+    const sampleHtml = renderRoute('/sample-report/').html.replaceAll('<!-- -->', '');
+
+    for (const pair of CITY_PAIRS) {
+      // Unique anchor per table in /sample-report/ plus backlinks to guide and free tool
+      expect(sampleHtml.split(`id="${pair.sampleAnchor}"`)).toHaveLength(2);
+      expect(sampleHtml).toContain(`href="${pair.path}/"`);
+      expect(sampleHtml).toContain(`href="/compare-cities/?pair=${pair.slug}"`);
+
+      // Default preset parity between CityPairPage and SampleReportPage
+      const chapter = computeSampleChapterPair(pair.slug);
+      const pairHtml = renderRoute(`${pair.path}/`).html.replaceAll('<!-- -->', '');
+      const escapedSummary = chapter.formattedSummary.replaceAll('&', '&amp;');
+      expect(sampleHtml).toContain(escapedSummary);
+      expect(pairHtml).toContain(escapedSummary);
+
+      for (const row of chapter.comparison.dimensionDiffs) {
+        expect(pairHtml).toContain(`${row.scoreA} / 100`);
+        expect(pairHtml).toContain(`${row.scoreB} / 100`);
+      }
+
+      const audit = computeSamplePairAudit(pair.slug);
+      expect(audit.rows).toHaveLength(2);
+      expect(audit.rows.map((r) => r.cityId)).toEqual([pair.aId, pair.bId]);
+      for (const row of audit.rows) {
+        expect(sampleHtml).toContain(`#${row.primaryRank}`);
+        expect(sampleHtml).toContain(row.cityName);
+      }
+    }
+
+    // Switching to second preset (Albert Einstein) changes computed comparisons deterministically
+    const [taylor, einstein] = getSampleArchivePresets();
+    expect(taylor.id).toBe('taylor-swift');
+    expect(einstein.id).toBe('albert-einstein');
+    const taylorLisbon = computeSampleChapterPair('lisbon-vs-tokyo', taylor);
+    const einsteinLisbon = computeSampleChapterPair('lisbon-vs-tokyo', einstein);
+    expect(einsteinLisbon.formattedSummary).not.toBe(taylorLisbon.formattedSummary);
+  });
+
+  it('preserves editorial prose, sample report link, and compare CTA without fake data when chapter preview fails', () => {
+    const html = renderToStaticMarkup(
+      createElement(CityPairPage, {
+        slug: 'tokyo-vs-new-york',
+        chapterLoader: () => {
+          throw new Error('simulated chapter calculation failure');
+        },
+      }),
+    );
+
+    expect(html).toContain('Tokyo vs New York Astrocartography');
+    expect(html).toContain('No placeholder scores are shown');
+    expect(html).toContain('href="/sample-report/#tokyo-vs-new-york"');
+    expect(html).toContain('href="/compare-cities/?pair=tokyo-vs-new-york"');
+    expect(html).not.toContain('Composite overall');
+  });
+});
+
+describe('/compare-cities/ integration and unified Personal pricing contract', () => {
+  it('places Explore city pairs after the results disclaimer and before the Personal offer', () => {
+    const { html } = renderRoute('/compare-cities/');
+    expect(html).toContain('Fictional sample — not your chart.');
+    expect(html).toContain('model weights');
+    const disclaimerIdx = html.indexOf('class="cc-disclaimer"');
+    const pairsIdx = html.indexOf('class="cc-pairs"');
+    const offerIdx = html.indexOf('class="cc-offer"');
+    expect(disclaimerIdx).toBeGreaterThan(-1);
+    expect(pairsIdx).toBeGreaterThan(disclaimerIdx);
+    expect(offerIdx).toBeGreaterThan(pairsIdx);
+    expect(html).toContain('Explore city pairs');
+    expect(html).toContain('href="/compare-cities/lisbon-vs-tokyo/"');
+    expect(html).toContain('href="/compare-cities/tokyo-vs-new-york/"');
+    expect(html).toContain('href="/sample-report/#lisbon-vs-tokyo"');
+    expect(html).toContain('href="/sample-report/#tokyo-vs-new-york"');
+    expect(html).toContain('Keep comparing for free');
+  });
+
+  it('resolves all four Personal offer states consistently across tool, sample, and city-pair surfaces', () => {
+    const emptyHosted = {
+      isLiveConfigured: false,
+      priceVariant: 'standard' as const,
+      urls: { personal: null, couples: null, circle: null },
+    };
+
+    // 1. Unpurchased, verified standard $19
+    const standard = resolvePersonalOffer({
+      billing: { phase: 'loaded', ready: true, products: ['personal', 'couples'], access: [] },
+      variant: 'standard',
+      checkoutConfig: emptyHosted,
+    });
+    expect(standard).toMatchObject({
+      status: 'standard',
+      badgeLabel: STANDARD_PERSONAL_LABEL,
+      priceDisplay: '$19',
+      ownsPersonal: false,
+      ctaLabel: 'Start my personal map',
+      ctaHref: '/?intent=fresh-start',
+    });
+
+    // 2. Purchased / owned (via personal or higher tier access)
+    const owned = resolvePersonalOffer({
+      billing: { phase: 'loaded', ready: true, products: ['personal'], access: ['personal'] },
+      variant: 'standard',
+      checkoutConfig: emptyHosted,
+    });
+    expect(owned).toMatchObject({
+      status: 'owned',
+      badgeLabel: OWNED_PERSONAL_LABEL,
+      ownsPersonal: true,
+      ctaLabel: 'Open my report',
+      ctaHref: '/?intent=fresh-start',
+    });
+
+    // 3a. Non-standard price variant conflicting with live Waffo $19 catalog -> View Personal options (never $19)
+    const nonStandardConflict = resolvePersonalOffer({
+      billing: { phase: 'loaded', ready: true, products: ['personal'], access: [] },
+      variant: 'mid',
+      checkoutConfig: emptyHosted,
+    });
+    expect(nonStandardConflict.badgeLabel).toBe(FALLBACK_PERSONAL_LABEL);
+    expect(nonStandardConflict.badgeLabel).not.toContain('$19');
+
+    // 3b. Non-standard hosted checkout variant -> displays verified non-standard price (never $19)
+    const nonStandardHosted = resolvePersonalOffer({
+      billing: { phase: 'loaded', ready: false, products: [], access: [] },
+      variant: 'mid',
+      checkoutConfig: {
+        isLiveConfigured: true,
+        priceVariant: 'mid',
+        urls: { personal: 'https://checkout.example.com/personal', couples: null, circle: null },
+      },
+    });
+    expect(nonStandardHosted).toMatchObject({
+      status: 'non-standard',
+      badgeLabel: 'Personal report · $14.90 one-time',
+      priceDisplay: '$14.90',
+      ctaLabel: 'Start my personal map',
+    });
+    expect(nonStandardHosted.badgeLabel).not.toContain('$19');
+
+    // 4a. Unpurchasable (checkout not ready / SKU omitted) -> View Personal options
+    const unavailable = resolvePersonalOffer({
+      billing: { phase: 'loaded', ready: false, products: [], access: [] },
+      variant: 'standard',
+      checkoutConfig: emptyHosted,
+    });
+    expect(unavailable).toMatchObject({
+      status: 'unavailable',
+      badgeLabel: FALLBACK_PERSONAL_LABEL,
+      priceDisplay: null,
+      ctaLabel: 'Start my personal map',
+    });
+
+    // 4b. Billing failed -> View Personal options
+    const failed = resolvePersonalOffer({
+      billing: { phase: 'failed', ready: false, products: [], access: [] },
+      variant: 'standard',
+      checkoutConfig: emptyHosted,
+    });
+    expect(failed.badgeLabel).toBe(FALLBACK_PERSONAL_LABEL);
+    expect(failed.badgeLabel).not.toContain('$19');
+
+    // Verify CityPairPage renders each resolved state faithfully
+    for (const view of [standard, owned, nonStandardHosted, unavailable]) {
+      const html = renderToStaticMarkup(
+        createElement(CityPairPage, { slug: 'lisbon-vs-tokyo', offerOverride: view }),
+      );
+      expect(html).toContain(view.badgeLabel);
+      expect(html).toContain(view.ctaLabel);
+      expect(html).toContain('Keep comparing for free');
+    }
+  });
+});

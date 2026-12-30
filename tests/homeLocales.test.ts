@@ -9,7 +9,7 @@ import sitemap from '../public/sitemap.xml?raw';
 import notFound from '../public/404.html?raw';
 
 const homes = { en: '/', es: '/es/', de: '/de/', fr: '/fr/', ja: '/ja/', pt: '/pt/' };
-const spaCount = 31;
+const spaCount = 33;
 const pages = spaCount + Object.keys(homes).length - 1;
 const alternates = Object.entries({ ...homes, 'x-default': '/' }).map(([hreflang, path]) =>
   ({ hreflang, href: SITE_ORIGIN + path }));
@@ -81,7 +81,7 @@ describe('localized home documents', () => {
 });
 
 describe('native document vs interactive atlas navigation', () => {
-  it('retains all 31 English SPA routes and atlas query targets', () => {
+  it('retains all 33 English SPA routes and atlas query targets', () => {
     const app = ROUTES_MANIFEST.filter(route => !translatedHome(route.path));
     expect(app).toHaveLength(spaCount);
     for (const route of app) {

@@ -16,6 +16,7 @@ const required = [
   '/', '/es/', '/de/', '/fr/', '/ja/', '/pt/',
   '/lines/', '/celebrities/', '/how-to-read-astrocartography-map/', '/sample-report/',
   '/methodology/', '/help/', '/for-digital-nomads/', '/compare-cities/',
+  '/compare-cities/lisbon-vs-tokyo/', '/compare-cities/tokyo-vs-new-york/',
   '/relocation-chart-calculator/', '/birthday-solar-return-map/',
   '/astrocartography-for-love/', '/couples-astrocartography/', '/best-places-to-live-astrology/',
   ...['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune',
@@ -103,6 +104,7 @@ function schemaFields(value) {
 
 const seen = { title: new Set(), description: new Set(), h1: new Set() };
 const localizedHomes = new Set(['/es/', '/de/', '/fr/', '/ja/', '/pt/']);
+const cityPairPaths = new Set(['/compare-cities/lisbon-vs-tokyo/', '/compare-cities/tokyo-vs-new-york/']);
 function checkPage(html, path, paths) {
   const doc = parse(html);
   const htmlEl = one(doc, 'html');
@@ -165,9 +167,15 @@ function checkPage(html, path, paths) {
   if (path === '/lines/' || path === '/celebrities/') expected.push('CollectionPage');
   else if (path === '/methodology/') expected.push('AboutPage');
   else if (path === '/help/' || path === '/for-digital-nomads/') expected.push('FAQPage');
+  else if (cityPairPaths.has(path)) expected.push('WebPage');
   else if (path !== '/' && !localizedHomes.has(path)) expected.push(meta('og:type') === 'article' ? 'Article' : 'SoftwareApplication');
   if (/^\/lines\/.+-line\/$/.test(path) || (!localizedHomes.has(path) && expected.includes('SoftwareApplication'))) expected.push('FAQPage');
   for (const type of expected) assert.ok(schemas.has(type), `missing ${type}`);
+  if (cityPairPaths.has(path)) {
+    assert.deepEqual([...schemas.keys()].sort(), ['BreadcrumbList', 'WebPage'], 'unexpected city-pair schema types');
+    const serialized = JSON.stringify([...schemas.values()]);
+    assert.doesNotMatch(serialized, /"Offer"|"offers"|"Product"|"AggregateRating"|"Rating"/i, 'forbidden Offer/Rating schema on city-pair page');
+  }
   if (path === comparison) {
     assert.equal(schemas.get('Article')?.headline, h1);
     const faqs = schemas.get('FAQPage')?.mainEntity;
@@ -218,7 +226,11 @@ async function run() {
   }
   for (const path of ['/terms/', '/privacy/']) await (await get(path, 200, 'text/html')).body.cancel();
   const probe = `seo-gate-${randomUUID()}`;
-  for (const path of [`/${probe}`, `/${probe}/`, `/lines/${probe}/`, `/${probe}.html`, `/assets/${probe}.js`]) {
+  for (const path of [
+    `/${probe}`, `/${probe}/`, `/lines/${probe}/`, `/${probe}.html`, `/assets/${probe}.js`,
+    '/compare-cities/tokyo-vs-lisbon/', '/compare-cities/new-york-vs-tokyo/',
+    '/compare-cities/lisbon-vs-lisbon/', '/compare-cities/london-vs-paris/',
+  ]) {
     const html = await (await get(path, 404, 'text/html')).text();
     assert.doesNotMatch(html, /id="root"|\/assets\/index-.*\.js/i, `${path}: SPA fallback`);
     if (!path.startsWith('/assets/')) assert.match(attr(one(parse(html), 'meta', 'name', 'robots'), 'content'), /\bnoindex\b/i);

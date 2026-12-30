@@ -1,0 +1,228 @@
+import { useMemo } from 'react';
+import { useBilling } from '../billing';
+import {
+  getCheckoutConfig,
+  getPricingTiers,
+  resolvePriceVariant,
+  type CheckoutConfig,
+  type PriceVariant,
+  type PricingTier,
+} from './checkout';
+
+export type PersonalOfferStatus =
+  | 'owned'
+  | 'standard'
+  | 'non-standard'
+  | 'unavailable'
+  | 'unverified';
+
+export interface BillingSnapshot {
+  readonly phase: 'loading' | 'loaded' | 'failed';
+  readonly ready: boolean;
+  readonly products: readonly string[];
+  readonly access: readonly string[];
+}
+
+export interface PersonalOfferOptions {
+  readonly billing: BillingSnapshot;
+  readonly variant?: PriceVariant;
+  readonly checkoutConfig?: Pick<CheckoutConfig, 'isLiveConfigured' | 'urls' | 'priceVariant'>;
+  readonly tiers?: readonly PricingTier[];
+  /** Allows callers that already know ownership (e.g. legacy prop) to surface owned state. */
+  readonly ownsReportOverride?: boolean;
+}
+
+export interface PersonalOfferView {
+  readonly status: PersonalOfferStatus;
+  /**
+   * Standard copy "Personal report · $19 one-time" is emitted ONLY when the
+   * actual active price matches the standard $19 catalog tier.
+   * When price or checkout availability cannot be verified, emits "View Personal options".
+   */
+  readonly badgeLabel: string;
+  /** Short edition price token ("$19", "$14.90", etc.) or null when unverified/unavailable/owned. */
+  readonly priceDisplay: string | null;
+  readonly ownsPersonal: boolean;
+  readonly ctaLabel: 'Open my report' | 'Start my personal map';
+  readonly ctaHref: '/?intent=fresh-start';
+  readonly reenterNote: string;
+}
+
+export const STANDARD_PERSONAL_LABEL = 'Personal report · $19 one-time';
+export const FALLBACK_PERSONAL_LABEL = 'View Personal options';
+export const OWNED_PERSONAL_LABEL = 'Personal report · Already unlocked';
+
+const STANDARD_PERSONAL_CENTS = 1900;
+
+/**
+ * Cross-checks src/lib/checkout.ts pricing tiers against the active billing/checkout state
+ * so /compare-cities/, /sample-report/, and /compare-cities/{pair}/ always agree on price
+ * and entitlement without modifying billing, checkout, or pricing strategy.
+ */
+export function resolvePersonalOffer({
+  billing,
+  variant = resolvePriceVariant(),
+  checkoutConfig = getCheckoutConfig(),
+  tiers = getPricingTiers(variant),
+  ownsReportOverride = false,
+}: PersonalOfferOptions): PersonalOfferView {
+  const ownsPersonal = ownsReportOverride || billing.access.includes('personal');
+
+  if (ownsPersonal) {
+    return {
+      status: 'owned',
+      badgeLabel: OWNED_PERSONAL_LABEL,
+      priceDisplay: null,
+      ownsPersonal: true,
+      ctaLabel: 'Open my report',
+      ctaHref: '/?intent=fresh-start',
+      reenterNote:
+        'Your edition is unlocked on this browser. Enter your birth details again in the atlas to open your personal report.',
+    };
+  }
+
+  const personalTier = tiers.find((tier) => tier.id === 'personal');
+  const validTier =
+    Boolean(personalTier) &&
+    Number.isFinite(personalTier?.priceCents) &&
+    (personalTier?.priceCents ?? 0) > 0;
+
+  if (!personalTier || !validTier) {
+    return {
+      status: 'unverified',
+      badgeLabel: FALLBACK_PERSONAL_LABEL,
+      priceDisplay: null,
+      ownsPersonal: false,
+      ctaLabel: 'Start my personal map',
+      ctaHref: '/?intent=fresh-start',
+      reenterNote:
+        'Birth details stay in your browser and are not carried across pages—enter them again in the atlas to generate your map.',
+    };
+  }
+
+  const isStandardTier =
+    variant === 'standard' &&
+    personalTier.priceCents === STANDARD_PERSONAL_CENTS &&
+    personalTier.priceDisplay === '$19';
+
+  const reenterNote =
+    'Birth details stay in your browser and are not carried across pages—enter them again in the atlas to generate your map.';
+
+  // Failed billing verification: never advertise a fixed dollar amount when active checkout is unverified.
+  if (billing.phase === 'failed') {
+    return {
+      status: 'unverified',
+      badgeLabel: FALLBACK_PERSONAL_LABEL,
+      priceDisplay: null,
+      ownsPersonal: false,
+      ctaLabel: 'Start my personal map',
+      ctaHref: '/?intent=fresh-start',
+      reenterNote,
+    };
+  }
+
+  const hostedPersonalActive =
+    checkoutConfig.isLiveConfigured && Boolean(checkoutConfig.urls.personal);
+
+  // Loaded billing snapshot: cross-check live Waffo catalog and hosted checkout configuration.
+  if (billing.phase === 'loaded') {
+    const waffoPersonalActive = billing.ready && billing.products.includes('personal');
+
+    if (!waffoPersonalActive && !hostedPersonalActive) {
+      return {
+        status: 'unavailable',
+        badgeLabel: FALLBACK_PERSONAL_LABEL,
+        priceDisplay: null,
+        ownsPersonal: false,
+        ctaLabel: 'Start my personal map',
+        ctaHref: '/?intent=fresh-start',
+        reenterNote,
+      };
+    }
+
+    if (waffoPersonalActive) {
+      // Live Waffo catalog uses the fixed $19 (1900 cents) Personal SKU.
+      // Only show the standard "$19 one-time" copy when checkout.ts agrees.
+      if (isStandardTier) {
+        return {
+          status: 'standard',
+          badgeLabel: STANDARD_PERSONAL_LABEL,
+          priceDisplay: personalTier.priceDisplay,
+          ownsPersonal: false,
+          ctaLabel: 'Start my personal map',
+          ctaHref: '/?intent=fresh-start',
+          reenterNote,
+        };
+      }
+      return {
+        status: 'unverified',
+        badgeLabel: FALLBACK_PERSONAL_LABEL,
+        priceDisplay: null,
+        ownsPersonal: false,
+        ctaLabel: 'Start my personal map',
+        ctaHref: '/?intent=fresh-start',
+        reenterNote,
+      };
+    }
+
+    // Hosted checkout link active without Waffo conflict
+    if (isStandardTier) {
+      return {
+        status: 'standard',
+        badgeLabel: STANDARD_PERSONAL_LABEL,
+        priceDisplay: personalTier.priceDisplay,
+        ownsPersonal: false,
+        ctaLabel: 'Start my personal map',
+        ctaHref: '/?intent=fresh-start',
+        reenterNote,
+      };
+    }
+
+    return {
+      status: 'non-standard',
+      badgeLabel: `Personal report · ${personalTier.priceDisplay} one-time`,
+      priceDisplay: personalTier.priceDisplay,
+      ownsPersonal: false,
+      ctaLabel: 'Start my personal map',
+      ctaHref: '/?intent=fresh-start',
+      reenterNote,
+    };
+  }
+
+  // SSR / initial loading snapshot before /api/pay/plan resolves:
+  // Emit standard copy only when checkout.ts resolves to the standard $19 catalog tier;
+  // non-standard variants never advertise $19.
+  if (isStandardTier) {
+    return {
+      status: 'standard',
+      badgeLabel: STANDARD_PERSONAL_LABEL,
+      priceDisplay: personalTier.priceDisplay,
+      ownsPersonal: false,
+      ctaLabel: 'Start my personal map',
+      ctaHref: '/?intent=fresh-start',
+      reenterNote,
+    };
+  }
+
+  return {
+    status: 'unverified',
+    badgeLabel: FALLBACK_PERSONAL_LABEL,
+    priceDisplay: null,
+    ownsPersonal: false,
+    ctaLabel: 'Start my personal map',
+    ctaHref: '/?intent=fresh-start',
+    reenterNote,
+  };
+}
+
+export function usePersonalOffer(ownsReportOverride = false): PersonalOfferView {
+  const billing = useBilling();
+  return useMemo(
+    () =>
+      resolvePersonalOffer({
+        billing,
+        ownsReportOverride,
+      }),
+    [billing, ownsReportOverride],
+  );
+}

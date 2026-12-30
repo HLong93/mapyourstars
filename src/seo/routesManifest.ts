@@ -1,6 +1,7 @@
 import type { Planet } from '../engine/types';
 import { comparison } from './astroComparison';
 import { CELEBRITY_PRESETS } from '../data/celebrityPresets';
+import { CITY_PAIRS, type CityPairSlug } from '../data/cityPairs';
 import { PLANET_COLORS } from '../data/interpretations';
 import { HELP_ARTICLES, NOMAD_FAQS } from '../data/readingFaqs';
 import { localizedHomes } from '../data/localizedHomes';
@@ -47,6 +48,7 @@ export type RouteKind =
   | 'lines-hub'
   | 'planet-line'
   | 'tool-landing'
+  | 'city-pair'
   | 'celebrities-hub'
   | 'celebrity-story'
   | 'how-to-read'
@@ -76,12 +78,16 @@ export interface RouteMeta {
   planet?: Planet;
   planetSlug?: PlanetSlug;
   toolSlug?: ToolSlug;
+  cityPairSlug?: CityPairSlug;
   celebrityId?: CelebritySlug;
   jsonLd: Record<string, unknown>[];
 }
 
 export function socialMeta(meta: RouteMeta) {
-  const report = meta.kind === 'sample-report' || meta.kind === 'tool-landing';
+  const report =
+    meta.kind === 'sample-report' ||
+    meta.kind === 'tool-landing' ||
+    meta.kind === 'city-pair';
   const image = `${SITE_ORIGIN}/mapyourstars-${report ? 'tool' : 'home'}-og-v1.png`;
   const alt = report
     ? 'A sample report opens at Chapter I beside a planetary line diagram.'
@@ -1027,6 +1033,40 @@ const TOOL_ROUTES: RouteMeta[] = TOOL_SLUGS.map((toolSlug) => {
   };
 });
 
+const CITY_PAIR_ROUTES: RouteMeta[] = CITY_PAIRS.map((pair) => ({
+  path: pair.path,
+  kind: 'city-pair',
+  title: pair.title,
+  description: pair.description,
+  canonical: pageUrl(pair.path),
+  ogType: 'website',
+  changefreq: 'monthly',
+  priority: '0.85',
+  lastmod: '2026-12-30',
+  cityPairSlug: pair.slug,
+  jsonLd: [
+    buildBreadcrumb([
+      { name: 'Home', path: '/' },
+      { name: 'Compare two cities', path: '/compare-cities' },
+      { name: pair.breadcrumbLabel, path: pair.path },
+    ]),
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      name: pair.h1,
+      url: pageUrl(pair.path),
+      description: pair.description,
+      inLanguage: 'en',
+      dateModified: '2026-12-30',
+      isPartOf: {
+        '@type': 'WebSite',
+        name: SITE_NAME,
+        url: pageUrl('/'),
+      },
+    },
+  ],
+}));
+
 const CELEBRITIES_HUB_ROUTE: RouteMeta = {
   path: '/celebrities',
   kind: 'celebrities-hub',
@@ -1204,6 +1244,7 @@ export const ROUTES_MANIFEST: readonly RouteMeta[] = [
   LINES_HUB_ROUTE,
   ...PLANET_ROUTES,
   ...TOOL_ROUTES,
+  ...CITY_PAIR_ROUTES,
   CELEBRITIES_HUB_ROUTE,
   ...CELEBRITY_ROUTES,
   ...EVERGREEN_ROUTES,
