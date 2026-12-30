@@ -92,8 +92,19 @@
   p, li { orphans: 3; widows: 3; }
   .place-hero, .place-verdict, .place-caution-callout, .orb-item, .alter-ego-card,
   .relocated-wheel-wrap, .relocated-angle, .narrative-item, .transit-window-card,
-  .compare-totals, .compare-dim-row, .radar-figure, .clock-row, details, tr {
+  .compare-totals, .compare-dim-row, .radar-figure, .clock-row, .nomad-steps li, details, tr {
     page-break-inside: avoid;
     break-inside: avoid;
+  }
+  .nomad-steps {
+    display: block !important;
+  }
+  .nomad-steps li {
+    margin-block: 3mm;
+    padding: 3mm !important;
+  }
+  .clock-band {
+    color: #000 !important;
+    border-color: #555 !important;
   }
 }
