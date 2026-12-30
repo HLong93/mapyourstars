@@ -5,14 +5,14 @@ Only test a local build. Do not replace the HTTP 404 check with a client error s
 import argparse
 import json
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 from xml.etree import ElementTree
 
 from playwright.sync_api import expect, sync_playwright
 
 
 SITE = 'https://mapyourstars.com'
-HOMES = {'en': '/', 'es': '/es/', 'de': '/de/'}
+HOMES = {'en': '/', 'es': '/es/', 'de': '/de/', 'fr': '/fr/', 'ja': '/ja/', 'pt': '/pt/'}
 ALTERNATES = {lang: SITE + path for lang, path in {**HOMES, 'x-default': '/'}.items()}
 
 
@@ -31,7 +31,11 @@ def check_static(browser, origin):
     page = ctx.new_page()
     tree = ElementTree.fromstring(ctx.request.get(origin + '/sitemap.xml').body())
     paths = {urlsplit(loc.text).path for loc in tree.findall('{*}url/{*}loc')}
-    assert len(paths) == 29 and set(HOMES.values()) <= paths
+    assert len(paths) == 32 and set(HOMES.values()) <= paths
+    for row in tree.findall('{*}url'):
+        expected = ALTERNATES if urlsplit(row.findtext('{*}loc')).path in HOMES.values() else {}
+        links = row.findall('{http://www.w3.org/1999/xhtml}link')
+        assert len(links) == len(expected) and {a.get('hreflang'): a.get('href') for a in links} == expected
     links = set()
     for path in sorted(paths):
         res = page.goto(origin + path)
@@ -39,8 +43,9 @@ def check_static(browser, origin):
         assert_head(page, path)
         expect(page.locator('h1')).to_have_count(1)
         links.update(page.locator('a[href^="/"]').evaluate_all('(a) => a.map(x => x.getAttribute("href"))'))
-        if path in ('/es/', '/de/'):
-            expect(page.locator('html')).to_have_attribute('lang', path.strip('/'))
+        translated = path != '/' and path in HOMES.values()
+        expect(page.locator('html')).to_have_attribute('lang', path.strip('/') if translated else 'en')
+        if translated:
             schemas = [json.loads(t) for t in page.locator('script[type="application/ld+json"]').all_text_contents()]
             app, faq = schemas
             assert app['@type'] == 'SoftwareApplication' and app['url'] == SITE + path
@@ -57,12 +62,13 @@ def check_static(browser, origin):
     for path in (paths | {'/terms/', '/privacy/'}) - {'/'}:
         res = ctx.request.get(origin + path.rstrip('/') + '?test=1', max_redirects=0)
         assert res.status == 308 and urljoin(origin, res.headers['location']) == origin + path + '?test=1', path
-    for path in ['/es/nonexistent', '/de/missing/', '/fr/', '/assets/absent.js']:
+    for path in ['/es/nonexistent', '/de/missing/', '/fr/nonexistent', '/ja/nonexistent', '/pt/nonexistent',
+                 '/it/', '/unknown', '/lines/unknown/', '/assets/absent.js']:
         res = ctx.request.get(origin + path, max_redirects=0)
         assert res.status == 404 and 'id="root"' not in res.text(), path
     for path in HOMES.values():
         bodies = []
-        for lang in ['en-US', 'es-MX', 'de-DE']:
+        for lang in ['en-US', 'es-MX', 'de-DE', 'fr-CA', 'ja-JP', 'pt-BR']:
             res = ctx.request.get(origin + path, headers={'Accept-Language': lang}, max_redirects=0)
             assert res.status == 200, (lang, path)
             bodies.append(res.body())
@@ -186,9 +192,11 @@ def check_blocked_storage(browser, origin, live_fonts):
 def check_navigation(browser, origin, width, height, shots, live_fonts):
     mobile = width < 768
     ctx = browser.new_context(viewport={'width': width, 'height': height}, is_mobile=mobile,
-                              has_touch=mobile, locale='es-MX', reduced_motion='reduce')
+                              has_touch=mobile, locale='ja-JP', reduced_motion='reduce')
     errors = audit_context(ctx, live_fonts)
     page = ctx.new_page()
+    queries = []
+    page.on('request', lambda request: queries.append(unquote(urlsplit(request.url).query)))
     page.set_default_timeout(12000)
 
     def follow(selector, target):
@@ -197,21 +205,35 @@ def check_navigation(browser, origin, width, height, shots, live_fonts):
         response = event.value
         assert response and response.status == 200 and not response.request.redirected_from, target
         expect(page).to_have_url(origin + target)
-        if target in HOMES.values():
+        if target in HOMES.values() or target == '/?intent=fresh-start':
             assert 'referer' not in response.request.headers, target
 
-    page.goto(origin + '/de/?utm_source=test#example')
-    expect(page.locator('.language-hint a')).to_have_attribute('href', '/es/')
-    expect(page).to_have_url(origin + '/de/?utm_source=test#example')
+    page.goto(origin + '/')
+    expect(page.locator('.language-hint a')).to_have_attribute('href', '/ja/')
+    expect(page).to_have_url(origin + '/')
+    expect(page.locator('.arrival-footer .home-languages a')).to_have_count(len(HOMES))
+    follow('.language-hint a', '/ja/')
+    expect(page.locator('.language-hint')).to_have_count(0)
+    page.goto(origin + '/fr/?utm_source=test#example')
+    expect(page.locator('.language-hint a')).to_have_attribute('href', '/ja/')
+    expect(page).to_have_url(origin + '/fr/?utm_source=test#example')
+    if shots:
+        page.screenshot(path=shots / f'hint-{width}.png')
     page.locator('.language-hint button.language-hint__close').press('Enter')
     assert page.evaluate('localStorage.length + sessionStorage.length') == 0
     expect(page.locator('.language-hint')).to_have_count(0)
     expect(page.locator('#home-title')).to_be_focused()
+    page.reload(wait_until='networkidle')
+    expect(page.locator('.language-hint button.language-hint__close')).to_be_visible()
     follow('footer a[hreflang=es]', '/es/')
-    for lang in ['es', 'de']:
-        if lang == 'de':
-            follow('header a[hreflang=de]', '/de/')
-            expect(page.locator('.language-hint')).to_be_visible()
+    for lang in ['es', 'de', 'fr', 'ja', 'pt']:
+        if lang != 'es':
+            follow(f'header .home-languages a[hreflang={lang}]', HOMES[lang])
+        page.wait_for_load_state('networkidle')
+        if lang == 'ja':
+            expect(page.locator('.language-hint')).to_have_count(0)
+        else:
+            expect(page.locator('.language-hint a')).to_have_attribute('href', '/ja/')
         path = HOMES[lang]
         assert_head(page, path)
         expect(page.locator('html')).to_have_attribute('lang', lang)
@@ -225,6 +247,8 @@ def check_navigation(browser, origin, width, height, shots, live_fonts):
         page.locator('summary').first.click()
         expect(page.locator('details p').first).to_be_visible()
         assert page.locator('canvas').count() == 0
+        if shots and lang in ('fr', 'ja', 'pt'):
+            page.screenshot(path=shots / f'{lang}-faq-{width}.png', full_page=True)
         follow('.localized-actions a[href="/sample-report/"]', '/sample-report/')
         assert_head(page, '/sample-report/')
         page.go_back()
@@ -241,10 +265,24 @@ def check_navigation(browser, origin, width, height, shots, live_fonts):
         page.wait_for_function('''() => [...document.querySelectorAll('canvas[data-engine]')]
           .some(c => c.width > 0 && c.height > 0 && c.getContext('webgl2')?.isContextLost() === false)''')
         assert_head(page, '/')
-        expect(page.locator('.language-hint a')).to_have_attribute('href', '/es/')
-        if shots and lang == 'es':
-            page.screenshot(path=shots / f'globe-{width}.png')
-        follow('.arrival-footer a[hreflang=es]', '/es/')
+        expect(page.locator('.language-hint')).to_have_count(0)
+        if lang == 'pt':
+            if shots:
+                page.screenshot(path=shots / f'globe-{width}.png')
+            # Synthetic values must stay out of both the address bar and request queries.
+            for field, value in [('date', '1992-05-16'), ('time', '13:47')]:
+                control = page.locator('#arrival-birth-' + field)
+                control.focus()
+                control.fill(value)
+            page.locator('#arrival-birthplace').fill('Tokyo')
+            page.locator('#arrival-listbox [role=option]').first.click()
+            page.locator('.arrival-form button[type=submit]').click()
+            expect(page.locator('.studio-hud')).to_be_visible(timeout=15000)
+            expect(page).to_have_url(origin + '/?intent=fresh-start')
+            assert not any('1992-05-16' in query or '13:47' in query for query in queries)
+            page.goto(origin + '/pt/')
+        else:
+            follow('.arrival-footer a[hreflang=es]', '/es/')
     follow('footer a[href="/privacy/"]', '/privacy/')
     expect(page.locator('h1')).to_contain_text('Privacy')
     expect(page.locator('main')).to_contain_text('Language suggestion notices use no cookies or browser storage')
@@ -259,9 +297,16 @@ def check_navigation(browser, origin, width, height, shots, live_fonts):
     assert_head(page, '/lines/')
     page.locator('.topbar .brand-mark').click()
     assert_head(page, '/')
-    follow('.language-hint a', '/es/')
+    # Manual navigation remains available after dismissal, even when storage is denied.
+    page.add_init_script('''Object.defineProperty(window, 'localStorage', {get() { throw new Error('blocked'); }})''')
+    follow('.arrival-footer a[hreflang=fr]', '/fr/')
+    follow('.language-hint a', '/ja/')
+    expect(page.locator('.language-hint')).to_have_count(0)
+    follow('header a[hreflang=pt]', '/pt/')
+    page.locator('.language-hint button').click()
+    expect(page.locator('.language-hint')).to_have_count(0)
     assert not errors, errors
-    print(f'{width}x{height}: native language, report, legal, WebGL and atlas SPA navigation OK')
+    print(f'{width}x{height}: language dismissal, report, legal, WebGL, chart query privacy and atlas SPA navigation OK')
     ctx.close()
 
 

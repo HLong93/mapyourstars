@@ -48,7 +48,10 @@ test('first consent reports the visible page once and sends no previous tool act
   assert.equal(b.context.dataLayer.filter(a => a[0] === 'event').length, 0)
 })
 test('translated public pages keep both consent choices and report only their own view', () => {
-  for (const [lang, allow, decline] of [['es', 'Permitir', 'Rechazar'], ['de', 'Zulassen', 'Ablehnen']]) {
+  for (const [lang, allow, decline] of [
+    ['es', 'Permitir', 'Rechazar'], ['de', 'Zulassen', 'Ablehnen'], ['fr', 'Accepter', 'Refuser'],
+    ['ja', '許可する', '許可しない'], ['pt', 'Permitir', 'Recusar'],
+  ]) {
     const path = `/${lang}/`
     const options = {lang, change:{pathname:path}, events:[here, {name:'page_view', path}]}
     const b = start(options)

@@ -5,6 +5,9 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/" />
     <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/" />
     <xhtml:link rel="alternate" hreflang="de" href="https://mapyourstars.com/de/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://mapyourstars.com/fr/" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://mapyourstars.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/" />
     <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
@@ -15,6 +18,9 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/" />
     <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/" />
     <xhtml:link rel="alternate" hreflang="de" href="https://mapyourstars.com/de/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://mapyourstars.com/fr/" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://mapyourstars.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/" />
     <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
@@ -25,6 +31,48 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/" />
     <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/" />
     <xhtml:link rel="alternate" hreflang="de" href="https://mapyourstars.com/de/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://mapyourstars.com/fr/" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://mapyourstars.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/" />
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/fr/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://mapyourstars.com/de/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://mapyourstars.com/fr/" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://mapyourstars.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/" />
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/ja/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://mapyourstars.com/de/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://mapyourstars.com/fr/" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://mapyourstars.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/" />
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/pt/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://mapyourstars.com/de/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://mapyourstars.com/fr/" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://mapyourstars.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/" />
     <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>

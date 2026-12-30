@@ -39,7 +39,6 @@ function socialTags(tags) {
     return `    <meta ${attr}="${key}" content="${escapeAttr(value)}" />`;
   }).join('\n');
 }
-
 function stripExternalGoogleFonts(html) {
   return html
     .replace(/\s*<link[^>]+href="https:\/\/fonts\.googleapis\.com[^"]*"[^>]*>\s*/gi, '\n')

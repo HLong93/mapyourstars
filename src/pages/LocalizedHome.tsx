@@ -42,7 +42,17 @@ function AtlasIllustration() {
   );
 }
 
-function FeatureGlyph({ index }: { index: number }) {
+function FeatureGlyph({ index, count }: { index: number; count: number }) {
+  if (count === 4) {
+    const rot = [0, 180, -90, 90][index] ?? 0;
+    return (
+      <svg className="localized-feature-glyph" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" aria-hidden="true">
+        <circle cx="16" cy="16" r="12" strokeWidth="1" opacity=".48" />
+        <path d="M16 4v24M4 16h24" strokeWidth="0.85" opacity=".45" />
+        <circle cx="16" cy="4" r="2.8" fill="currentColor" stroke="none" transform={`rotate(${rot} 16 16)`} />
+      </svg>
+    );
+  }
   if (index === 0) {
     return (
       <svg className="localized-feature-glyph" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" aria-hidden="true">
@@ -92,7 +102,7 @@ export function LocalizedHome({ lang }: { lang: Translation }) {
             <h1 id="home-title" tabIndex={-1}>{copy.headline}</h1>
             <p className="localized-hero__intro">{copy.intro}</p>
             <div className="localized-actions">
-              <a className="atlas-link" href="/?intent=fresh-start" hrefLang="en">{copy.atlas}</a>
+              <a className="atlas-link" href="/?intent=fresh-start" hrefLang="en" referrerPolicy="no-referrer">{copy.atlas}</a>
               <a className="sample-link" href="/sample-report/" hrefLang="en">{copy.sample}</a>
             </div>
             <small className="localized-note">{copy.english}</small>
@@ -105,7 +115,7 @@ export function LocalizedHome({ lang }: { lang: Translation }) {
           <div className="localized-features">
             {copy.features.map(({ heading, body }, index) => (
               <div className="localized-feature-plate" key={heading}>
-                <FeatureGlyph index={index} />
+                <FeatureGlyph index={index} count={copy.features.length} />
                 <h3>{heading}</h3>
                 <p>{body}</p>
               </div>

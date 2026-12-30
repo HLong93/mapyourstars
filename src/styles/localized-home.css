@@ -1,7 +1,7 @@
 /* ============================================================================
-   MapYourStars — Localized Observatory Home Pages (/es/, /de/)
+   MapYourStars — Six-Way Localized Observatory Home Pages (/es/, /de/, /fr/, /ja/, /pt/)
    Horological Observatory & Archival Vellum styling with calibrated zero-Google-
-   Fonts local typography on /de/ and strictly zero-storage language hint bar.
+   Fonts local typography on /de/, Mincho typography on /ja/, and zero-storage hint.
    ============================================================================ */
 
 .home-languages,
@@ -27,6 +27,7 @@
 .home-languages a {
   color: var(--ink-muted);
   text-decoration: none;
+  white-space: nowrap;
   padding: 0 2px;
   position: relative;
   transition: color 150ms ease;
@@ -129,6 +130,21 @@
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 }
 
+.localized-home:lang(ja) {
+  line-height: 1.85;
+  line-break: strict;
+}
+
+.localized-home:lang(ja) :is(h1, h2, h3) {
+  font-family: 'Yu Mincho', 'Hiragino Mincho ProN', 'Noto Serif JP', serif;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+.localized-home:lang(ja) h1 {
+  font-size: clamp(2rem, 3.2vw, 3.4rem);
+}
+
 .localized-header,
 .localized-footer,
 .localized-actions {
@@ -212,8 +228,8 @@
 
 .localized-home h3 {
   font-family: var(--font-serif);
-  font-size: 1.42rem;
-  line-height: 1.26;
+  font-size: 1.38rem;
+  line-height: 1.28;
   font-weight: 500;
 }
 
@@ -224,10 +240,16 @@
 
 .localized-hero__intro {
   font-family: var(--font-serif);
-  font-size: clamp(1.18rem, 1.45vw, 1.38rem);
-  line-height: 1.56;
+  font-size: clamp(1.16rem, 1.42vw, 1.35rem);
+  line-height: 1.6;
   color: var(--ink-secondary);
   margin-bottom: 1.45em;
+}
+
+.localized-home:lang(ja) .localized-hero__intro {
+  font-family: inherit;
+  font-size: 1.06rem;
+  line-height: 1.85;
 }
 
 .localized-actions {
@@ -293,6 +315,12 @@
   font-size: 1rem;
 }
 
+.localized-home:lang(ja) .localized-note {
+  font-style: normal;
+  font-family: inherit;
+  font-size: 0.9rem;
+}
+
 /* Celestial Globe Plate Illustration */
 .atlas-illustration {
   position: relative;
@@ -345,6 +373,12 @@
   margin-top: 28px;
 }
 
+@media (min-width: 841px) {
+  .localized-features:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .localized-feature-plate {
   padding: 24px 22px 26px;
   background: var(--bg-surface-luxe);
@@ -369,7 +403,7 @@
 .localized-feature-plate p {
   margin: 0;
   font-size: 0.96rem;
-  line-height: 1.6;
+  line-height: 1.65;
   color: var(--ink-secondary);
 }
 
@@ -394,7 +428,7 @@
   gap: 16px;
   padding: 18px 0;
   border-top: 1px solid var(--border-hairline);
-  font-size: 1.04rem;
+  font-size: 1.02rem;
   color: var(--ink-secondary);
 }
 
@@ -422,8 +456,8 @@
 }
 
 .localized-offer-plate p {
-  font-size: 1rem;
-  line-height: 1.65;
+  font-size: 0.98rem;
+  line-height: 1.7;
 }
 
 .localized-offer-actions {
@@ -434,11 +468,11 @@
   margin: 20px 0 0;
   padding-top: 16px;
   border-top: 1px solid var(--border-hairline);
-  font-size: 0.9rem;
-  line-height: 1.55;
+  font-size: 0.88rem;
+  line-height: 1.6;
 }
 
-/* FAQ Accordion — preserves exact <summary><h3>text</h3></summary><p>text</p> structure */
+/* FAQ Accordion */
 .localized-faq details {
   border-top: 1px solid var(--border-brass);
 }
@@ -480,8 +514,8 @@
 
 .localized-faq h3 {
   margin: 0;
-  font-size: 1.28rem;
-  line-height: 1.32;
+  font-size: 1.24rem;
+  line-height: 1.38;
   transition: color 140ms ease;
 }
 
@@ -489,8 +523,8 @@
   padding-bottom: 18px;
   margin: 0;
   color: var(--ink-secondary);
-  font-size: 0.98rem;
-  line-height: 1.65;
+  font-size: 0.96rem;
+  line-height: 1.7;
 }
 
 /* Footer */
@@ -545,7 +579,13 @@
     gap: 12px;
   }
   .home-languages {
-    font-size: 0.96rem;
+    font-size: 0.95rem;
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+    width: 100%;
+    max-width: 390px;
+    column-gap: 6px;
   }
   .localized-home h2 {
     margin-bottom: 0;

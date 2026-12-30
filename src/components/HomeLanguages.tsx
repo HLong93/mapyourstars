@@ -6,6 +6,9 @@ const labels = {
   en: { nav: 'Language', switch: 'View this page in English', close: 'Dismiss language suggestion' },
   es: { nav: 'Idioma', switch: 'Ver esta página en español', close: 'Cerrar sugerencia de idioma' },
   de: { nav: 'Sprache', switch: 'Diese Seite auf Deutsch lesen', close: 'Sprachvorschlag schließen' },
+  fr: { nav: 'Langue', switch: 'Lire cette page en français', close: 'Masquer la suggestion de langue' },
+  ja: { nav: '言語', switch: 'このページを日本語で読む', close: '言語の提案を閉じる' },
+  pt: { nav: 'Idioma', switch: 'Ler esta página em português', close: 'Fechar sugestão de idioma' },
 };
 
 export function HomeLanguages({ current }: { current: HomeLanguage; onReset?: () => boolean }) {
@@ -27,7 +30,8 @@ export function HomeLanguages({ current }: { current: HomeLanguage; onReset?: ()
   );
 }
 
-// Memory-only suggestion notice. Never reads or writes browser storage, never forwards
+// Strictly zero-storage memory-only language suggestion notice (HLO-408 / HLO-504).
+// Never reads or writes localStorage, sessionStorage, or cookies, never forwards
 // chart, order or invitation query parameters, and never redirects automatically.
 export function useLanguageHint(current: HomeLanguage) {
   const [language, setLanguage] = useState('');
