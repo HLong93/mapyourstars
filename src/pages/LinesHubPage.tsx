@@ -293,6 +293,12 @@ export function LinesHubPage(props: SeoPageProps = {}) {
             <h2 id="angle-key-heading" style={{ fontSize: '1.35rem', marginBottom: '10px' }}>
               Four angular line geometries
             </h2>
+            <p className="mys-mono-muted">
+              <a href="/astrocartography-angles-explained/" style={{ color: 'var(--ed-accent)' }}>
+                How to read ASC, DSC, MC and IC on your map
+              </a>{' '}
+              using the four Sun lines as an example.
+            </p>
             <div className="mys-angle-strip">
               {ANGLE_ORDER.map((angle) => {
                 const style = ANGLE_STYLES[angle];

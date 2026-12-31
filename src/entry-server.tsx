@@ -14,6 +14,7 @@ import {
   type RouteMeta,
 } from './seo/routesManifest';
 import { EDITORIAL_THEME_CSS, HowToReadPage } from './pages/HowToReadPage';
+import { AstrocartographyAnglesPage } from './pages/AstrocartographyAnglesPage';
 import { SampleReportPage } from './pages/SampleReportPage';
 import { DigitalNomadsPage, HelpPage } from './pages/ReadingPages';
 import { MethodologyPage } from './pages/MethodologyPage';
@@ -377,6 +378,8 @@ function renderRouteComponent(meta: RouteMeta) {
       return <CelebrityStoryPage celebrityId={meta.celebrityId} theme="nocturne" />;
     case 'how-to-read':
       return <HowToReadPage theme="nocturne" />;
+    case 'astrocartography-angles':
+      return <AstrocartographyAnglesPage theme="nocturne" />;
     case 'sample-report':
       return <SampleReportPage theme="nocturne" />;
     case 'help':

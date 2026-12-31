@@ -11,6 +11,11 @@ export const SITE_ORIGIN = 'https://mapyourstars.com';
 export const SITE_NAME = 'MapYourStars';
 export const SITE_LASTMOD = '2026-04-15';
 const GUIDE_MODIFIED = '2026-12-29';
+const ANGLES_PATH = '/astrocartography-angles-explained';
+const ANGLES_TITLE = 'Astrocartography Angles Explained: ASC, DSC, MC and IC';
+const ANGLES_DESCRIPTION =
+  'Read ASC, DSC, MC and IC on your astrocartography map. Compare four Sun lines, check distances in kilometres and separate sky positions from symbolic readings.';
+const ANGLES_MODIFIED = '2026-12-30';
 const METHOD_MODIFIED = '2026-12-30';
 const METHOD_DESCRIPTION =
   'Follow a birth time through VSOP87 planetary calculations, sidereal time and spherical distance, then see where symbolic city scores begin.';
@@ -52,6 +57,7 @@ export type RouteKind =
   | 'celebrities-hub'
   | 'celebrity-story'
   | 'how-to-read'
+  | 'astrocartography-angles'
   | 'comparison'
   | 'sample-report'
   | 'methodology'
@@ -1183,6 +1189,24 @@ const EVERGREEN_ROUTES: RouteMeta[] = [
         '/how-to-read-astrocartography-map/',
         GUIDE_MODIFIED,
       ),
+    ],
+  },
+  {
+    path: ANGLES_PATH,
+    kind: 'astrocartography-angles',
+    title: ANGLES_TITLE,
+    description: ANGLES_DESCRIPTION,
+    canonical: pageUrl(ANGLES_PATH),
+    ogType: 'article',
+    changefreq: 'monthly',
+    priority: '0.85',
+    lastmod: ANGLES_MODIFIED,
+    jsonLd: [
+      buildBreadcrumb([
+        { name: 'Home', path: '/' },
+        { name: 'Astrocartography Angles Explained', path: ANGLES_PATH },
+      ]),
+      buildArticleSchema(ANGLES_TITLE, ANGLES_DESCRIPTION, ANGLES_PATH, ANGLES_MODIFIED),
     ],
   },
   {
