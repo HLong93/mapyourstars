@@ -1,6 +1,7 @@
 import type { Planet } from '../engine/types';
 import { comparison } from './astroComparison';
 import { ANGLE_ROUTES, type AngleRoute } from '../data/angleRoutes';
+import { CITY_GUIDES, type CityGuide } from '../data/cityGuides';
 import { SCENARIO_ROUTES, type ScenarioRoute } from '../data/scenarioRoutes';
 import { SCENARIO_GUIDES } from '../data/scenarioGuides';
 import { ANGLE_GUIDES } from '../data/angleGuides';
@@ -51,6 +52,7 @@ export type RouteKind =
   | 'home'
   | 'lines-hub'
   | 'planet-line'
+  | 'city-guide'
   | 'scenario-guide'
   | 'angle-guide'
   | 'tool-landing'
@@ -83,6 +85,7 @@ export interface RouteMeta {
   lastmod: string;
   planet?: Planet;
   planetSlug?: PlanetSlug;
+  cityGuide?: CityGuide;
   scenarioGuide?: ScenarioRoute;
   angleGuide?: AngleRoute;
   toolSlug?: ToolSlug;
@@ -968,6 +971,22 @@ const LINES_HUB_ROUTE: RouteMeta = {
   ],
 };
 
+const CITY_GUIDE_ROUTES: RouteMeta[] = CITY_GUIDES.map(guide => {
+  const { path, headline, description, city } = guide;
+  const lastmod = '2027-01-01';
+  return {
+    path, kind: 'city-guide', cityGuide: guide,
+    title: `${headline} | MapYourStars`, description, canonical: pageUrl(path), ogType: 'article',
+    changefreq: 'monthly', priority: '0.7', lastmod,
+    jsonLd: [
+      buildBreadcrumb([{ name: 'MapYourStars', path: '/' }, { name: 'Planetary lines', path: '/lines/' }, { name: city.name, path }]),
+      { ...buildArticleSchema(headline, description, path, lastmod), about: {
+        '@type': 'City', name: city.name, geo: { '@type': 'GeoCoordinates', latitude: city.lat, longitude: city.lon },
+      } },
+    ],
+  };
+});
+
 const SCENARIO_GUIDE_ROUTES: RouteMeta[] = SCENARIO_ROUTES.map(guide => {
   const { path } = guide;
   const { headline, description } = SCENARIO_GUIDES[path];
@@ -1292,6 +1311,7 @@ export const ROUTES_MANIFEST: readonly RouteMeta[] = [
   LINES_HUB_ROUTE,
   ...PLANET_ROUTES,
   ...ANGLE_GUIDE_ROUTES,
+  ...CITY_GUIDE_ROUTES,
   ...SCENARIO_GUIDE_ROUTES,
   ...TOOL_ROUTES,
   ...CITY_PAIR_ROUTES,

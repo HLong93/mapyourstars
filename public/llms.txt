@@ -31,6 +31,16 @@ For the chart time, the atlas uses celestial coordinates and Greenwich apparent 
 - [Cities near Jupiter ASC](https://mapyourstars.com/best-cities-for-jupiter-line/): Five nearest cities at a fixed sample instant.
 - [Studying abroad](https://mapyourstars.com/astrocartography-for-education/): Check course fit and housing alongside Mercury MC distances.
 
+## City relocation guides
+
+Each guide compares three lines around 12:00 UTC on 1 January 2000 and links to a city-centered globe. These are examples, not personal forecasts.
+
+- [New York](https://mapyourstars.com/cities/new-york/)
+- [London](https://mapyourstars.com/cities/london/)
+- [Tokyo](https://mapyourstars.com/cities/tokyo/)
+- [Los Angeles](https://mapyourstars.com/cities/los-angeles/)
+- [Paris](https://mapyourstars.com/cities/paris/)
+
 ## Reports and personal information
 
 - [Sample report](https://mapyourstars.com/sample-report/): Preview a public example. Chapter I is free.

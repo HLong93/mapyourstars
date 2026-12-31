@@ -187,6 +187,36 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://mapyourstars.com/cities/new-york/</loc>
+    <lastmod>2027-01-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/cities/london/</loc>
+    <lastmod>2027-01-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/cities/tokyo/</loc>
+    <lastmod>2027-01-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/cities/los-angeles/</loc>
+    <lastmod>2027-01-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/cities/paris/</loc>
+    <lastmod>2027-01-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://mapyourstars.com/astrocartography-for-career/</loc>
     <lastmod>2027-01-01</lastmod>
     <changefreq>monthly</changefreq>

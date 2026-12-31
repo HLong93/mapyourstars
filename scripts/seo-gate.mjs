@@ -11,6 +11,7 @@ const port = process.env.SEO_PORT || '8788';
 assert.match(port, /^\d{1,5}$/);
 const preview = `http://127.0.0.1:${port}`;
 const comparison = '/vs-astro-com/';
+const cityGuides = new Map(['new-york', 'london', 'tokyo', 'los-angeles', 'paris'].map(id => [`/cities/${id}/`, id]));
 const scenarios = new Map([
   ['/astrocartography-for-career/', 'Sun&angle=MC'],
   ['/astrocartography-vs-relocation-chart/', 'Moon&angle=IC'],
@@ -34,7 +35,7 @@ const required = [
   ...['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune',
     'pluto', 'chiron', 'north-node'].map(name => `/lines/${name}-line/`),
   ...['taylor-swift', 'albert-einstein', 'princess-diana', 'frida-kahlo'].map(name => `/celebrities/${name}/`),
-  comparison, ...angleGuides.keys(), ...scenarios.keys(),
+  comparison, ...cityGuides.keys(), ...angleGuides.keys(), ...scenarios.keys(),
 ];
 
 async function get(path, status, type) {
@@ -203,6 +204,13 @@ function checkPage(html, path, paths) {
     const serialized = JSON.stringify([...schemas.values()]);
     assert.doesNotMatch(serialized, /"Offer"|"offers"|"Product"|"AggregateRating"|"Rating"/i, 'forbidden Offer/Rating schema on city-pair page');
   }
+  if (cityGuides.has(path)) {
+    assert.equal(schemas.get('Article')?.headline, h1);
+    assert.equal(schemas.get('Article')?.about?.geo?.['@type'], 'GeoCoordinates');
+    one(main, 'a', 'href', `/?city=${cityGuides.get(path)}`);
+    one(main, 'time', 'datetime', '2000-01-01T12:00:00Z');
+    assert.equal(find(main, 'td').filter(cell => /^\d+ km$/.test(text(cell))).length, 3);
+  }
   if (scenarios.has(path)) {
     assert.equal(schemas.get('Article')?.headline, h1);
     assert.equal(schemas.get('BreadcrumbList')?.itemListElement.at(-1).item, site + path);
@@ -250,7 +258,7 @@ async function run() {
   const links = [...llms.matchAll(/\]\(([^)]+)\)/g)].map(m => m[1]);
   const policies = ['/terms/', '/privacy/'];
   const allowed = new Set([...paths, ...policies].map(path => site + path));
-  for (const path of ['/', comparison, '/methodology/', '/sample-report/', ...policies, ...angleGuides.keys(), ...scenarios.keys()]) {
+  for (const path of ['/', comparison, '/methodology/', '/sample-report/', ...policies, ...cityGuides.keys(), ...angleGuides.keys(), ...scenarios.keys()]) {
     assert.ok(links.includes(site + path), `llms.txt missing ${path}`);
   }
   for (const link of links) assert.ok(allowed.has(link), 'non-canonical llms.txt link');
