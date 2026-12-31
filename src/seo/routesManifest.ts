@@ -43,7 +43,10 @@ export type CelebritySlug =
   | 'princess-diana'
   | 'frida-kahlo';
 
+import { ANGLE_GUIDES } from '../data/angleGuides';
+
 export type RouteKind =
+  | 'angle-guide'
   | 'home'
   | 'lines-hub'
   | 'planet-line'
@@ -1243,6 +1246,15 @@ export const ROUTES_MANIFEST: readonly RouteMeta[] = [
   ...LOCALIZED_HOME_ROUTES,
   LINES_HUB_ROUTE,
   ...PLANET_ROUTES,
+  ...ANGLE_GUIDES.map(({ path, planet, title, name, description }): RouteMeta => ({
+    path, planet, title, description, kind: 'angle-guide', canonical: pageUrl(path),
+    ogType: 'article', changefreq: 'monthly', priority: '0.80', lastmod: '2027-01-01',
+    jsonLd: [
+      buildBreadcrumb([{ name: 'Home', path: '/' }, { name: 'Planetary Lines', path: '/lines' },
+        { name: `${planet} Line`, path: planetToRoute(planet) }, { name, path }]),
+      buildArticleSchema(title, description, path, '2027-01-01'),
+    ],
+  })),
   ...TOOL_ROUTES,
   ...CITY_PAIR_ROUTES,
   CELEBRITIES_HUB_ROUTE,

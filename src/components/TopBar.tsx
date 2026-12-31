@@ -13,6 +13,7 @@ import type { BirthInput } from '../engine/types';
 import { CELEBRITY_PRESETS } from '../data/celebrityPresets';
 
 export type AppRoute =
+  | import('../data/angleGuides').GuidePath
   | '/'
   | '/lines'
   | `/lines/${string}`

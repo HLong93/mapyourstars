@@ -147,6 +147,8 @@ const SampleReportPage = lazy(() => import('./pages/SampleReportPage'));
 const MethodologyPage = lazy(() => import('./pages/MethodologyPage'));
 const AstroComparisonPage = lazy(() => import('./pages/AstroComparisonPage'));
 const LinesHubPage = lazy(() => import('./pages/LinesHubPage'));
+import { ANGLE_GUIDES, mapAngles } from './data/angleGuides';
+const AngleGuidePage = lazy(() => import('./pages/AngleGuidePage'));
 const PlanetLineGuidePage = lazy(() => import('./pages/PlanetLineGuidePage'));
 const ToolLandingPage = lazy(() => import('./pages/ToolLandingPage'));
 const CompareCitiesPage = lazy(() => import('./pages/CompareCitiesPage'));
@@ -643,7 +645,8 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
     if (planetParam && VALID_PLANETS.has(planetParam)) {
       setActiveLensId('custom');
       setVisiblePlanets(new Set<Planet>([planetParam]));
-      setVisibleAngles(new Set<Angle>(['MC', 'IC', 'ASC', 'DSC']));
+      setVisibleAngles(mapAngles(params.get('angle')));
+      setProjection('globe');
       shouldEnterStudio = true;
     } else if (lensParam) {
       const found = LIFE_LENS_PRESETS.find((l) => l.id === lensParam);
@@ -2362,6 +2365,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
                 theme={theme}
               />
             )}
+            {ANGLE_GUIDES.some(guide => guide.path === route) && <AngleGuidePage key={route} path={route} theme={theme} />}
             {route.startsWith('/lines/') && (
               <PlanetLineGuidePage
                 slug={route.slice('/lines/'.length) as

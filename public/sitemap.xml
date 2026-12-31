@@ -157,6 +157,36 @@
     <priority>0.85</priority>
   </url>
   <url>
+    <loc>https://mapyourstars.com/venus-mc-line/</loc>
+    <lastmod>2027-01-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.80</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/jupiter-ac-line/</loc>
+    <lastmod>2027-01-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.80</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/sun-mc-line/</loc>
+    <lastmod>2027-01-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.80</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/saturn-ic-line/</loc>
+    <lastmod>2027-01-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.80</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/moon-dc-line/</loc>
+    <lastmod>2027-01-01</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.80</priority>
+  </url>
+  <url>
     <loc>https://mapyourstars.com/relocation-chart-calculator/</loc>
     <lastmod>2026-04-15</lastmod>
     <changefreq>monthly</changefreq>

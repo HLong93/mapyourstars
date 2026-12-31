@@ -1,3 +1,4 @@
+import { ANGLE_GUIDES } from '../data/angleGuides';
 import { useMemo } from 'react';
 import { Compass, Globe, Sparkles } from 'lucide-react';
 import {
@@ -685,6 +686,9 @@ export function PlanetLineGuidePage(props: PlanetLineGuidePageProps = {}) {
           </section>
 
           {/* Section 2: All 4 Angles Deep Dives */}
+          {ANGLE_GUIDES.filter(guide => guide.planet === planet).map(guide => (
+            <p key={guide.path}><a href={`${guide.path}/`}>Explore the {guide.name} with a time-shift calculator</a></p>
+          ))}
           <section className="mys-mono-section" aria-labelledby="angles-deep-heading">
             <div className="mys-mono-prose" style={{ marginBottom: '26px' }}>
               <h2 id="angles-deep-heading">
