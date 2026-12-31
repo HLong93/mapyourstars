@@ -6,10 +6,12 @@ import './styles/print.css';
 import { App } from './App';
 import './styles/localized-home.css';
 import { installSiteEvents, pageView } from './lib/siteEvents';
+import { installErrorTelemetry } from './lib/telemetry';
 import { parseRoute } from './lib/appRoutes';
 import { translatedHome } from './seo/homeLocales';
 
 installSiteEvents();
+installErrorTelemetry();
 
 // Refresh on Ctrl/Cmd+P too, including tabs left open overnight.
 function stampPrintDate() {
