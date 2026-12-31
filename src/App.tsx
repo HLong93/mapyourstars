@@ -141,6 +141,10 @@ const MonographReader = lazy(() => import('./components/MonographReader'));
 const BirthdayMapPanel = lazy(() => import('./components/BirthdayMapPanel'));
 const GroupTripModal = lazy(() => import('./components/GroupTripModal'));
 const HowToReadPage = lazy(() => import('./pages/HowToReadPage'));
+const AstrocartographyAnglesPage = lazy(() =>
+  import('./pages/AstrocartographyAnglesPage').then(m => ({ default: m.AstrocartographyAnglesPage })),
+);
+const ANGLES_GUIDE_PATH: string = '/astrocartography-angles-explained';
 const HelpPage = lazy(() => import('./pages/ReadingPages').then(m => ({ default: m.HelpPage })));
 const DigitalNomadsPage = lazy(() => import('./pages/ReadingPages').then(m => ({ default: m.DigitalNomadsPage })));
 const SampleReportPage = lazy(() => import('./pages/SampleReportPage'));
@@ -2305,6 +2309,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
           >
             {route === '/help' && <HelpPage theme={theme} />}
             {route === '/for-digital-nomads' && <DigitalNomadsPage theme={theme} />}
+            {route === ANGLES_GUIDE_PATH && <AstrocartographyAnglesPage theme={theme} />}
             {route === '/how-to-read-astrocartography-map' && (
               <HowToReadPage
                 onLaunchMap={() => {

@@ -15,6 +15,7 @@ const comparison = '/vs-astro-com/';
 const required = [
   '/', '/es/', '/de/', '/fr/', '/ja/', '/pt/',
   '/lines/', '/celebrities/', '/how-to-read-astrocartography-map/', '/sample-report/',
+  '/astrocartography-angles-explained/',
   '/methodology/', '/help/', '/for-digital-nomads/', '/compare-cities/',
   '/compare-cities/lisbon-vs-tokyo/', '/compare-cities/tokyo-vs-new-york/',
   '/relocation-chart-calculator/', '/birthday-solar-return-map/',
@@ -176,6 +177,22 @@ function checkPage(html, path, paths) {
     const serialized = JSON.stringify([...schemas.values()]);
     assert.doesNotMatch(serialized, /"Offer"|"offers"|"Product"|"AggregateRating"|"Rating"/i, 'forbidden Offer/Rating schema on city-pair page');
   }
+  if (path === '/astrocartography-angles-explained/') {
+    assert.equal(attr(htmlEl, 'lang'), 'en');
+    assert.match(title, /astrocartography angles explained/i);
+    assert.match(h1, /astrocartography angles explained/i);
+    assert.equal(schemas.get('Article')?.description, description);
+    const copy = text(main);
+    for (const angle of ['ASC', 'DSC', 'MC', 'IC']) assert.ok(copy.includes(angle), `missing ${angle}`);
+    assert.match(copy, /\bSun\b/i);
+    assert.match(copy, /\d+\s*km\b/i);
+    const targets = find(main, 'a').map(a => attr(a, 'href')).filter(Boolean)
+      .map(href => new URL(href, site + path)).filter(url => url.origin === site).map(url => url.pathname);
+    for (const target of ['/lines/', '/', '/lines/sun-line/', '/best-places-to-live-astrology/']) {
+      assert.ok(paths.has(target) && targets.includes(target), `missing guide destination ${target}`);
+    }
+  }
+  if (path === '/lines/') one(main, 'a', 'href', '/astrocartography-angles-explained/');
   if (path === comparison) {
     assert.equal(schemas.get('Article')?.headline, h1);
     const faqs = schemas.get('FAQPage')?.mainEntity;
