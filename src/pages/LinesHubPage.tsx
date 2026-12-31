@@ -9,6 +9,7 @@ import {
   PLANET_ORDER,
 } from '../data/interpretations';
 import { planetToRoute } from '../seo/routesManifest';
+import { CITY_GUIDES } from '../data/cityGuides';
 import { SCENARIO_ROUTES } from '../data/scenarioRoutes';
 import { SCENARIO_GUIDES } from '../data/scenarioGuides';
 import { AngleGuideLinks } from '../components/AngleGuideLinks';
@@ -341,6 +342,10 @@ export function LinesHubPage(props: SeoPageProps = {}) {
           <section className="mys-mono-section">
             <h2>Explore one angle at a time</h2>
             <AngleGuideLinks />
+            <h2>City relocation guides</h2>
+            <nav className="mys-mono-nav" aria-label="City relocation guides">
+              {CITY_GUIDES.map(({ city, path }) => <a key={path} href={`${path}/`} style={{ paddingBlock: 12 }}>{city.name}</a>)}
+            </nav>
             <h2>Use a line to compare places</h2>
             <nav aria-label="Planning guides">
               {SCENARIO_ROUTES.map(({ path }) => (

@@ -31,7 +31,7 @@ def check_static(browser, origin):
     page = ctx.new_page()
     tree = ElementTree.fromstring(ctx.request.get(origin + '/sitemap.xml').body())
     paths = {urlsplit(loc.text).path for loc in tree.findall('{*}url/{*}loc')}
-    assert len(paths) == 48 and set(HOMES.values()) <= paths
+    assert len(paths) == 53 and set(HOMES.values()) <= paths
     for row in tree.findall('{*}url'):
         expected = ALTERNATES if urlsplit(row.findtext('{*}loc')).path in HOMES.values() else {}
         links = row.findall('{http://www.w3.org/1999/xhtml}link')

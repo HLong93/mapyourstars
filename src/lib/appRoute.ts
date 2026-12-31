@@ -1,5 +1,6 @@
 import type { AppRoute } from '../components/TopBar';
 import { ANGLES, PLANETS } from '../engine/astrocartography';
+import { CITY_GUIDES } from '../data/cityGuides';
 import { SCENARIO_ROUTES } from '../data/scenarioRoutes';
 import { ANGLE_ROUTES } from '../data/angleRoutes';
 
@@ -30,6 +31,7 @@ export const APP_ROUTES: ReadonlySet<string> = new Set([
   '/lines/uranus-line', '/lines/neptune-line', '/lines/pluto-line', '/lines/chiron-line',
   '/lines/north-node-line', '/celebrities', '/celebrities/taylor-swift',
   '/celebrities/albert-einstein', '/celebrities/princess-diana', '/celebrities/frida-kahlo',
+  ...CITY_GUIDES.map(guide => guide.path),
   ...SCENARIO_ROUTES.map(guide => guide.path),
   ...ANGLE_ROUTES.map(guide => guide.path),
   ...Array.from(TOOL_SLUG_SET, slug => `/${slug}`),

@@ -15,6 +15,7 @@ import { CELEBRITY_PRESETS } from '../data/celebrityPresets';
 import type { ScenarioRoute } from '../data/scenarioRoutes';
 
 export type AppRoute =
+  | import('../data/cityGuides').CityGuide['path']
   | ScenarioRoute['path']
   | '/'
   | '/lines'
