@@ -11,6 +11,11 @@ const port = process.env.SEO_PORT || '8788';
 assert.match(port, /^\d{1,5}$/);
 const preview = `http://127.0.0.1:${port}`;
 const comparison = '/vs-astro-com/';
+const angleGuides = new Map([
+  ['/lines/venus-dsc/', 'Venus&angle=DSC'], ['/lines/jupiter-asc/', 'Jupiter&angle=ASC'],
+  ['/lines/sun-mc/', 'Sun&angle=MC'], ['/lines/saturn-ic/', 'Saturn&angle=IC'],
+  ['/lines/pluto-mc/', 'Pluto&angle=MC'],
+]);
 // Independent of the generator: deleting a route and its sitemap entry together must fail.
 const required = [
   '/', '/es/', '/de/', '/fr/', '/ja/', '/pt/',
@@ -22,7 +27,7 @@ const required = [
   ...['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune',
     'pluto', 'chiron', 'north-node'].map(name => `/lines/${name}-line/`),
   ...['taylor-swift', 'albert-einstein', 'princess-diana', 'frida-kahlo'].map(name => `/celebrities/${name}/`),
-  comparison,
+  comparison, ...angleGuides.keys(),
 ];
 
 async function get(path, status, type) {
@@ -175,6 +180,14 @@ function checkPage(html, path, paths) {
     assert.deepEqual([...schemas.keys()].sort(), ['BreadcrumbList', 'WebPage'], 'unexpected city-pair schema types');
     const serialized = JSON.stringify([...schemas.values()]);
     assert.doesNotMatch(serialized, /"Offer"|"offers"|"Product"|"AggregateRating"|"Rating"/i, 'forbidden Offer/Rating schema on city-pair page');
+  }
+  if (angleGuides.has(path)) {
+    assert.equal(schemas.get('Article')?.headline, h1);
+    assert.equal(schemas.get('BreadcrumbList')?.itemListElement.at(-1).item, site + path);
+    one(main, 'a', 'href', `/?planet=${angleGuides.get(path)}`);
+    one(main, 'time', 'datetime', '2000-01-01T12:00:00Z');
+    assert.equal(find(main, 'td').filter(cell => /^\d+ km$/.test(text(cell))).length, 4);
+    for (const other of angleGuides.keys()) if (other !== path) one(main, 'a', 'href', other);
   }
   if (path === comparison) {
     assert.equal(schemas.get('Article')?.headline, h1);

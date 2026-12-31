@@ -273,6 +273,12 @@ async function main() {
     const hasViteMainJs = /\/assets\/index-[^"]+\.js/.test(finalHtml);
     const pullsThreeVendor = /three-vendor/i.test(finalHtml);
 
+    if (meta.kind === 'angle-guide') {
+      const { planet, angle } = meta.angleGuide;
+      if (!linkedHtml.includes(`href="/?planet=${planet}&amp;angle=${angle}"`)) {
+        errors.push(`${route.path}: missing single-angle globe link in static HTML`);
+      }
+    }
     if (route.path === '/' && !finalHtml.includes('data-app-styles')) {
       errors.push('Home page is missing its stylesheet hint');
     }

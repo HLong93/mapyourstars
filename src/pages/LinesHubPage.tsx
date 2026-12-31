@@ -9,6 +9,7 @@ import {
   PLANET_ORDER,
 } from '../data/interpretations';
 import { planetToRoute } from '../seo/routesManifest';
+import { ANGLE_ROUTES } from '../data/angleRoutes';
 import { EDITORIAL_THEME_CSS, type SeoPageProps } from './HowToReadPage';
 
 type BodyGroup = 'all' | 'personal' | 'outer' | 'modern';
@@ -335,6 +336,15 @@ export function LinesHubPage(props: SeoPageProps = {}) {
           </section>
 
           {/* Interactive Life-Focus & Body-Group Filter */}
+          <section className="mys-mono-section">
+            <h2>Explore one angle at a time</h2>
+            <nav className="mys-mono-nav" aria-label="Single-angle guides">
+              {ANGLE_ROUTES.map(guide => (
+                <a key={guide.path} href={`${guide.path}/`}>{guide.planet} {guide.angle} line</a>
+              ))}
+            </nav>
+          </section>
+
           <div className="mys-filter-bar" role="region" aria-label="Filter planetary lines">
             <div>
               <div

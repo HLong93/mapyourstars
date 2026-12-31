@@ -20,6 +20,7 @@ import { MethodologyPage } from './pages/MethodologyPage';
 import AstroComparisonPage from './pages/AstroComparisonPage';
 import { LinesHubPage } from './pages/LinesHubPage';
 import { PlanetLineGuidePage } from './pages/PlanetLineGuidePage';
+import AngleGuidePage from './pages/AngleGuidePage';
 import { ToolLandingPage } from './pages/ToolLandingPage';
 import CompareCitiesPage from './pages/CompareCitiesPage';
 import { CityPairPage } from './pages/CityPairPage';
@@ -364,6 +365,8 @@ function renderRouteComponent(meta: RouteMeta) {
       return meta.lang && meta.lang !== 'en' ? <LocalizedHome lang={meta.lang} /> : <SsrHomeArrival />;
     case 'lines-hub':
       return <LinesHubPage theme="nocturne" />;
+    case 'angle-guide':
+      return <AngleGuidePage guide={meta.angleGuide!} theme="nocturne" />;
     case 'planet-line':
       return <PlanetLineGuidePage planet={meta.planet} slug={meta.planetSlug} theme="nocturne" />;
     case 'tool-landing':
