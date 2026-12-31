@@ -1855,16 +1855,25 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
       {route === '/' && !monographOpen && !unlockModalOpen && !groupTripModalOpen && !posterModalOpen && (
         billing.returning || billing.receiptStatus === 'unknown' || billing.phase === 'failed' || (billing.access.length > 0 && !inStudio)
       ) && (
-        <aside className="mys-paid-status no-print" role="status">
-          {billing.returning ? 'Waiting for payment confirmation. Keep this tab open and avoid paying again.'
-            : billing.phase === 'failed' ? 'Unable to check purchases.'
-            : billing.receiptStatus === 'unknown' ? 'Check your original browser or contact us with your receipt.'
-            : canReadBirth ? 'Your purchase is available here.' : 'Your edition is unlocked. Fill in your birth record to read it.'}
-          {(billing.returning || billing.phase === 'failed' || billing.receiptStatus === 'unknown') &&
-            <><button type="button" className="btn" onClick={refreshBilling}>Check again</button>
-              <a href="mailto:hello@mapyourstars.com">Receipt help</a></>}
-          {billing.access.length > 0 && canReadBirth &&
-            <button type="button" className="btn btn--brass" onClick={() => handleOpenMonograph(1)}>Read My Monograph</button>}
+        <aside
+          className={`mys-paid-status no-print${inStudio ? ' mys-paid-status--studio' : ''}${
+            inStudio && dossierOpen ? ' mys-paid-status--dossier-open' : ''
+          }`}
+          role="status"
+        >
+          <span className="mys-paid-status__text">
+            {billing.returning ? 'Waiting for payment confirmation. Keep this tab open and avoid paying again.'
+              : billing.phase === 'failed' ? 'Unable to check purchases.'
+              : billing.receiptStatus === 'unknown' ? 'Check your original browser or contact us with your receipt.'
+              : canReadBirth ? 'Your purchase is available here.' : 'Your edition is unlocked. Fill in your birth record to read it.'}
+          </span>
+          <span className="mys-paid-status__actions">
+            {(billing.returning || billing.phase === 'failed' || billing.receiptStatus === 'unknown') &&
+              <><button type="button" className="btn" onClick={refreshBilling}>Check again</button>
+                <a href="mailto:hello@mapyourstars.com">Receipt help</a></>}
+            {billing.access.length > 0 && canReadBirth &&
+              <button type="button" className="btn btn--brass" onClick={() => handleOpenMonograph(1)}>Read My Monograph</button>}
+          </span>
         </aside>
       )}
       {/* Sleek Slide-Down Edit Birth Record Popover (Studio mode) */}

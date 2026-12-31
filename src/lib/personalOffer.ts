@@ -22,6 +22,17 @@ export interface BillingSnapshot {
   readonly ready: boolean;
   readonly products: readonly string[];
   readonly access: readonly string[];
+  readonly returning?: boolean;
+}
+
+export interface MonographTierAvailability {
+  readonly purchasable: boolean;
+  readonly priceDisplay: string | null;
+}
+
+export interface MonographOffersView {
+  readonly personal: MonographTierAvailability;
+  readonly couples: MonographTierAvailability;
 }
 
 export interface PersonalOfferOptions {
@@ -54,6 +65,7 @@ export const FALLBACK_PERSONAL_LABEL = 'View Personal options';
 export const OWNED_PERSONAL_LABEL = 'Personal report · Already unlocked';
 
 const STANDARD_PERSONAL_CENTS = 1900;
+const STANDARD_COUPLES_CENTS = 2900;
 
 /**
  * Cross-checks src/lib/checkout.ts pricing tiers against the active billing/checkout state
@@ -211,4 +223,88 @@ export function usePersonalOffer(ownsReportOverride = false): PersonalOfferView 
       }),
     [billing, ownsReportOverride],
   );
+}
+
+/**
+ * Resolves per-product verified purchasable availability for MonographReader's
+ * Personal ($19) and Couples ($29) entries. Reuses resolvePersonalOffer for Personal
+ * and applies the identical live /api/pay/plan + catalog verification contract for Couples.
+ *
+ * Plan pending ('loading'), 404/503 ('failed'), returning, owned, or unavailable SKUs
+ * always fail closed with purchasable=false and priceDisplay=null.
+ */
+export function resolveMonographOffers({
+  billing,
+  variant = resolvePriceVariant(),
+  checkoutConfig = getCheckoutConfig(),
+  tiers = getPricingTiers(variant),
+  isUnlocked = false,
+}: {
+  readonly billing: BillingSnapshot;
+  readonly variant?: PriceVariant;
+  readonly checkoutConfig?: Pick<CheckoutConfig, 'isLiveConfigured' | 'urls' | 'priceVariant'>;
+  readonly tiers?: readonly PricingTier[];
+  readonly isUnlocked?: boolean;
+}): MonographOffersView {
+  if (isUnlocked || billing.returning || billing.access.length > 0) {
+    return {
+      personal: { purchasable: false, priceDisplay: null },
+      couples: { purchasable: false, priceDisplay: null },
+    };
+  }
+
+  const personalOffer = resolvePersonalOffer({
+    billing,
+    variant,
+    checkoutConfig,
+    tiers,
+    ownsReportOverride: false,
+  });
+  const personalPurchasable =
+    (personalOffer.status === 'standard' || personalOffer.status === 'non-standard') &&
+    Boolean(personalOffer.priceDisplay);
+
+  let couplesPurchasable = false;
+  let couplesPriceDisplay: string | null = null;
+
+  if (billing.phase === 'loaded') {
+    const couplesTier = tiers.find((tier) => tier.id === 'couples');
+    const validCouplesTier =
+      Boolean(couplesTier) &&
+      Number.isFinite(couplesTier?.priceCents) &&
+      (couplesTier?.priceCents ?? 0) > 0 &&
+      couplesTier?.priceDisplay === formatPriceCents(couplesTier?.priceCents ?? 0);
+
+    if (couplesTier && validCouplesTier) {
+      const waffoCouplesActive = billing.ready && billing.products.includes('couples');
+      const hostedCouplesActive =
+        checkoutConfig.isLiveConfigured && Boolean(checkoutConfig.urls.couples);
+
+      if (waffoCouplesActive) {
+        const isStandardCouplesTier =
+          couplesTier.priceCents === STANDARD_COUPLES_CENTS &&
+          couplesTier.priceDisplay === '$29';
+        const hostedVariantConflict =
+          hostedCouplesActive && checkoutConfig.priceVariant !== 'standard';
+        if (isStandardCouplesTier && !hostedVariantConflict) {
+          couplesPurchasable = true;
+          couplesPriceDisplay = couplesTier.priceDisplay;
+        }
+      } else if (hostedCouplesActive && checkoutConfig.priceVariant === variant) {
+        couplesPurchasable = true;
+        couplesPriceDisplay = couplesTier.priceDisplay;
+      }
+    }
+  }
+
+  return {
+    personal: {
+      purchasable: personalPurchasable,
+      priceDisplay: personalPurchasable ? personalOffer.priceDisplay : null,
+    },
+    couples: {
+      purchasable: couplesPurchasable,
+      priceDisplay: couplesPriceDisplay,
+    },
+  };
 }

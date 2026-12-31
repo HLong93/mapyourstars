@@ -6012,5 +6012,65 @@ a:focus-visible {
   box-shadow:0 10px 44px #0004; display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:10px;
   font-size:14px; line-height:1.45;
 }
+.mys-paid-status__actions {
+  display:inline-flex; align-items:center; flex-wrap:wrap; gap:10px;
+}
 .mys-paid-status a { color:inherit; }
+.mys-paid-status--studio {
+  top:calc(var(--topbar-height) + 66px);
+  bottom:auto;
+  left:24px;
+  transform:none;
+  max-width:calc(100% - 48px);
+  z-index:30;
+  padding:8px 14px;
+  font-size:12.5px;
+  line-height:1.35;
+  gap:8px 10px;
+  justify-content:flex-start;
+}
+.mys-paid-status--studio.mys-paid-status--dossier-open {
+  max-width:calc(100% - var(--dossier-width) - 56px);
+}
+.mys-paid-status--studio .btn {
+  height:28px;
+  padding:0 10px;
+  font-size:12px;
+  line-height:1;
+}
+.mys-paid-status--studio a {
+  white-space:nowrap;
+  text-decoration:underline;
+  text-underline-offset:2px;
+}
+@media (max-width: 1023px) {
+  .mys-paid-status--studio,
+  .mys-paid-status--studio.mys-paid-status--dossier-open {
+    top:calc(var(--topbar-height) + 88px);
+    bottom:auto;
+    left:10px;
+    right:10px;
+    transform:none;
+    width:auto;
+    max-width:none;
+    padding:6px 10px;
+    border-radius:12px;
+    font-size:11.8px;
+    line-height:1.3;
+    gap:6px 8px;
+    justify-content:space-between;
+  }
+  .mys-paid-status--studio .mys-paid-status__actions {
+    gap:8px;
+    flex-shrink:0;
+  }
+  .mys-paid-status--studio .btn {
+    height:26px;
+    padding:0 9px;
+    font-size:11.5px;
+  }
+  .mys-paid-status--studio a {
+    font-size:11.5px;
+  }
+}
 @media print { .mys-paid-status {display:none !important;} }
