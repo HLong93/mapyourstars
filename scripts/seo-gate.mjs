@@ -208,15 +208,12 @@ async function run() {
   const links = [...llms.matchAll(/\]\(([^)]+)\)/g)].map(m => m[1]);
   for (const path of ['/', comparison, '/methodology/', '/sample-report/']) assert.ok(links.includes(site + path), `llms.txt missing ${path}`);
   for (const link of links) assert.ok(paths.has(new URL(link).pathname) && link === site + new URL(link).pathname, 'non-canonical llms.txt link');
-  for (const bot of ['OAI-SearchBot', 'PerplexityBot']) {
+  for (const bot of ['OAI-SearchBot', 'PerplexityBot', 'GPTBot', 'ClaudeBot', 'Applebot-Extended', 'CCBot', 'Google-Extended']) {
     for (const path of [...paths, '/llms.txt', '/sitemap.xml']) assert.ok(robots.isAllowed(site + path, bot), `${bot} blocked on ${path}`);
     for (const path of ['/api/pay/plan', '/metrics/healthy', '/my-map/', '/private-report/',
       '/?birthdate=test', '/?x=1&birthtime=test', '/?birthplace=test']) {
       assert.equal(robots.isAllowed(site + path, bot), false, `${bot} allowed on ${path}`);
     }
-  }
-  for (const bot of ['GPTBot', 'ClaudeBot', 'Applebot-Extended', 'CCBot', 'Bytespider', 'Google-Extended']) {
-    assert.equal(robots.isAllowed(site + comparison, bot), false, `${bot} training policy changed`);
   }
   for (const path of paths) {
     const response = await get(path, 200, 'text/html');

@@ -1,5 +1,7 @@
-# OAI-SearchBot and PerplexityBot use this same public-page policy.
+# Search and AI crawlers share the same public-page policy and private-path exclusions.
 User-agent: *
+User-agent: OAI-SearchBot
+User-agent: PerplexityBot
 Allow: /
 Disallow: /api/
 Disallow: /metrics/
@@ -11,14 +13,5 @@ Disallow: /*?birthtime=
 Disallow: /*?*&birthtime=
 Disallow: /*?birthplace=
 Disallow: /*?*&birthplace=
-
-# Separate model-development preferences from search discovery.
-User-agent: GPTBot
-User-agent: ClaudeBot
-User-agent: Applebot-Extended
-User-agent: CCBot
-User-agent: Bytespider
-User-agent: Google-Extended
-Disallow: /
 
 Sitemap: https://mapyourstars.com/sitemap.xml
