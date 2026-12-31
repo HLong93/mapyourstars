@@ -1,5 +1,7 @@
 import type { Planet } from '../engine/types';
 import { comparison } from './astroComparison';
+import { ANGLE_ROUTES, type AngleRoute } from '../data/angleRoutes';
+import { ANGLE_GUIDES } from '../data/angleGuides';
 import { CELEBRITY_PRESETS } from '../data/celebrityPresets';
 import { CITY_PAIRS, type CityPairSlug } from '../data/cityPairs';
 import { PLANET_COLORS } from '../data/interpretations';
@@ -47,6 +49,7 @@ export type RouteKind =
   | 'home'
   | 'lines-hub'
   | 'planet-line'
+  | 'angle-guide'
   | 'tool-landing'
   | 'city-pair'
   | 'celebrities-hub'
@@ -77,6 +80,7 @@ export interface RouteMeta {
   lastmod: string;
   planet?: Planet;
   planetSlug?: PlanetSlug;
+  angleGuide?: AngleRoute;
   toolSlug?: ToolSlug;
   cityPairSlug?: CityPairSlug;
   celebrityId?: CelebritySlug;
@@ -960,6 +964,27 @@ const LINES_HUB_ROUTE: RouteMeta = {
   ],
 };
 
+const ANGLE_GUIDE_ROUTES: RouteMeta[] = ANGLE_ROUTES.map(guide => {
+  const { path, planet, angle } = guide;
+  const { headline, description } = ANGLE_GUIDES[path];
+  const lastmod = '2027-01-01';
+  return {
+    path, kind: 'angle-guide', angleGuide: guide, planet,
+    title: `${headline} | Astrocartography | MapYourStars`,
+    description, canonical: pageUrl(path), ogType: 'article',
+    changefreq: 'monthly', priority: '0.7', lastmod,
+    jsonLd: [
+      buildBreadcrumb([
+        { name: 'MapYourStars', path: '/' },
+        { name: 'Planetary lines', path: '/lines/' },
+        { name: `${planet} line`, path: planetToRoute(planet) },
+        { name: `${planet} ${angle}`, path },
+      ]),
+      buildArticleSchema(headline, description, path, lastmod),
+    ],
+  };
+});
+
 const PLANET_ROUTES: RouteMeta[] = (
   Object.keys(PLANET_SLUG_MAP) as Planet[]
 ).map((planet) => {
@@ -1243,6 +1268,7 @@ export const ROUTES_MANIFEST: readonly RouteMeta[] = [
   ...LOCALIZED_HOME_ROUTES,
   LINES_HUB_ROUTE,
   ...PLANET_ROUTES,
+  ...ANGLE_GUIDE_ROUTES,
   ...TOOL_ROUTES,
   ...CITY_PAIR_ROUTES,
   CELEBRITIES_HUB_ROUTE,

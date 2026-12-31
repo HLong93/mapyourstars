@@ -1,6 +1,7 @@
 import {useBilling, refreshBilling} from './billing';
 import {saveDraft, updateDraft, forgetDraft} from './lib/handoff';
-import { parseRoute, TOOL_SLUG_SET } from './lib/appRoute';
+import { parseRoute, planetFilter, TOOL_SLUG_SET } from './lib/appRoute';
+import { ANGLE_ROUTES } from './data/angleRoutes';
 import { getCityPairByPath, getWhitelistedPairQuery } from './data/cityPairs';
 import {loadEdition, validBirth, type EditionDraft} from './lib/edition';
 import {
@@ -148,6 +149,7 @@ const MethodologyPage = lazy(() => import('./pages/MethodologyPage'));
 const AstroComparisonPage = lazy(() => import('./pages/AstroComparisonPage'));
 const LinesHubPage = lazy(() => import('./pages/LinesHubPage'));
 const PlanetLineGuidePage = lazy(() => import('./pages/PlanetLineGuidePage'));
+const AngleGuidePage = lazy(() => import('./pages/AngleGuidePage'));
 const ToolLandingPage = lazy(() => import('./pages/ToolLandingPage'));
 const CompareCitiesPage = lazy(() => import('./pages/CompareCitiesPage'));
 const CityPairPage = lazy(() => import('./pages/CityPairPage'));
@@ -163,21 +165,6 @@ const GLOBE_STYLE_STORAGE_KEY = 'mapyourstars_globe_style_v4';
 const THEME_STORAGE_KEY = 'mapyourstars_theme_v3';
 
 const GROUP_COLORS = ['#82BFC6', '#D48A9A', '#9A8CC9'];
-
-const VALID_PLANETS: ReadonlySet<Planet> = new Set([
-  'Sun',
-  'Moon',
-  'Mercury',
-  'Venus',
-  'Mars',
-  'Jupiter',
-  'Saturn',
-  'Uranus',
-  'Neptune',
-  'Pluto',
-  'Chiron',
-  'NorthNode',
-]);
 
 function presetToBirthInput(preset: (typeof CELEBRITY_PRESETS)[number]): BirthInput {
   return {
@@ -286,6 +273,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   const [route, setRoute] = useState<AppRoute | null>(() =>
     initialRoute ?? (typeof window !== 'undefined' ? parseRoute(window.location.pathname) : '/'),
   );
+  const angleGuide = ANGLE_ROUTES.find(guide => guide.path === route);
   const [globeStyle, setGlobeStyle] = useState<GlobeStyle>(loadSavedGlobeStyle);
   const lastDarkStyleRef = useRef<'cosmos' | 'orbit'>(
     globeStyle === 'orbit' ? 'orbit' : 'cosmos',
@@ -622,7 +610,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   const applyQueryParams = useCallback((search: string) => {
     if (!search) return;
     const params = new URLSearchParams(search);
-    const planetParam = params.get('planet') as Planet | null;
+    const filter = planetFilter(params);
     const lensParam = params.get('lens') as LifeLensId | null;
     const modeParam = params.get('mode');
     const presetParam = params.get('preset');
@@ -640,10 +628,16 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
       }
     }
 
-    if (planetParam && VALID_PLANETS.has(planetParam)) {
+    if (filter) {
       setActiveLensId('custom');
-      setVisiblePlanets(new Set<Planet>([planetParam]));
-      setVisibleAngles(new Set<Angle>(['MC', 'IC', 'ASC', 'DSC']));
+      setVisiblePlanets(new Set([filter.planet]));
+      setVisibleAngles(new Set(filter.angles));
+      if (filter.angles.length === 1) {
+        setProjection('globe');
+        setInspectedLineId(null);
+        setShowTransits(false);
+        setShowingSolarLinesOnGlobe(false);
+      }
       shouldEnterStudio = true;
     } else if (lensParam) {
       const found = LIFE_LENS_PRESETS.find((l) => l.id === lensParam);
@@ -695,10 +689,13 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
     const onPopState = () => {
       const next = parseRoute(window.location.pathname);
       if (next) setRoute(next);
+      if (next === '/' && new URLSearchParams(window.location.search).has('planet')) {
+        applyQueryParams(window.location.search);
+      }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  }, [applyQueryParams]);
 
   useEffect(() => {
     if (!route) return;
@@ -2362,7 +2359,8 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
                 theme={theme}
               />
             )}
-            {route.startsWith('/lines/') && (
+            {angleGuide && <AngleGuidePage guide={angleGuide} theme={theme} />}
+            {!angleGuide && route.startsWith('/lines/') && (
               <PlanetLineGuidePage
                 slug={route.slice('/lines/'.length) as
                   | 'sun-line'

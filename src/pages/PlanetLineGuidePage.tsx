@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { ANGLE_ROUTES } from '../data/angleRoutes';
 import { Compass, Globe, Sparkles } from 'lucide-react';
 import {
   DIMENSIONS,
@@ -551,6 +552,7 @@ export function PlanetLineGuidePage(props: PlanetLineGuidePageProps = {}) {
   }, [planet]);
 
   const leadExample = roddenExamples[0];
+  const guide = ANGLE_ROUTES.find(item => item.planet === planet);
 
   return (
     <div className="mys-mono-page" data-theme={theme}>
@@ -619,6 +621,11 @@ export function PlanetLineGuidePage(props: PlanetLineGuidePageProps = {}) {
                 <Globe size={15} aria-hidden="true" />
                 Open My {palette.label} Lines on 3D Earth →
               </a>
+              {guide && (
+                <a href={`${guide.path}/`} className="mys-mono-btn-ghost">
+                  Read the {planet} {guide.angle} guide
+                </a>
+              )}
               <a href="/lines/" className="mys-mono-btn-ghost">
                 <Compass size={15} aria-hidden="true" />
                 All 48 Planetary Lines
