@@ -55,6 +55,8 @@ import {
   getRelocatedSignNarrative,
 } from '../data/interpretations';
 import { RelocatedWheel } from './RelocatedWheel';
+import { useBilling } from '../billing';
+import { resolveMonographOffers, type BillingSnapshot } from '../lib/personalOffer';
 import '../styles/monograph.css';
 
 export interface MonographReaderProps {
@@ -79,6 +81,8 @@ export interface MonographReaderProps {
   unlockedTier?: 'personal' | 'couples' | 'circle' | null;
   hasBirthdayAddon?: boolean;
   onRequestUnlock: (tier?: 'personal' | 'couples' | 'circle') => void;
+  /** Optional snapshot override for deterministic testing; defaults to live useBilling(). */
+  billingSnapshot?: BillingSnapshot;
 }
 
 /* ============================================================================
@@ -1041,8 +1045,11 @@ export function MonographReader({
   unlockedTier = null,
   hasBirthdayAddon = false,
   onRequestUnlock,
+  billingSnapshot,
 }: MonographReaderProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const liveBilling = useBilling();
+  const activeBilling = billingSnapshot ?? liveBilling;
 
   // Lock background scroll & support Escape key when reader is open
   useEffect(() => {
@@ -1141,6 +1148,30 @@ export function MonographReader({
   const top5Birthday = useMemo(() => birthdayCities.slice(0, 5), [birthdayCities]);
   const top20Couples = useMemo(() => (coupleResults ?? []).slice(0, 20), [coupleResults]);
 
+  const offers = useMemo(
+    () =>
+      resolveMonographOffers({
+        billing: activeBilling,
+        isUnlocked,
+      }),
+    [activeBilling, isUnlocked],
+  );
+
+  const showPersonalCta =
+    !isUnlocked && offers.personal.purchasable && Boolean(offers.personal.priceDisplay);
+  const showCouplesCta =
+    !isUnlocked &&
+    top20Couples.length > 0 &&
+    offers.couples.purchasable &&
+    Boolean(offers.couples.priceDisplay);
+  const hasPurchasableVeilOffer = showPersonalCta || showCouplesCta;
+
+  const handleRequestVerifiedUnlock = (tier: 'personal' | 'couples') => {
+    if (tier === 'personal' && !showPersonalCta) return;
+    if (tier === 'couples' && !showCouplesCta) return;
+    onRequestUnlock(tier);
+  };
+
   const editionBadge = useMemo(() => {
     if (!isUnlocked) return 'Chapter I Free Preview';
     if (unlockedTier === 'circle') return 'Inner Circle Edition';
@@ -1184,33 +1215,34 @@ export function MonographReader({
         </div>
 
         <div className="monograph-toolbar__actions">
-          {!isUnlocked && (
+          {showPersonalCta && (
             <button
               type="button"
-              className="monograph-btn monograph-btn--gold"
-              onClick={() => onRequestUnlock('personal')}
+              className="monograph-btn monograph-btn--gold monograph-toolbar__cta"
+              onClick={() => handleRequestVerifiedUnlock('personal')}
             >
-              Commission Full Edition — $19
+              Commission Full Edition — {offers.personal.priceDisplay}
             </button>
           )}
           <button
             type="button"
-            className={`monograph-btn ${isUnlocked ? 'monograph-btn--gold' : 'monograph-btn--ghost'}`}
+            className={`monograph-btn monograph-toolbar__print ${isUnlocked ? 'monograph-btn--gold' : 'monograph-btn--ghost'}`}
             onClick={() => window.print()}
           >
             <MonographPrinterIcon size={15} />
             Print / Save as PDF
           </button>
-          <button
-            type="button"
-            className="monograph-btn monograph-btn--ghost"
-            onClick={onClose}
-            aria-label="Close monograph reader"
-          >
-            <X size={15} aria-hidden="true" />
-            Close
-          </button>
         </div>
+
+        <button
+          type="button"
+          className="monograph-btn monograph-btn--ghost monograph-toolbar__close"
+          onClick={onClose}
+          aria-label="Close monograph reader"
+        >
+          <X size={15} aria-hidden="true" />
+          Close
+        </button>
       </header>
 
       {profiles && <EditionProfiles {...profiles} />}
@@ -1569,19 +1601,45 @@ export function MonographReader({
             <section
               id="monograph-lock-veil"
               className="monograph-veil"
-              aria-label="Commission complete monograph edition"
+              data-monograph-offer-mode={hasPurchasableVeilOffer ? 'offer' : 'neutral'}
+              aria-label={
+                hasPurchasableVeilOffer
+                  ? 'Commission complete monograph edition'
+                  : 'Chapter I free preview summary'
+              }
             >
               <div className="monograph-veil__kicker">
                 <Lock size={13} aria-hidden="true" />
-                Chapters II–VII Already Computed &amp; Waiting Inside
+                {hasPurchasableVeilOffer
+                  ? 'Chapters II–VII Already Computed & Waiting Inside'
+                  : 'Chapter I Free Preview Complete'}
               </div>
               <h2 className="monograph-veil__title">
-                Your Complete 30-Page Monograph Is Ready to Bind.
+                {hasPurchasableVeilOffer
+                  ? 'Your Complete 30-Page Monograph Is Ready to Bind.'
+                  : 'End of Your Chapter I Free Preview.'}
               </h2>
               <p className="monograph-veil__lead">
-                You have just read Chapter I—your complete #01 Lead Sanctuary plate. Six additional
-                personalized chapters have already been calculated locally for {chartLabel} and
-                unlock immediately for interactive reading and A4 print-to-PDF export.
+                {hasPurchasableVeilOffer ? (
+                  <>
+                    You have just read Chapter I—your complete #01 Lead Sanctuary plate. Six
+                    additional personalized chapters have already been calculated locally for{' '}
+                    {chartLabel} and unlock immediately for interactive reading and A4 print-to-PDF
+                    export.
+                  </>
+                ) : activeBilling.phase === 'loading' ? (
+                  <>
+                    You have read Chapter I—your complete #01 Lead Sanctuary plate for {chartLabel}.
+                    Full edition availability for Chapters II–VII is currently being checked. You
+                    can keep reading or print Chapter I freely while status loads.
+                  </>
+                ) : (
+                  <>
+                    You have read Chapter I—your complete #01 Lead Sanctuary plate for {chartLabel}.
+                    Full edition availability for Chapters II–VII could not be verified right now.
+                    You can keep reading or print Chapter I freely.
+                  </>
+                )}
               </p>
 
               <div className="monograph-veil__chapters">
@@ -1662,37 +1720,69 @@ export function MonographReader({
                 </div>
               </div>
 
-              <div className="monograph-veil__actions">
-                <button
-                  type="button"
-                  className="monograph-btn monograph-btn--gold monograph-btn--lg"
-                  onClick={() => onRequestUnlock('personal')}
-                >
-                  Commission Complete 30-Page Edition — $19
-                  <ArrowRight size={16} aria-hidden="true" />
-                </button>
-                {top20Couples.length > 0 && (
-                  <button
-                    type="button"
-                    className="monograph-btn monograph-btn--ghost monograph-btn--lg"
-                    onClick={() => onRequestUnlock('couples')}
-                  >
-                    Couples &amp; Shared Horizons — $29
-                  </button>
-                )}
-              </div>
+              {hasPurchasableVeilOffer ? (
+                <>
+                  <div className="monograph-veil__actions">
+                    {showPersonalCta && (
+                      <button
+                        type="button"
+                        className="monograph-btn monograph-btn--gold monograph-btn--lg"
+                        onClick={() => handleRequestVerifiedUnlock('personal')}
+                      >
+                        Commission Complete 30-Page Edition — {offers.personal.priceDisplay}
+                        <ArrowRight size={16} aria-hidden="true" />
+                      </button>
+                    )}
+                    {showCouplesCta && (
+                      <button
+                        type="button"
+                        className="monograph-btn monograph-btn--ghost monograph-btn--lg"
+                        onClick={() => handleRequestVerifiedUnlock('couples')}
+                      >
+                        Couples &amp; Shared Horizons — {offers.couples.priceDisplay}
+                      </button>
+                    )}
+                  </div>
 
-              <div className="monograph-veil__trust">
-                <span>
-                  <Check size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} aria-hidden="true" />
-                  One-time payment · Never auto-renews
-                </span>
-                <span>
-                  <ShieldCheck size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} aria-hidden="true" />
-                  Instant interactive + A4 Print-PDF
-                </span>
-                <span>14-day refund · 100% upgrade credit</span>
-              </div>
+                  <div className="monograph-veil__trust">
+                    <span>
+                      <Check size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} aria-hidden="true" />
+                      One-time payment · Never auto-renews
+                    </span>
+                    <span>
+                      <ShieldCheck size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} aria-hidden="true" />
+                      Instant interactive + A4 Print-PDF
+                    </span>
+                    <span>14-day refund · 100% upgrade credit</span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="monograph-veil__actions">
+                    <button
+                      type="button"
+                      className="monograph-btn monograph-btn--ghost monograph-btn--lg"
+                      onClick={() => scrollToChapter(1)}
+                    >
+                      Return to Chapter I Preview
+                    </button>
+                    <button
+                      type="button"
+                      className="monograph-btn monograph-btn--ghost monograph-btn--lg"
+                      onClick={onClose}
+                    >
+                      Return to Atlas Studio
+                    </button>
+                  </div>
+
+                  <div className="monograph-veil__trust">
+                    <span>
+                      <ShieldCheck size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} aria-hidden="true" />
+                      Chapter I free preview · Computed locally in your browser
+                    </span>
+                  </div>
+                </>
+              )}
             </section>
           ) : (
             <>

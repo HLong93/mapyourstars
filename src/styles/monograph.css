@@ -121,8 +121,7 @@
   z-index: 4;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
   padding: 11px 22px;
   background: var(--mg-toolbar-bg);
   border-bottom: 1px solid var(--mg-toolbar-border);
@@ -137,6 +136,7 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
+  margin-right: auto;
 }
 
 .monograph-toolbar__title-wrap {
@@ -184,6 +184,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
+}
+
+.monograph-toolbar__close {
   flex-shrink: 0;
 }
 
@@ -1397,10 +1401,80 @@
 /* ---------- Responsive Refinements ---------- */
 @media (max-width: 780px) {
   .monograph-toolbar {
-    padding: 10px 14px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'title close'
+      'actions actions';
+    align-items: center;
+    gap: 8px 10px;
+    padding: 10px 12px;
+  }
+  .monograph-toolbar__left {
+    grid-area: title;
+    margin-right: 0;
+    gap: 8px;
+    min-width: 0;
+  }
+  .monograph-toolbar__title-wrap {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .monograph-toolbar__title {
+    font-size: 0.94rem;
+    max-width: 100%;
+  }
+  .monograph-toolbar__close {
+    grid-area: close;
+    height: 40px;
+    padding: 0 13px;
+    font-size: 0.82rem;
+    flex-shrink: 0;
+    touch-action: manipulation;
+  }
+  .monograph-toolbar__actions {
+    grid-area: actions;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    flex-shrink: 1;
+  }
+  .monograph-toolbar__actions .monograph-btn {
+    min-height: 36px;
+    height: auto;
+    padding: 7px 12px;
+    font-size: 0.78rem;
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.2;
+    text-align: center;
+    touch-action: manipulation;
+  }
+  .monograph-toolbar__cta {
+    flex: 1 1 190px;
+  }
+  .monograph-toolbar__print {
+    flex: 0 1 auto;
+  }
+  .monograph-toc {
+    justify-content: flex-start;
+    padding: 8px 12px;
   }
   .monograph-edition-stamp {
     display: none;
+  }
+  .monograph-veil__actions .monograph-btn--lg {
+    max-width: 100%;
+    height: auto;
+    min-height: 44px;
+    padding: 10px 18px;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
   }
   .monograph-scroll {
     padding: 18px 10px 64px;

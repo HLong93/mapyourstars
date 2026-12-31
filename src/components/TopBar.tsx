@@ -329,10 +329,15 @@ export function TopBar({
         </button>
 
         {currentRoute === '/' ? (
-          <button type="button" className="topbar__print-btn" onClick={onOpenPoster}>
+          <button
+            type="button"
+            className="topbar__print-btn"
+            aria-label="Share 9:16 sky card"
+            onClick={onOpenPoster}
+          >
             <Download size={13} aria-hidden="true" />
-            <span className="btn__label-desktop">Save Print</span>
-            <span className="btn__label-mobile">Print</span>
+            <span className="btn__label-desktop">Share Card</span>
+            <span className="btn__label-mobile">Share</span>
           </button>
         ) : (
           <button
