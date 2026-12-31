@@ -10,7 +10,8 @@ with sync_playwright() as p:
         page = browser.new_page(viewport={'width': width, 'height': 900})
         page.route('https://**/*', lambda route: route.abort())
         page.on('pageerror', lambda error: errors.append(str(error)))
-        for city in ['New York', 'London', 'Tokyo', 'Los Angeles', 'Paris']:
+        for city in ['New York', 'London', 'Tokyo', 'Los Angeles', 'Paris',
+                     'Miami', 'Singapore', 'Sydney', 'Barcelona', 'Dubai']:
             slug = city.lower().replace(' ', '-')
             assert page.goto(f'{origin}/cities/{slug}/').status == 200
             expect(page.locator('table tbody tr')).to_have_count(3)

@@ -11,7 +11,7 @@ const port = process.env.SEO_PORT || '8788';
 assert.match(port, /^\d{1,5}$/);
 const preview = `http://127.0.0.1:${port}`;
 const comparison = '/vs-astro-com/';
-const cityGuides = new Map(['new-york', 'london', 'tokyo', 'los-angeles', 'paris'].map(id => [`/cities/${id}/`, id]));
+const cityGuides = new Map(['new-york', 'london', 'tokyo', 'los-angeles', 'paris', 'miami', 'singapore', 'sydney', 'barcelona', 'dubai'].map(id => [`/cities/${id}/`, id]));
 const scenarios = new Map([
   ['/astrocartography-for-career/', 'Sun&angle=MC'],
   ['/astrocartography-vs-relocation-chart/', 'Moon&angle=IC'],
@@ -288,7 +288,7 @@ async function run() {
   }
   const probe = `seo-gate-${randomUUID()}`;
   const notFoundPaths = [
-    `/${probe}`, `/${probe}/`, `/lines/${probe}/`, `/${probe}.html`, `/assets/${probe}.js`,
+    `/${probe}`, `/${probe}/`, `/lines/${probe}/`, `/cities/${probe}/`, `/${probe}.html`, `/assets/${probe}.js`,
     '/compare-cities/tokyo-vs-lisbon/', '/compare-cities/new-york-vs-tokyo/',
     '/compare-cities/lisbon-vs-lisbon/', '/compare-cities/london-vs-paris/',
   ];
