@@ -32,7 +32,7 @@ import {
 } from '../src/lib/sampleChapter';
 import { computeSamplePairAudit } from '../src/lib/sampleChapterAudit';
 import { CityPairPage } from '../src/pages/CityPairPage';
-import CompareCitiesPage from '../src/pages/CompareCitiesPage';
+import CompareCitiesPage, { resolveComparePairState } from '../src/pages/CompareCitiesPage';
 import { SampleReportPage } from '../src/pages/SampleReportPage';
 import { getRouteMeta, SITE_ORIGIN } from '../src/seo/routesManifest';
 
@@ -239,10 +239,50 @@ describe('Chapter IV parity, anchors, and async failure resilience', () => {
   });
 });
 
+function stripTagsToText(markup: string): string {
+  return markup
+    .replace(/<\/?(?:p|div|h[1-6]|li|tr|td|th|section|aside|header|footer|br)\b[^>]*>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractColophonText(html: string): string {
+  const match = html.match(/<aside[^>]*id="personal"[^>]*>([\s\S]*?)<\/aside>/);
+  if (!match) {
+    throw new Error('Missing SampleReportPage #personal colophon');
+  }
+  return stripTagsToText(match[1]);
+}
+
+function extractCompareOutputHtml(html: string): string {
+  const match = html.match(/<section class="cc-output"[^>]*>([\s\S]*?)<\/section>/);
+  if (!match) {
+    throw new Error('Missing CompareCitiesPage .cc-output section');
+  }
+  return match[1];
+}
+
 describe('/compare-cities/ integration and unified Personal pricing contract', () => {
-  it('places Explore city pairs after the results disclaimer and before the Personal offer', () => {
+  it('places Explore city pairs after the results disclaimer and before the Personal offer, and keeps SSR pair-neutral', () => {
     const { html } = renderRoute('/compare-cities/');
-    expect(html).toContain('Fictional sample — not your chart.');
+    const outputHtml = extractCompareOutputHtml(html);
+
+    // Static SSR serves /compare-cities/ and /compare-cities/?pair=... before JS executes:
+    // never pre-select Lisbon/Tokyo or bake wrong scores into SSR HTML.
+    expect(outputHtml).toContain('data-state="neutral"');
+    expect(outputHtml).toContain('One chart, two places');
+    expect(outputHtml).not.toContain('Fictional sample');
+    expect(outputHtml).not.toContain('cc-bar');
+    expect(outputHtml).not.toContain('Lisbon');
+    expect(outputHtml).not.toContain('Tokyo');
+    expect(outputHtml).not.toContain('New York');
+    expect(html).not.toContain('role="alert"');
+    expect(html).toContain('<option value="" selected="">Choose a city…</option>');
+    expect(html).not.toMatch(/<option value="(?:lisbon|tokyo|new-york)" selected=/);
+
     expect(html).toContain('model weights');
     const disclaimerIdx = html.indexOf('class="cc-disclaimer"');
     const pairsIdx = html.indexOf('class="cc-pairs"');
@@ -256,6 +296,100 @@ describe('/compare-cities/ integration and unified Personal pricing contract', (
     expect(html).toContain('href="/sample-report/#lisbon-vs-tokyo"');
     expect(html).toContain('href="/sample-report/#tokyo-vs-new-york"');
     expect(html).toContain('Keep comparing for free');
+  });
+
+  it('resolves direct, whitelisted, SSR, and unrecognized ?pair= deep links accurately without wrong cities or scores', () => {
+    expect(resolveComparePairState(null)).toEqual({ kind: 'neutral', reason: 'ssr' });
+
+    const direct = resolveComparePairState('');
+    expect(direct.kind).toBe('ready');
+    if (direct.kind === 'ready') {
+      expect([direct.pair[0].id, direct.pair[1].id, direct.slug]).toEqual(['lisbon', 'tokyo', null]);
+    }
+
+    const utmOnly = resolveComparePairState('?utm_source=qa');
+    expect(utmOnly.kind).toBe('ready');
+    if (utmOnly.kind === 'ready') {
+      expect([utmOnly.pair[0].id, utmOnly.pair[1].id, utmOnly.slug]).toEqual(['lisbon', 'tokyo', null]);
+    }
+
+    const lisbonTokyo = resolveComparePairState('?pair=lisbon-vs-tokyo');
+    expect(lisbonTokyo.kind).toBe('ready');
+    if (lisbonTokyo.kind === 'ready') {
+      expect([lisbonTokyo.pair[0].id, lisbonTokyo.pair[1].id, lisbonTokyo.slug]).toEqual([
+        'lisbon',
+        'tokyo',
+        'lisbon-vs-tokyo',
+      ]);
+    }
+
+    const tokyoNewYork = resolveComparePairState('?pair=tokyo-vs-new-york');
+    expect(tokyoNewYork.kind).toBe('ready');
+    if (tokyoNewYork.kind === 'ready') {
+      expect([tokyoNewYork.pair[0].id, tokyoNewYork.pair[1].id, tokyoNewYork.slug]).toEqual([
+        'tokyo',
+        'new-york',
+        'tokyo-vs-new-york',
+      ]);
+    }
+
+    for (const badSearch of [
+      '?pair=tokyo-vs-lisbon',
+      '?pair=new-york-vs-tokyo',
+      '?pair=lisbon-vs-lisbon',
+      '?pair=london-vs-paris',
+      '?pair=',
+      '?pair=%3Cscript%3E',
+    ]) {
+      expect(resolveComparePairState(badSearch), badSearch).toEqual({
+        kind: 'neutral',
+        reason: 'unrecognized',
+      });
+    }
+
+    // Rendered client HTML for direct /compare-cities/ and ?pair=lisbon-vs-tokyo -> Lisbon (A) vs Tokyo (B)
+    for (const search of ['', '?pair=lisbon-vs-tokyo']) {
+      const html = renderToStaticMarkup(createElement(CompareCitiesPage, { initialSearch: search }));
+      const out = extractCompareOutputHtml(html);
+      expect(out, search).toContain('Fictional sample — not your chart.');
+      expect(out, search).toContain('A · Lisbon');
+      expect(out, search).toContain('B · Tokyo');
+      expect(out.match(/class="cc-bar"/g)).toHaveLength(8);
+      expect(html).toContain('<option value="lisbon" selected="">Lisbon, Portugal</option>');
+      expect(html).toContain('<option value="tokyo" selected="">Tokyo, Japan</option>');
+    }
+
+    // Rendered client HTML for ?pair=tokyo-vs-new-york -> Tokyo (A) vs New York (B), zero Lisbon in output
+    const tnyHtml = renderToStaticMarkup(
+      createElement(CompareCitiesPage, { initialSearch: '?pair=tokyo-vs-new-york' }),
+    );
+    const tnyOut = extractCompareOutputHtml(tnyHtml);
+    expect(tnyOut).toContain('Fictional sample — not your chart.');
+    expect(tnyOut).toContain('A · Tokyo');
+    expect(tnyOut).toContain('B · New York');
+    expect(tnyOut).not.toContain('Lisbon');
+    expect(tnyOut.match(/class="cc-bar"/g)).toHaveLength(8);
+    expect(tnyHtml).toContain('<option value="tokyo" selected="">Tokyo, Japan</option>');
+    expect(tnyHtml).toContain('<option value="new-york" selected="">New York, United States</option>');
+
+    // Rendered client HTML for unrecognized ?pair= -> neutral placeholder, never echoes invalid slug or shows wrong scores
+    for (const badSlug of ['london-vs-paris', 'tokyo-vs-lisbon', '']) {
+      const badHtml = renderToStaticMarkup(
+        createElement(CompareCitiesPage, { initialSearch: `?pair=${badSlug}` }),
+      );
+      const badOut = extractCompareOutputHtml(badHtml);
+      expect(badOut, badSlug).toContain('data-state="neutral"');
+      expect(badOut, badSlug).toContain('That city-pair link was not recognized.');
+      expect(badOut, badSlug).not.toContain('Fictional sample');
+      expect(badOut, badSlug).not.toContain('cc-bar');
+      expect(badOut, badSlug).not.toContain('Lisbon');
+      expect(badOut, badSlug).not.toContain('Tokyo');
+      expect(badOut, badSlug).not.toContain('New York');
+      if (badSlug) {
+        expect(badHtml, badSlug).not.toContain(badSlug);
+      }
+      expect(badHtml, badSlug).not.toContain('role="alert"');
+    }
   });
 
   it('keeps raw SSR / no-JS HTML price-neutral across all four scoped routes before /api/pay/plan resolves', () => {
@@ -272,9 +406,242 @@ describe('/compare-cities/ integration and unified Personal pricing contract', (
       expect(html, `${route} SSR must retain Start my personal map CTA`).toContain('Start my personal map');
       expect(html, `${route} SSR must link to /?intent=fresh-start`).toContain('href="/?intent=fresh-start"');
       expect(html, `${route} SSR must retain Keep comparing for free`).toContain('Keep comparing for free');
-      expect(html, `${route} SSR must never advertise unverified $19`).not.toContain('$19');
-      expect(html, `${route} SSR must never advertise unverified $29`).not.toContain('$29');
-      expect(html, `${route} SSR must never advertise unverified $7`).not.toContain('$7');
+      expect(html, `${route} SSR must never advertise any dollar amount`).not.toMatch(/\$\d/);
+    }
+  });
+
+  it('asserts full SampleReportPage body copy across personal-only, missing-each-SKU, all-open, owned, pending, and failed states', () => {
+    const emptyHosted = {
+      isLiveConfigured: false,
+      priceVariant: 'standard' as const,
+      urls: { personal: null, couples: null, circle: null },
+    };
+    const hostedPersonalOnlyStandard = {
+      isLiveConfigured: true,
+      priceVariant: 'standard' as const,
+      urls: { personal: 'https://checkout.example.com/personal', couples: null, circle: null },
+    };
+    const hostedCouplesOnly = {
+      isLiveConfigured: true,
+      priceVariant: 'standard' as const,
+      urls: { personal: null, couples: 'https://checkout.example.com/couples', circle: null },
+    };
+    const hostedPersonalOnlyMid = {
+      isLiveConfigured: true,
+      priceVariant: 'mid' as const,
+      urls: { personal: 'https://checkout.example.com/personal', couples: null, circle: null },
+    };
+
+    const cases: {
+      name: string;
+      offer: ReturnType<typeof resolvePersonalOffer>;
+      expectedBadge: string;
+      expectedBodySnippet: string;
+      expectedCta: string;
+      expectedDollars: string[];
+    }[] = [
+      {
+        name: 'personal-only via Waffo',
+        offer: resolvePersonalOffer({
+          billing: { phase: 'loaded', ready: true, products: ['personal'], access: [] },
+          variant: 'standard',
+          checkoutConfig: emptyHosted,
+        }),
+        expectedBadge: STANDARD_PERSONAL_LABEL,
+        expectedBodySnippet:
+          'Commissioning the complete one-time Personal digital edition ($19 one-time, no subscription, refund terms) includes all 20 Power Cities, 10 Crucible Avoidance Zones, your personal 2026–2027 Transit Calendar, ±15m Stability Audit Table and browser Print / Save as PDF layout.',
+        expectedCta: 'Start my personal map',
+        expectedDollars: ['$19', '$19'],
+      },
+      {
+        name: 'missing couples (personal + personal_birthday only)',
+        offer: resolvePersonalOffer({
+          billing: {
+            phase: 'loaded',
+            ready: true,
+            products: ['personal', 'personal_birthday'],
+            access: [],
+          },
+          variant: 'standard',
+          checkoutConfig: emptyHosted,
+        }),
+        expectedBadge: STANDARD_PERSONAL_LABEL,
+        expectedBodySnippet:
+          'Commissioning the complete one-time Personal digital edition ($19 one-time, no subscription, refund terms) includes all 20 Power Cities',
+        expectedCta: 'Start my personal map',
+        expectedDollars: ['$19', '$19'],
+      },
+      {
+        name: 'missing birthday (personal + couples only)',
+        offer: resolvePersonalOffer({
+          billing: { phase: 'loaded', ready: true, products: ['personal', 'couples'], access: [] },
+          variant: 'standard',
+          checkoutConfig: emptyHosted,
+        }),
+        expectedBadge: STANDARD_PERSONAL_LABEL,
+        expectedBodySnippet:
+          'Commissioning the complete one-time Personal digital edition ($19 one-time, no subscription, refund terms) includes all 20 Power Cities',
+        expectedCta: 'Start my personal map',
+        expectedDollars: ['$19', '$19'],
+      },
+      {
+        name: 'missing personal (couples + circle + birthday SKUs only)',
+        offer: resolvePersonalOffer({
+          billing: {
+            phase: 'loaded',
+            ready: true,
+            products: ['couples', 'circle', 'personal_birthday', 'couples_birthday'],
+            access: [],
+          },
+          variant: 'standard',
+          checkoutConfig: emptyHosted,
+        }),
+        expectedBadge: FALLBACK_PERSONAL_LABEL,
+        expectedBodySnippet:
+          'The optional one-time Personal digital edition (refund terms) includes all 20 Power Cities',
+        expectedCta: 'Start my personal map',
+        expectedDollars: [],
+      },
+      {
+        name: 'hosted channel missing personal URL (couples URL only)',
+        offer: resolvePersonalOffer({
+          billing: { phase: 'loaded', ready: false, products: [], access: [] },
+          variant: 'standard',
+          checkoutConfig: hostedCouplesOnly,
+        }),
+        expectedBadge: FALLBACK_PERSONAL_LABEL,
+        expectedBodySnippet:
+          'The optional one-time Personal digital edition (refund terms) includes all 20 Power Cities',
+        expectedCta: 'Start my personal map',
+        expectedDollars: [],
+      },
+      {
+        name: 'hosted channel personal-only standard ($19)',
+        offer: resolvePersonalOffer({
+          billing: { phase: 'loaded', ready: false, products: [], access: [] },
+          variant: 'standard',
+          checkoutConfig: hostedPersonalOnlyStandard,
+        }),
+        expectedBadge: STANDARD_PERSONAL_LABEL,
+        expectedBodySnippet:
+          'Commissioning the complete one-time Personal digital edition ($19 one-time, no subscription, refund terms) includes all 20 Power Cities',
+        expectedCta: 'Start my personal map',
+        expectedDollars: ['$19', '$19'],
+      },
+      {
+        name: 'hosted channel personal-only non-standard ($14.90)',
+        offer: resolvePersonalOffer({
+          billing: { phase: 'loaded', ready: false, products: [], access: [] },
+          variant: 'mid',
+          checkoutConfig: hostedPersonalOnlyMid,
+        }),
+        expectedBadge: 'Personal report · $14.90 one-time',
+        expectedBodySnippet:
+          'Commissioning the complete one-time Personal digital edition ($14.90 one-time, no subscription, refund terms) includes all 20 Power Cities',
+        expectedCta: 'Start my personal map',
+        expectedDollars: ['$14.90', '$14.90'],
+      },
+      {
+        name: 'all SKUs enabled (personal, couples, circle + birthday add-ons)',
+        offer: resolvePersonalOffer({
+          billing: {
+            phase: 'loaded',
+            ready: true,
+            products: [
+              'personal',
+              'couples',
+              'circle',
+              'personal_birthday',
+              'couples_birthday',
+              'circle_birthday',
+            ],
+            access: [],
+          },
+          variant: 'standard',
+          checkoutConfig: emptyHosted,
+        }),
+        expectedBadge: STANDARD_PERSONAL_LABEL,
+        expectedBodySnippet:
+          'Commissioning the complete one-time Personal digital edition ($19 one-time, no subscription, refund terms) includes all 20 Power Cities',
+        expectedCta: 'Start my personal map',
+        expectedDollars: ['$19', '$19'],
+      },
+      {
+        name: 'owned (purchased personal)',
+        offer: resolvePersonalOffer({
+          billing: {
+            phase: 'loaded',
+            ready: true,
+            products: ['personal', 'couples', 'personal_birthday'],
+            access: ['personal'],
+          },
+          variant: 'standard',
+          checkoutConfig: emptyHosted,
+        }),
+        expectedBadge: OWNED_PERSONAL_LABEL,
+        expectedBodySnippet:
+          'Your unlocked Personal digital edition (terms) includes all 20 Power Cities',
+        expectedCta: 'Open my report',
+        expectedDollars: [],
+      },
+      {
+        name: 'owned during loading/failed billing (owned priority)',
+        offer: resolvePersonalOffer({
+          billing: { phase: 'failed', ready: false, products: [], access: ['personal'] },
+          variant: 'standard',
+          checkoutConfig: emptyHosted,
+        }),
+        expectedBadge: OWNED_PERSONAL_LABEL,
+        expectedBodySnippet:
+          'Your unlocked Personal digital edition (terms) includes all 20 Power Cities',
+        expectedCta: 'Open my report',
+        expectedDollars: [],
+      },
+      {
+        name: 'pending / loading / SSR',
+        offer: resolvePersonalOffer({
+          billing: { phase: 'loading', ready: false, products: [], access: [] },
+          variant: 'standard',
+          checkoutConfig: hostedPersonalOnlyStandard,
+        }),
+        expectedBadge: FALLBACK_PERSONAL_LABEL,
+        expectedBodySnippet:
+          'The optional one-time Personal digital edition (refund terms) includes all 20 Power Cities',
+        expectedCta: 'Start my personal map',
+        expectedDollars: [],
+      },
+      {
+        name: 'failed billing fetch',
+        offer: resolvePersonalOffer({
+          billing: { phase: 'failed', ready: false, products: [], access: [] },
+          variant: 'standard',
+          checkoutConfig: emptyHosted,
+        }),
+        expectedBadge: FALLBACK_PERSONAL_LABEL,
+        expectedBodySnippet:
+          'The optional one-time Personal digital edition (refund terms) includes all 20 Power Cities',
+        expectedCta: 'Start my personal map',
+        expectedDollars: [],
+      },
+    ];
+
+    for (const tc of cases) {
+      const html = renderToStaticMarkup(
+        createElement(SampleReportPage, { theme: 'nocturne', offerOverride: tc.offer }),
+      );
+      const colophon = extractColophonText(html);
+      const fullText = stripTagsToText(html);
+
+      expect(colophon, `${tc.name}: badge`).toContain(tc.expectedBadge);
+      expect(colophon, `${tc.name}: full colophon prose`).toContain(tc.expectedBodySnippet);
+      expect(colophon, `${tc.name}: CTA`).toContain(tc.expectedCta);
+      expect(colophon, `${tc.name}: reenter note`).toContain(tc.offer.reenterNote);
+      expect(colophon, `${tc.name}: no unverified Couples or birthday add-on quote`).not.toMatch(
+        /Couples|\$29|\$7|\$49|birthday chapter is an optional/i,
+      );
+      expect(fullText.match(/\$\d[\d.]*/g) ?? [], `${tc.name}: exact page dollar tokens`).toEqual(
+        tc.expectedDollars,
+      );
     }
   });
 

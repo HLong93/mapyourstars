@@ -906,21 +906,16 @@ export function SampleReportPage(props: SampleReportPageProps) {
               <p style={{ margin: '0 0 10px' }}>
                 Every personal sky includes a complimentary full-fidelity <strong>Chapter I</strong>{' '}
                 monograph preview and free two-city comparisons across all 48 planetary lines.{' '}
-                {offer.status === 'standard' ? (
+                {(offer.status === 'standard' || offer.status === 'non-standard') &&
+                offer.priceDisplay ? (
                   <>
-                    Commissioning the complete one-time digital edition (
-                    <strong>$19 Personal</strong> / <strong>$29 Couples &amp; Shared Horizons</strong>,
-                    no subscription, <a href="/terms/">refund terms</a>)
-                  </>
-                ) : offer.status === 'non-standard' && offer.priceDisplay ? (
-                  <>
-                    Commissioning the complete one-time digital edition (
-                    <strong>{offer.priceDisplay} Personal</strong>, no subscription,{' '}
+                    Commissioning the complete one-time Personal digital edition (
+                    <strong>{offer.priceDisplay} one-time</strong>, no subscription,{' '}
                     <a href="/terms/">refund terms</a>)
                   </>
                 ) : offer.status === 'owned' ? (
                   <>
-                    Your unlocked digital edition (<a href="/terms/">terms</a>)
+                    Your unlocked Personal digital edition (<a href="/terms/">terms</a>)
                   </>
                 ) : (
                   <>
@@ -929,11 +924,7 @@ export function SampleReportPage(props: SampleReportPageProps) {
                 )}{' '}
                 includes all 20 Power Cities, 10 Crucible Avoidance Zones, your personal 2026–2027
                 Transit Calendar, ±15m Stability Audit Table and browser Print / Save as PDF layout.
-                {offer.status === 'standard'
-                  ? ' The birthday chapter is an optional $7 add-on.'
-                  : ' The birthday chapter is an optional add-on.'}{' '}
-                Calculations run in your browser
-                across 48 planetary lines (
+                Calculations run in your browser across 48 planetary lines (
                 {ZODIAC_GLYPHS[report.leadDiff.relocatedChart.ascSign]} Tropical · Whole Sign).
               </p>
               <p style={{ margin: '0 0 12px' }}>
