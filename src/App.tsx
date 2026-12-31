@@ -1752,12 +1752,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   }, [compareCityA.id, compareCityB.id]);
 
   const defaultPosterTitle = buildSafeDefaultCardTitle({
-    presetName: activePreset?.name ?? null,
     couplesMode: isTogetherOverlayActive && companions.length >= 1,
-    partnerPresetName:
-      isTogetherOverlayActive && companions.length >= 1
-        ? CELEBRITY_PRESETS.find((p) => p.name === companions[0].label)?.name ?? null
-        : null,
   });
 
   const birthplaceForMap = useMemo(
@@ -1857,7 +1852,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
         onToggleEditPopover={() => setEditPopoverOpen((prev) => !prev)}
       />
 
-      {route === '/' && !monographOpen && !unlockModalOpen && !groupTripModalOpen && (
+      {route === '/' && !monographOpen && !unlockModalOpen && !groupTripModalOpen && !posterModalOpen && (
         billing.returning || billing.receiptStatus === 'unknown' || billing.phase === 'failed' || (billing.access.length > 0 && !inStudio)
       ) && (
         <aside className="mys-paid-status no-print" role="status">
@@ -2494,12 +2489,6 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
             cautionCities={cautionCities}
             lifeMapEntries={lifeMapEntries}
             natalRisingSign={natalRisingSign}
-            partnerLabel={
-              isTogetherOverlayActive && companions.length === 1
-                ? companions[0]?.label
-                : undefined
-            }
-            primaryLabel={activePreset?.name}
             isUnlocked={isDemoUnlocked}
             onOpenUnlock={handleRequestUnlock}
             onOpenMonograph={handleOpenMonograph}

@@ -25,6 +25,46 @@ export const DEFAULT_SOLO_CARD_INSCRIPTION = 'My Celestial Atlas';
 export const DEFAULT_COUPLES_CARD_INSCRIPTION = 'Shared Horizon Atlas';
 export const DEFAULT_BOARDING_INSCRIPTION = 'Celestial Horizon Pass';
 export const DEFAULT_PASSPORT_INSCRIPTION = 'Celestial Atlas Holder';
+export const DEFAULT_PRIMARY_TRAVELER_ALIAS = 'YOU';
+export const DEFAULT_PARTNER_TRAVELER_ALIAS = 'CO-PILOT';
+
+/**
+ * Closed allowlist of fixed, zero-PII public card inscriptions for Editions I–III.
+ * Custom primary/partner profile text or free-form user input is NEVER printed onto
+ * public share cards; any value outside this closed allowlist fails closed to fallback.
+ */
+export const SAFE_PUBLIC_INSCRIPTIONS = [
+  DEFAULT_SOLO_CARD_INSCRIPTION,
+  DEFAULT_BOARDING_INSCRIPTION,
+  DEFAULT_PASSPORT_INSCRIPTION,
+  DEFAULT_COUPLES_CARD_INSCRIPTION,
+  'Solar & Venus Horizon',
+  'Midnight Meridian Folio',
+  'Open Horizon Edition',
+] as const;
+
+const SAFE_PUBLIC_INSCRIPTION_LOOKUP = new Map<string, string>(
+  SAFE_PUBLIC_INSCRIPTIONS.map((label) => [label.toLowerCase(), label]),
+);
+
+/**
+ * Closed allowlist of fixed, zero-PII public traveler aliases for Edition IV.
+ * Custom primary or companion profile names, nicknames, dates, times, or coordinates
+ * are NEVER printed onto public share cards.
+ */
+export const SAFE_PUBLIC_TRAVELER_ALIASES = [
+  DEFAULT_PRIMARY_TRAVELER_ALIAS,
+  DEFAULT_PARTNER_TRAVELER_ALIAS,
+  'TRAVELER A',
+  'TRAVELER B',
+  'PARTNER',
+  'PRIMARY SKY',
+  'SHARED SKY',
+] as const;
+
+const SAFE_TRAVELER_ALIAS_LOOKUP = new Map<string, string>(
+  SAFE_PUBLIC_TRAVELER_ALIASES.map((label) => [label.toLowerCase(), label]),
+);
 
 export interface CorePlanetaryHighlight {
   readonly planet: Planet;
@@ -61,116 +101,47 @@ const ANGLE_SHORT_THEMES: Record<Angle, string> = {
   DSC: 'Allies & Love',
 };
 
-const MONTH_NAME_RE =
-  /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{2,4})?\b/gi;
-const DAY_MONTH_RE =
-  /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?(?:,?\s+\d{2,4})?\b/gi;
 const ISO_OR_NUMERIC_DATE_RE =
-  /\b(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})\b/g;
-const CJK_DATE_RE = /\d{2,4}\s*年\s*\d{1,2}\s*月(?:\s*\d{1,2}\s*[日号])?/g;
+  /\b(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|(?:18|19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))\b/g;
 const CLOCK_TIME_RE =
   /(?!9:16\b)(?!16:9\b)\b(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:\s*(?:am|pm|utc|gmt|est|edt|cst|cdt|mst|mdt|pst|pdt|cet|cest|jst|bst|ist))?\b/gi;
-const MERIDIEM_HOUR_RE = /\b(?:1[0-2]|0?[1-9])\s*(?:am|pm)\b/gi;
 const GMST_RE = /\bGMST\s+\d{1,2}h(?:\s*\d{1,2}m)?\b/gi;
 const DMS_OR_CARDINAL_COORD_RE =
   /\b\d{1,3}(?:\.\d+)?\s*°?\s*[NSEW]\b(?:\s*[,/]?\s*\d{1,3}(?:\.\d+)?\s*°?\s*[NSEW]\b)?/gi;
-const DECIMAL_COORD_PAIR_RE = /[+-]?\d{1,2}\.\d{2,}\s*[,/]\s*[+-]?\d{1,3}\.\d{2,}/g;
-const IANA_TZ_RE =
-  /\b(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific)\/[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)?\b/g;
+const DECIMAL_COORD_PAIR_RE = /[+-]?\d{1,2}\.\d{2,}\s*(?:[,/]|\s)\s*[+-]?\d{1,3}\.\d{2,}/g;
 
-function escapeRegex(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function resolveSafeFallbackInscription(fallback: string): string {
+  const normalized = (fallback ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  return SAFE_PUBLIC_INSCRIPTION_LOOKUP.get(normalized) ?? DEFAULT_SOLO_CARD_INSCRIPTION;
 }
 
-function collectBirthLocationTokens(input?: BirthInput): string[] {
-  if (!input) return [];
-  const rawTokens: string[] = [];
-  const city = (input.city ?? '').trim();
-  const country = (input.country ?? '').trim();
-  const tz = (input.tz ?? '').trim();
-
-  if (city) {
-    rawTokens.push(city);
-    const primaryCityPart = city.split(',')[0]?.trim();
-    if (primaryCityPart && primaryCityPart.length >= 3) {
-      rawTokens.push(primaryCityPart);
-    }
-  }
-  if (city && country) {
-    rawTokens.push(`${city}, ${country}`);
-  }
-  if (tz && tz.toUpperCase() !== 'UTC') {
-    rawTokens.push(tz);
-  }
-  return [...new Set(rawTokens)].sort((a, b) => b.length - a.length);
+function resolveSafeFallbackTravelerAlias(fallback: string): string {
+  const normalized = (fallback ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  return SAFE_TRAVELER_ALIAS_LOOKUP.get(normalized) ?? DEFAULT_PRIMARY_TRAVELER_ALIAS;
 }
 
 /**
- * Strips any birth date, birth time, IANA timezone, GMST timestamp, exact lat/lon coordinates,
- * or private birthplace labels from user-editable or fallback card inscriptions.
+ * Enforces fail-closed zero-PII card inscriptions for public Exports I–III.
+ * Only fixed inscriptions in SAFE_PUBLIC_INSCRIPTIONS are allowed; any custom input
+ * or string that cannot be proven safe immediately falls back to a fixed safe inscription.
  */
 export function sanitizePublicCardInscription(
   raw: string | undefined,
-  birthInput: BirthInput,
+  _birthInput?: BirthInput,
   fallback = DEFAULT_SOLO_CARD_INSCRIPTION,
-  partnerInput?: BirthInput,
+  _partnerInput?: BirthInput,
 ): string {
-  let text = (raw ?? '').trim();
-  if (!text) return fallback;
+  const safeFallback = resolveSafeFallbackInscription(fallback);
+  const normalized = (raw ?? '').trim().replace(/\s+/g, ' ');
+  if (!normalized) return safeFallback;
 
-  // Strip explicit birth date / birth time exact matches first
-  for (const input of [birthInput, partnerInput]) {
-    if (!input) continue;
-    const exactSecrets = [input.birthDate, input.birthTime].filter(
-      (v): v is string => Boolean(v && v.trim().length >= 4),
-    );
-    for (const secret of exactSecrets) {
-      text = text.replace(new RegExp(escapeRegex(secret.trim()), 'gi'), ' ');
-    }
-    for (const locToken of collectBirthLocationTokens(input)) {
-      text = text.replace(new RegExp(`\\b${escapeRegex(locToken)}\\b`, 'gi'), ' ');
-    }
-  }
-
-  // Strip generic date, clock time, GMST, coordinate, and timezone patterns
-  text = text
-    .replace(ISO_OR_NUMERIC_DATE_RE, ' ')
-    .replace(MONTH_NAME_RE, ' ')
-    .replace(DAY_MONTH_RE, ' ')
-    .replace(CJK_DATE_RE, ' ')
-    .replace(GMST_RE, ' ')
-    .replace(CLOCK_TIME_RE, ' ')
-    .replace(MERIDIEM_HOUR_RE, ' ')
-    .replace(DMS_OR_CARDINAL_COORD_RE, ' ')
-    .replace(DECIMAL_COORD_PAIR_RE, ' ')
-    .replace(IANA_TZ_RE, ' ');
-
-  // Normalize punctuation and discard empty/orphan framing words like "— Natal Atlas" or "Born at ( )"
-  text = text
-    .replace(/\(\s*[,·\-–—/:]*\s*\)/g, ' ')
-    .replace(/\s*[—–|•·]\s*/g, ' · ')
-    .replace(/\s*,\s*/g, ', ')
-    .replace(/^(?:·|,|\s|[-:&])+/, '')
-    .replace(/(?:·|,|\s|[-:&])+$/, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-
-  if (
-    !text ||
-    /^(?:born(?:\s+(?:on|at|in))?|natal\s+atlas|personal\s+chart|atlas|your\s+sky|chart|horizon)$/i.test(
-      text,
-    ) ||
-    text.length < 2
-  ) {
-    return fallback;
-  }
-
-  return text;
+  const exactSafe = SAFE_PUBLIC_INSCRIPTION_LOOKUP.get(normalized.toLowerCase());
+  return exactSafe ?? safeFallback;
 }
 
 /**
- * Returns a clean, zero-PII default inscription for the modal input before editing.
- * Never embeds the user's private birthplace city name into the shareable title.
+ * Returns a fixed, zero-PII default inscription for public share cards.
+ * Never embeds user, companion, or profile names into public card titles.
  */
 export function buildSafeDefaultCardTitle(options: {
   presetName?: string | null;
@@ -178,38 +149,29 @@ export function buildSafeDefaultCardTitle(options: {
   partnerPresetName?: string | null;
 }): string {
   if (options.couplesMode) {
-    if (options.presetName && options.partnerPresetName) {
-      return `${options.presetName} & ${options.partnerPresetName}`;
-    }
     return DEFAULT_COUPLES_CARD_INSCRIPTION;
-  }
-  if (options.presetName && options.presetName.trim()) {
-    return `${options.presetName.trim()} Sky Card`;
   }
   return DEFAULT_SOLO_CARD_INSCRIPTION;
 }
 
 /**
- * Sanitizes a traveler label for Couples Edition IV so private birthplace cities
- * never leak as monograms or labels.
+ * Enforces fail-closed zero-PII traveler aliases for Couples Edition IV.
+ * Only fixed public aliases in SAFE_PUBLIC_TRAVELER_ALIASES are allowed; custom primary
+ * or companion profile labels (names, dates, times, coordinates, or cities) immediately
+ * fall back to fixed safe aliases ('YOU' / 'CO-PILOT').
  */
 export function sanitizePublicTravelerLabel(
   raw: string | undefined,
-  birthInput: BirthInput | undefined,
-  fallback: string,
-  otherBirthInput?: BirthInput,
+  _birthInput: BirthInput | undefined,
+  fallback: string = DEFAULT_PRIMARY_TRAVELER_ALIAS,
+  _otherBirthInput?: BirthInput,
 ): string {
-  if (!raw || !raw.trim()) return fallback;
-  const cleaned = sanitizePublicCardInscription(
-    raw,
-    birthInput ?? { birthDate: '', birthTime: '', tz: 'UTC' },
-    '',
-    otherBirthInput,
-  );
-  if (!cleaned || /^(?:personal chart|my celestial atlas|shared horizon atlas)$/i.test(cleaned)) {
-    return fallback;
-  }
-  return cleaned;
+  const safeFallback = resolveSafeFallbackTravelerAlias(fallback);
+  const normalized = (raw ?? '').trim().replace(/\s+/g, ' ');
+  if (!normalized) return safeFallback;
+
+  const exactSafe = SAFE_TRAVELER_ALIAS_LOOKUP.get(normalized.toLowerCase());
+  return exactSafe ?? safeFallback;
 }
 
 /**
@@ -380,7 +342,9 @@ export function findBirthPiiLeaks(
   ] as const) {
     if (!input) continue;
     checkLiteral(`${prefix}.birthDate`, input.birthDate);
+    checkLiteral(`${prefix}.birthDateCompact`, input.birthDate?.replace(/[^0-9]/g, ''));
     checkLiteral(`${prefix}.birthTime`, input.birthTime);
+    checkLiteral(`${prefix}.birthTimeCompact`, input.birthTime?.replace(/[^0-9]/g, ''));
     if (input.tz && input.tz.toUpperCase() !== 'UTC') {
       checkLiteral(`${prefix}.tz`, input.tz);
     }
@@ -395,11 +359,16 @@ export function findBirthPiiLeaks(
         checkLiteral(`${prefix}.lon(${decimals})`, `${lonAbs}° ${lonHem}`);
         checkLiteral(`${prefix}.lonCompact(${decimals})`, `${lonAbs}°${lonHem}`);
         checkLiteral(`${prefix}.pair(${decimals})`, `${input.lat.toFixed(decimals)}, ${input.lon.toFixed(decimals)}`);
+        checkLiteral(`${prefix}.pairSpace(${decimals})`, `${input.lat.toFixed(decimals)} ${input.lon.toFixed(decimals)}`);
+        if (decimals >= 2) {
+          checkLiteral(`${prefix}.latRaw(${decimals})`, input.lat.toFixed(decimals));
+          checkLiteral(`${prefix}.lonRaw(${decimals})`, input.lon.toFixed(decimals));
+        }
       }
     }
   }
 
-  // Also flag any raw date, clock time, or GMST pattern anywhere in public share-card text
+  // Also flag any raw date, clock time, coordinate pair, or GMST pattern anywhere in public share-card text
   if (ISO_OR_NUMERIC_DATE_RE.test(joined)) {
     leaks.push('pattern:numeric-date');
   }
@@ -420,6 +389,11 @@ export function findBirthPiiLeaks(
   }
   DMS_OR_CARDINAL_COORD_RE.lastIndex = 0;
 
+  if (DECIMAL_COORD_PAIR_RE.test(joined)) {
+    leaks.push('pattern:decimal-coordinates');
+  }
+  DECIMAL_COORD_PAIR_RE.lastIndex = 0;
+
   return [...new Set(leaks)];
 }
 
@@ -437,14 +411,17 @@ export interface PosterMonographUpsellView {
  * Resolves the low-friction Monograph PDF conversion block inside PosterExportModal,
  * cross-checked against actual live entitlements (20 ranked cities, 10 crucible zones,
  * 30-page interactive + printable PDF, $19 one-time standard Personal tier).
+ *
+ * Strictly hides dollar amounts and purchase promises whenever /api/pay/plan is
+ * unverified (loading/pending/404/503/failed/mismatch) or unavailable.
  */
 export function resolvePosterMonographUpsell(options: {
   personalOffer: PersonalOfferView;
-  personalTier: Pick<PricingTier, 'priceDisplay'>;
+  personalTier?: Pick<PricingTier, 'priceDisplay'>;
   isUnlocked: boolean;
   hasMonographPreviewAction: boolean;
 }): PosterMonographUpsellView {
-  const { personalOffer, personalTier, isUnlocked, hasMonographPreviewAction } = options;
+  const { personalOffer, isUnlocked, hasMonographPreviewAction } = options;
 
   if (isUnlocked || personalOffer.ownsPersonal) {
     return {
@@ -459,21 +436,24 @@ export function resolvePosterMonographUpsell(options: {
     };
   }
 
-  // If live billing loaded and explicitly turned off the Personal SKU, stay price-neutral.
-  if (personalOffer.status === 'unavailable') {
+  const isVerifiedPurchasable =
+    (personalOffer.status === 'standard' || personalOffer.status === 'non-standard') &&
+    Boolean(personalOffer.priceDisplay);
+
+  if (!isVerifiedPurchasable) {
     return {
       mode: 'neutral',
       badge: 'Full Relocation PDF Dossier',
       priceTag: null,
-      title: 'Explore all 20 ranked cities in your printable PDF monograph',
+      title: 'Preview the 20-city relocation monograph',
       description:
-        'Your free card highlights 3 top cities. The complete 30-page monograph covers ranks #01–#20, 10 crucible avoidance zones, and 2026–2027 transits.',
-      primaryCta: 'View Personal PDF edition',
-      secondaryCta: hasMonographPreviewAction ? 'Read Chapter 1 free' : null,
+        'Your free 9:16 card highlights 3 top cities. The complete 30-page monograph covers ranks #01–#20, 10 crucible avoidance zones, and 2026–2027 transits.',
+      primaryCta: hasMonographPreviewAction ? 'Read Chapter 1 free' : 'View Personal PDF edition',
+      secondaryCta: null,
     };
   }
 
-  const verifiedPrice = personalOffer.priceDisplay ?? personalTier.priceDisplay;
+  const verifiedPrice = personalOffer.priceDisplay!;
 
   return {
     mode: 'offer',

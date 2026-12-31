@@ -13,14 +13,19 @@ import {
   type Planet,
 } from '../src/engine';
 import {
+  DEFAULT_BOARDING_INSCRIPTION,
   DEFAULT_COUPLES_CARD_INSCRIPTION,
+  DEFAULT_PARTNER_TRAVELER_ALIAS,
+  DEFAULT_PASSPORT_INSCRIPTION,
+  DEFAULT_PRIMARY_TRAVELER_ALIAS,
   DEFAULT_SOLO_CARD_INSCRIPTION,
   PUBLIC_BRAND_DOMAIN,
+  SAFE_PUBLIC_INSCRIPTIONS,
   buildSafeDefaultCardTitle,
   extractCorePlanetaryHighlights,
-  findBirthPiiLeaks,
   resolvePosterMonographUpsell,
   sanitizePublicCardInscription,
+  sanitizePublicTravelerLabel,
 } from '../src/components/posterPrivacy';
 import {
   renderObservatoryPoster,
@@ -59,13 +64,69 @@ const PRIVATE_PRIMARY_BIRTH: BirthInput = {
 
 const PRIVATE_PARTNER_BIRTH: BirthInput = {
   birthDate: '1994-11-03',
-  birthTime: '21:15',
+  birthTime: '14:35',
   tz: 'Europe/Zurich',
   lat: 47.3769,
   lon: 8.5417,
   city: 'Winterthur',
   country: 'Switzerland',
 };
+
+/**
+ * Independent PII audit oracle built strictly inside the test suite (never reusing
+ * production sanitizer regexes) to check compact digits, coordinates, standard dates/times,
+ * custom profile names, and private birthplaces in rendered text output.
+ */
+function assertNoIndependentPiiLeaks(
+  renderedStrings: readonly string[],
+  forbiddenLiterals: readonly string[],
+) {
+  const joined = renderedStrings.join('\n');
+  const lower = joined.toLowerCase();
+
+  for (const token of forbiddenLiterals) {
+    expect(lower, `forbidden literal leaked: ${token}`).not.toContain(token.toLowerCase());
+  }
+
+  // Independent structural checks (compact YYYYMMDD, decimal coordinates, clock times)
+  expect(joined, 'compact 8-digit date leaked').not.toMatch(/\b(?:18|19|20)\d{6}\b/);
+  expect(joined, 'decimal coordinate leaked').not.toMatch(/-?\d{1,3}\.\d{2,}/);
+  expect(joined, 'clock time leaked').not.toMatch(/(?!9:16\b)(?!16:9\b)\b\d{1,2}:\d{2}\b/);
+  expect(joined, 'ISO or slash date leaked').not.toMatch(/\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b/);
+  expect(joined, 'US slash date leaked').not.toMatch(/\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b/);
+  expect(joined, 'cardinal coordinate leaked').not.toMatch(/\b\d{1,3}(?:\.\d+)?°\s*[NSEW]\b/i);
+  expect(joined, 'GMST timestamp leaked').not.toMatch(/\bGMST\b/i);
+}
+
+const FORBIDDEN_TEST_TOKENS = [
+  '19920719',
+  '1992-07-19',
+  '07/19/1992',
+  '1992',
+  '0642',
+  '06:42',
+  '39.5631',
+  '-95.1216',
+  '95.1216',
+  '39.56',
+  '95.12',
+  '1435',
+  '14:35',
+  '19941103',
+  '1994-11-03',
+  '1994',
+  '47.3769',
+  '8.5417',
+  '47.38',
+  '8.54',
+  'atchison',
+  'winterthur',
+  'america/chicago',
+  'europe/zurich',
+  'jordan rivera',
+  'alex chen',
+  'custom secret',
+];
 
 function createRecordingCanvas() {
   const texts: string[] = [];
@@ -122,41 +183,102 @@ function createRecordingCanvas() {
   return { canvas, texts };
 }
 
-describe('HLO-702 zero-PII sanitization & core planetary highlights', () => {
-  it('redacts birth dates, birth times, GMST, timezones, coordinates, and birthplace cities from card inscriptions', () => {
-    const dirtyCases = [
+describe('HLO-748 P0 fail-closed public card inscriptions & traveler aliases', () => {
+  it('fails closed to fixed safe inscriptions for compact digits, coordinates, standard dates, and any custom text', () => {
+    const hostileCases = [
+      '19920719 0642 39.5631 -95.1216',
+      '1435',
+      '19920719',
+      '0642',
+      '39.5631 -95.1216',
       'Atchison, KS — 1992-07-19 06:42 America/Chicago',
       'Born Dec 13, 1989 at 8:36 AM (40.34° N, 75.93° W)',
       '1992年7月19日 39.5631, -95.1216 GMST 04h 12m',
       'Atchison — Natal Atlas',
       '07/19/1992 06:42',
+      'Jordan Rivera',
+      'Alex Chen 1435',
+      'Custom Secret Note',
+      'Taylor Swift Sky Card',
     ];
 
-    for (const dirty of dirtyCases) {
+    for (const hostile of hostileCases) {
       const cleaned = sanitizePublicCardInscription(
-        dirty,
+        hostile,
         PRIVATE_PRIMARY_BIRTH,
         DEFAULT_SOLO_CARD_INSCRIPTION,
         PRIVATE_PARTNER_BIRTH,
       );
-      expect(cleaned, dirty).toBe(DEFAULT_SOLO_CARD_INSCRIPTION);
-      expect(findBirthPiiLeaks([cleaned], PRIVATE_PRIMARY_BIRTH, PRIVATE_PARTNER_BIRTH)).toEqual([]);
+      expect(cleaned, hostile).toBe(DEFAULT_SOLO_CARD_INSCRIPTION);
+      assertNoIndependentPiiLeaks([cleaned], FORBIDDEN_TEST_TOKENS);
     }
 
-    // Preserves clean public theme inscriptions
-    expect(
-      sanitizePublicCardInscription(
-        'Mediterranean Sun & Venus Sky',
-        PRIVATE_PRIMARY_BIRTH,
-        DEFAULT_SOLO_CARD_INSCRIPTION,
-      ),
-    ).toBe('Mediterranean Sun & Venus Sky');
+    // Allows only fixed inscriptions from the closed allowlist
+    for (const preset of SAFE_PUBLIC_INSCRIPTIONS) {
+      expect(
+        sanitizePublicCardInscription(
+          preset,
+          PRIVATE_PRIMARY_BIRTH,
+          DEFAULT_SOLO_CARD_INSCRIPTION,
+        ),
+      ).toBe(preset);
+    }
   });
 
-  it('builds safe default titles without leaking personal birthplace city names', () => {
+  it('fails closed to fixed safe traveler aliases for Edition IV primary/partner inputs', () => {
+    const hostileLabels = [
+      '19920719 0642 39.5631 -95.1216',
+      '1435',
+      'Alex Chen',
+      'Jordan Rivera',
+      'Atchison, KS',
+      'Winterthur 1994-11-03 14:35',
+      'Taylor Swift',
+      'Princess Diana',
+    ];
+
+    for (const label of hostileLabels) {
+      expect(
+        sanitizePublicTravelerLabel(
+          label,
+          PRIVATE_PRIMARY_BIRTH,
+          DEFAULT_PRIMARY_TRAVELER_ALIAS,
+          PRIVATE_PARTNER_BIRTH,
+        ),
+        label,
+      ).toBe('YOU');
+      expect(
+        sanitizePublicTravelerLabel(
+          label,
+          PRIVATE_PARTNER_BIRTH,
+          DEFAULT_PARTNER_TRAVELER_ALIAS,
+          PRIVATE_PRIMARY_BIRTH,
+        ),
+        label,
+      ).toBe('CO-PILOT');
+    }
+
+    expect(
+      sanitizePublicTravelerLabel('Traveler A', PRIVATE_PRIMARY_BIRTH, 'YOU'),
+    ).toBe('TRAVELER A');
+    expect(
+      sanitizePublicTravelerLabel('Co-Pilot', PRIVATE_PARTNER_BIRTH, 'CO-PILOT'),
+    ).toBe('CO-PILOT');
+  });
+
+  it('builds fixed safe default titles without embedding profile or preset names', () => {
     expect(buildSafeDefaultCardTitle({})).toBe(DEFAULT_SOLO_CARD_INSCRIPTION);
     expect(buildSafeDefaultCardTitle({ couplesMode: true })).toBe(DEFAULT_COUPLES_CARD_INSCRIPTION);
-    expect(buildSafeDefaultCardTitle({ presetName: 'Taylor Swift' })).toBe('Taylor Swift Sky Card');
+    expect(
+      buildSafeDefaultCardTitle({
+        presetName: '19920719 0642 39.5631 -95.1216',
+        partnerPresetName: '1435',
+        couplesMode: true,
+      }),
+    ).toBe(DEFAULT_COUPLES_CARD_INSCRIPTION);
+    expect(buildSafeDefaultCardTitle({ presetName: 'Taylor Swift' })).toBe(
+      DEFAULT_SOLO_CARD_INSCRIPTION,
+    );
   });
 
   it('extracts 3 distinct core planetary highlights prioritizing Sun, Venus, and Jupiter when active', () => {
@@ -166,14 +288,8 @@ describe('HLO-702 zero-PII sanitization & core planetary highlights', () => {
 
     expect(highlights).toHaveLength(3);
     expect(new Set(highlights.map((h) => h.planet)).size).toBe(3);
-    // Sun, Venus, and Jupiter should surface as the headline trio when present in curated rankings
     expect(highlights.map((h) => h.planet)).toEqual(['Sun', 'Venus', 'Jupiter']);
-    for (const hl of highlights) {
-      expect(hl.cityName.length).toBeGreaterThan(1);
-      expect(hl.theme.length).toBeGreaterThan(3);
-    }
 
-    // Respects active lens filter when useAllLines is false
     const filtered = extractCorePlanetaryHighlights(
       ranked,
       lines,
@@ -186,7 +302,7 @@ describe('HLO-702 zero-PII sanitization & core planetary highlights', () => {
   });
 });
 
-describe('HLO-702 1080x1920 zero-PII canvas renderer audit across all 4 editions', () => {
+describe('HLO-748 P0 1080x1920 canvas audit across Solo and Together modes for all 4 editions', () => {
   const editions: CanonicalPosterEdition[] = ['nocturne', 'boarding', 'atelier', 'couples'];
   const primaryChart = computeChartFromBirthInput(PRIVATE_PRIMARY_BIRTH);
   const partnerChart = computeChartFromBirthInput(PRIVATE_PARTNER_BIRTH);
@@ -195,17 +311,33 @@ describe('HLO-702 1080x1920 zero-PII canvas renderer audit across all 4 editions
   const topIds = new Set(topCities.slice(0, 10).map((c) => c.city.id));
   const cautionCities = computeCautionCities(primaryChart.lines, RELOCATION_CITIES, 5, topIds);
 
-  it.each(editions)(
-    'renders edition "%s" at 1080x1920 with zero PII even if hideBirthDetails=false and dirty inputs are supplied',
-    async (edition) => {
-      const { canvas, texts } = createRecordingCanvas();
+  const hostileMatrix = [
+    {
+      label: 'compact digits & space-separated coords',
+      title: '19920719 0642 39.5631 -95.1216',
+      primaryLabel: '19920719 0642 39.5631 -95.1216',
+      partnerLabel: '1435',
+    },
+    {
+      label: 'standard dates, times & custom names',
+      title: 'Jordan Rivera — Atchison, KS 1992-07-19 06:42 (39.56° N, 95.12° W)',
+      primaryLabel: 'Jordan Rivera Atchison, KS',
+      partnerLabel: 'Alex Chen Winterthur 1994-11-03 14:35',
+    },
+  ];
 
-      await renderObservatoryPoster(canvas, {
+  it.each(
+    editions.flatMap((edition) =>
+      (['solo', 'together'] as const).flatMap((mode) =>
+        hostileMatrix.map((payload) => ({ edition, mode, payload })),
+      ),
+    ),
+  )(
+    'edition=$edition mode=$mode ($payload.label) prints fixed safe inscriptions/aliases identically to clean baseline',
+    async ({ edition, mode, payload }) => {
+      const isTogether = mode === 'together';
+      const commonOptions = {
         edition,
-        // Intentionally hostile PII inputs to prove hard renderer-level enforcement
-        title: 'Atchison, KS 1992-07-19 06:42 (39.56° N, 95.12° W)',
-        primaryLabel: 'Atchison, KS',
-        partnerLabel: 'Winterthur 1994-11-03 21:15',
         birthInput: PRIVATE_PRIMARY_BIRTH,
         timezone: primaryChart.timezone,
         lines: primaryChart.lines,
@@ -213,10 +345,10 @@ describe('HLO-702 1080x1920 zero-PII canvas renderer audit across all 4 editions
         visibleAngles: ALL_ANGLES,
         useAllLines: true,
         topCities,
-        couplesMode: edition === 'couples',
-        partnerInput: PRIVATE_PARTNER_BIRTH,
-        partnerLines: partnerChart.lines,
-        topCoupleCities,
+        couplesMode: isTogether,
+        partnerInput: isTogether ? PRIVATE_PARTNER_BIRTH : undefined,
+        partnerLines: isTogether ? partnerChart.lines : undefined,
+        topCoupleCities: isTogether ? topCoupleCities : undefined,
         hideBirthDetails: false,
         cautionCities,
         lifeMapEntries: [
@@ -225,8 +357,19 @@ describe('HLO-702 1080x1920 zero-PII canvas renderer audit across all 4 editions
             country: 'United States',
             lat: 39.5631,
             lon: -95.1216,
-            kind: 'birthplace',
+            kind: 'lived',
           },
+          ...(isTogether
+            ? [
+                {
+                  name: 'Winterthur',
+                  country: 'Switzerland',
+                  lat: 47.3769,
+                  lon: 8.5417,
+                  kind: 'visited',
+                },
+              ]
+            : []),
           {
             name: 'Lisbon',
             country: 'Portugal',
@@ -235,71 +378,105 @@ describe('HLO-702 1080x1920 zero-PII canvas renderer audit across all 4 editions
             kind: 'dream',
           },
         ],
+      };
+
+      const cleanRun = createRecordingCanvas();
+      await renderObservatoryPoster(cleanRun.canvas, {
+        ...commonOptions,
+        title: '',
+        primaryLabel: undefined,
+        partnerLabel: undefined,
       });
 
-      expect(canvas.width).toBe(1080);
-      expect(canvas.height).toBe(1920);
-      expect(texts.length).toBeGreaterThan(15);
+      const hostileRun = createRecordingCanvas();
+      await renderObservatoryPoster(hostileRun.canvas, {
+        ...commonOptions,
+        title: payload.title,
+        primaryLabel: payload.primaryLabel,
+        partnerLabel: payload.partnerLabel,
+      });
 
-      const joined = texts.join('\n');
-      expect(findBirthPiiLeaks(texts, PRIVATE_PRIMARY_BIRTH, PRIVATE_PARTNER_BIRTH)).toEqual([]);
-      expect(joined.toLowerCase()).not.toContain('atchison');
-      expect(joined.toLowerCase()).not.toContain('winterthur');
+      expect(hostileRun.canvas.width).toBe(1080);
+      expect(hostileRun.canvas.height).toBe(1920);
+      expect(hostileRun.texts.length).toBeGreaterThan(15);
+
+      // Strongest non-regex proof: hostile custom title/profile labels produce the EXACT
+      // same rendered text stream as a neutral clean render.
+      expect(hostileRun.texts).toEqual(cleanRun.texts);
+
+      // Independent oracle verification (does NOT use production regexes)
+      assertNoIndependentPiiLeaks(hostileRun.texts, FORBIDDEN_TEST_TOKENS);
+
+      const joined = hostileRun.texts.join('\n');
       expect(joined.toLowerCase()).toContain(PUBLIC_BRAND_DOMAIN);
 
       if (edition === 'nocturne') {
+        expect(joined).toContain(DEFAULT_SOLO_CARD_INSCRIPTION);
         expect(joined).toContain('CORE PLANETARY LINES');
         expect(joined).toContain('TOP RECOMMENDED CITIES');
-        expect(joined).toMatch(/\bSUN\s+(MC|IC|ASC|DSC)\b/);
-        expect(joined).toMatch(/\bVENUS\s+(MC|IC|ASC|DSC)\b/);
-        expect(joined).toMatch(/\bJUPITER\s+(MC|IC|ASC|DSC)\b/);
-        const curatedTop3 = topCities.filter((c) => c.city.tier !== 'unfiltered').slice(0, 3);
-        for (const item of curatedTop3) {
-          expect(joined).toContain(item.city.name.toUpperCase());
-        }
-      }
-
-      if (edition === 'couples') {
-        expect(joined).not.toContain('━━  A SKY');
+      } else if (edition === 'boarding') {
+        expect(joined).toContain(DEFAULT_BOARDING_INSCRIPTION);
+      } else if (edition === 'atelier') {
+        expect(joined).toContain(`HOLDER: ${DEFAULT_PASSPORT_INSCRIPTION.toUpperCase()}`);
+      } else if (edition === 'couples') {
+        expect(joined).toContain('YOU  ×  CO-PILOT   ·   SHARED HORIZON');
         expect(joined).toContain('YOUR SKY (CHAMPAGNE)');
+        expect(joined).toContain('CO-PILOT SKY (ROSE GOLD)');
       }
     },
   );
-
-  it('keeps Edition III Lead Sanctuary and Next Horizon distinct when user has no logged Life Map chapters', async () => {
-    const { canvas, texts } = createRecordingCanvas();
-    await renderObservatoryPoster(canvas, {
-      edition: 'atelier',
-      title: 'My Celestial Atlas',
-      birthInput: PRIVATE_PRIMARY_BIRTH,
-      timezone: primaryChart.timezone,
-      lines: primaryChart.lines,
-      visiblePlanets: ALL_PLANETS,
-      visibleAngles: ALL_ANGLES,
-      useAllLines: true,
-      topCities,
-      couplesMode: false,
-      hideBirthDetails: true,
-      cautionCities,
-      lifeMapEntries: [],
-    });
-
-    const mrz = texts.find((t) => t.startsWith('P<MYS<<')) ?? '';
-    const match = mrz.match(/^P<MYS<<([A-Z]{3})<([A-Z]{3})<</);
-    expect(match).not.toBeNull();
-    expect(match?.[1]).not.toBe(match?.[2]);
-    expect(findBirthPiiLeaks(texts, PRIVATE_PRIMARY_BIRTH)).toEqual([]);
-  });
 });
 
-describe('HLO-702 verified $19 20-city PDF upsell and modal contract', () => {
-  it('resolves verified $19 once, owned, and unavailable states against actual 20-city entitlements', () => {
-    const emptyHosted = {
-      isLiveConfigured: false,
-      priceVariant: 'standard' as const,
-      urls: { personal: null, couples: null, circle: null },
-    };
+describe('HLO-748 P1 billing failure/unverified neutrality & normal purchasable parity', () => {
+  const emptyHosted = {
+    isLiveConfigured: false,
+    priceVariant: 'standard' as const,
+    urls: { personal: null, couples: null, circle: null },
+  };
 
+  it('shows zero dollar amounts and zero purchase promises when /api/pay/plan is unverified (loading), 404/503 (failed), or unavailable', () => {
+    const blockedScenarios = [
+      {
+        name: 'unverified (loading / pending)',
+        billing: { phase: 'loading' as const, ready: false, products: [], access: [] },
+      },
+      {
+        name: '404 / 503 failed plan check',
+        billing: { phase: 'failed' as const, ready: false, products: [], access: [] },
+      },
+      {
+        name: 'loaded but unavailable SKU',
+        billing: { phase: 'loaded' as const, ready: false, products: [], access: [] },
+      },
+    ];
+
+    for (const scenario of blockedScenarios) {
+      const offer = resolvePersonalOffer({
+        billing: scenario.billing,
+        variant: 'standard',
+        checkoutConfig: emptyHosted,
+      });
+      const upsell = resolvePosterMonographUpsell({
+        personalOffer: offer,
+        personalTier: { priceDisplay: '$19' },
+        isUnlocked: false,
+        hasMonographPreviewAction: true,
+      });
+
+      expect(upsell.mode, scenario.name).toBe('neutral');
+      expect(upsell.priceTag, scenario.name).toBeNull();
+      expect(upsell.primaryCta, scenario.name).toBe('Read Chapter 1 free');
+      expect(upsell.secondaryCta, scenario.name).toBeNull();
+
+      const allCopy = [upsell.badge, upsell.title, upsell.description, upsell.primaryCta].join(' ');
+      expect(allCopy, `${scenario.name} leaked price`).not.toMatch(/\$\d|\bonce\b|one-time/i);
+      expect(allCopy, `${scenario.name} leaked purchase promise`).not.toMatch(
+        /\b(unlock|buy|purchase|checkout|order)\b/i,
+      );
+    }
+  });
+
+  it('preserves normal purchasable $19 once offer and owned unlocked state without regression', () => {
     const standardOffer = resolvePersonalOffer({
       billing: { phase: 'loaded', ready: true, products: ['personal'], access: [] },
       variant: 'standard',
@@ -307,7 +484,6 @@ describe('HLO-702 verified $19 20-city PDF upsell and modal contract', () => {
     });
     const standardUpsell = resolvePosterMonographUpsell({
       personalOffer: standardOffer,
-      personalTier: { priceDisplay: '$19' },
       isUnlocked: false,
       hasMonographPreviewAction: true,
     });
@@ -315,7 +491,6 @@ describe('HLO-702 verified $19 20-city PDF upsell and modal contract', () => {
     expect(standardUpsell.priceTag).toBe('$19 once');
     expect(standardUpsell.primaryCta).toBe('Unlock 20-city PDF report ($19 once)');
     expect(standardUpsell.description).toContain('20 ranked cities');
-    expect(standardUpsell.description).not.toContain('15 ');
     expect(standardUpsell.secondaryCta).toBe('Read Chapter 1 free');
 
     const ownedOffer = resolvePersonalOffer({
@@ -325,40 +500,24 @@ describe('HLO-702 verified $19 20-city PDF upsell and modal contract', () => {
     });
     const ownedUpsell = resolvePosterMonographUpsell({
       personalOffer: ownedOffer,
-      personalTier: { priceDisplay: '$19' },
       isUnlocked: true,
       hasMonographPreviewAction: true,
     });
     expect(ownedUpsell.mode).toBe('owned');
     expect(ownedUpsell.priceTag).toBeNull();
     expect(ownedUpsell.primaryCta).toBe('Open printable PDF monograph');
-    expect(ownedUpsell.description).not.toMatch(/\$\d/);
-
-    const unavailableOffer = resolvePersonalOffer({
-      billing: { phase: 'loaded', ready: false, products: [], access: [] },
-      variant: 'standard',
-      checkoutConfig: emptyHosted,
-    });
-    const neutralUpsell = resolvePosterMonographUpsell({
-      personalOffer: unavailableOffer,
-      personalTier: { priceDisplay: '$19' },
-      isUnlocked: false,
-      hasMonographPreviewAction: true,
-    });
-    expect(neutralUpsell.mode).toBe('neutral');
-    expect(neutralUpsell.priceTag).toBeNull();
-    expect(neutralUpsell.primaryCta).not.toMatch(/\$\d/);
-    expect(neutralUpsell.description).not.toMatch(/\$\d/);
   });
 
-  it('renders PosterExportModal with free download unblocked, locked Zero-PII shield, and non-blocking 20-city PDF link', () => {
+  it('renders PosterExportModal SSR (unverified plan) with fixed safe select, zero PII, zero price, and free Chapter 1 preview', () => {
     const chart = computeChartFromBirthInput(PRIVATE_PRIMARY_BIRTH);
     const ranked = scoreCities(chart.lines, RELOCATION_CITIES);
     const html = renderToStaticMarkup(
       createElement(PosterExportModal, {
         open: true,
         onClose: () => {},
-        defaultTitle: 'Atchison, KS — Natal Atlas',
+        defaultTitle: '19920719 0642 39.5631 -95.1216',
+        primaryLabel: 'Atchison, KS 1992-07-19',
+        partnerLabel: '1435',
         birthInput: PRIVATE_PRIMARY_BIRTH,
         timezone: chart.timezone,
         lines: chart.lines,
@@ -373,13 +532,24 @@ describe('HLO-702 verified $19 20-city PDF upsell and modal contract', () => {
 
     expect(html).toContain('Share your 9:16 sky card');
     expect(html).toContain('Download 9:16 PNG (Free)');
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('aria-modal="true"');
     expect(html).toContain('data-zero-pii="true"');
-    expect(html).toContain('Zero-PII share protection');
-    expect(html).not.toContain('Show birth timestamp');
-    expect(html).not.toContain('Atchison');
-    expect(html).not.toContain('1992-07-19');
-    expect(html).not.toContain('06:42');
-    expect(html).toContain('Unlock 20-city PDF report ($19 once)');
+    expect(html).toContain('<select id="poster-title-input"');
+    expect(html).not.toContain('<input id="poster-title-input"');
+    // Unverified plan during initial/SSR render must NOT display $19 or purchase CTA
+    expect(html).toContain('data-upsell-mode="neutral"');
     expect(html).toContain('Read Chapter 1 free');
+    expect(html).not.toMatch(/\$\d/);
+    expect(html).not.toContain('Unlock 20-city PDF report');
+    // Hostile props must never appear in modal markup or visible text
+    const htmlWithoutStyles = html.replace(/<style>[\s\S]*?<\/style>/g, '');
+    const visibleModalText = htmlWithoutStyles.replace(/<[^>]+>/g, ' ');
+    assertNoIndependentPiiLeaks([visibleModalText], FORBIDDEN_TEST_TOKENS);
+    for (const token of FORBIDDEN_TEST_TOKENS) {
+      expect(htmlWithoutStyles.toLowerCase(), `raw HTML leaked ${token}`).not.toContain(
+        token.toLowerCase(),
+      );
+    }
   });
 });

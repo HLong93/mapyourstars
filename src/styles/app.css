@@ -6006,7 +6006,7 @@ a:focus-visible {
 
 .mys-purchase-info { font-size:12px; line-height:1.4; text-align:center; margin:0 0 6px; color:inherit; }
 .mys-paid-status {
-  position:fixed; z-index:100; left:50%; transform:translateX(-50%); bottom:calc(12px + env(safe-area-inset-bottom));
+  position:fixed; z-index:65; left:50%; transform:translateX(-50%); bottom:calc(12px + env(safe-area-inset-bottom));
   width:max-content; max-width:calc(100% - 28px); padding:12px 18px; border-radius:14px;
   background:#0d1628; color:#f6ead1; border:1px solid #8e744b;
   box-shadow:0 10px 44px #0004; display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:10px;

@@ -33,7 +33,9 @@ import {
 } from '../data/interpretations';
 import {
   DEFAULT_BOARDING_INSCRIPTION,
+  DEFAULT_PARTNER_TRAVELER_ALIAS,
   DEFAULT_PASSPORT_INSCRIPTION,
+  DEFAULT_PRIMARY_TRAVELER_ALIAS,
   DEFAULT_SOLO_CARD_INSCRIPTION,
   PUBLIC_BRAND_DOMAIN,
   buildPublicCardTelemetry,
@@ -363,22 +365,6 @@ function seededRand(seed: number): () => number {
     s = (s * 16807) % 2147483647;
     return (s - 1) / 2147483646;
   };
-}
-
-function formatMonogram(raw: string | undefined, fallback: string): string {
-  const cleaned = (raw || fallback)
-    .replace(/['’]s\b.*$/i, '')
-    .replace(/\b(atlas|globe|chart|sky|horizon|pass)\b/gi, '')
-    .trim();
-  const words = cleaned.split(/[\s,·-]+/).filter((w) => /[A-Za-z0-9]/.test(w));
-  if (words.length >= 2) {
-    return `${words[0][0].toUpperCase()}.${words[words.length - 1][0].toUpperCase()}.`;
-  }
-  if (words.length === 1) {
-    const single = words[0].toUpperCase();
-    return single.length <= 6 ? single : `${single[0]}.${single[1]}.`;
-  }
-  return fallback.toUpperCase();
 }
 
 function toCityCode(name: string): string {
@@ -1703,7 +1689,7 @@ function renderSanctuariesCrucibleEdition(
   ctx.fillText(headline, W / 2, 170);
 
   const customSub = sanitizePublicCardInscription(
-    options.title || options.primaryLabel,
+    options.title,
     options.birthInput,
     DEFAULT_SOLO_CARD_INSCRIPTION,
     options.partnerInput,
@@ -2424,7 +2410,7 @@ function renderAlterEgoBoardingPassEdition(
   ctx.fillText('TRAVELER INSCRIPTION', tx + 48, stubY);
 
   const travelerName = sanitizePublicCardInscription(
-    options.title || options.primaryLabel,
+    options.title,
     options.birthInput,
     DEFAULT_BOARDING_INSCRIPTION,
     options.partnerInput,
@@ -2498,14 +2484,36 @@ function buildPassportData(options: PosterRenderOptions): {
   nextHorizon: PassportWaypoint;
 } {
   const curatedTop = pickCuratedTop(options.topCities, 4);
-  // Strict zero-PII: NEVER include birthInput or 'birthplace' Life Map entries on public passport cards.
+  // Strict zero-PII: NEVER include birthInput/partnerInput birthplace locations on public passport cards.
+  const privateInputs = [options.birthInput, options.partnerInput].filter(
+    (input): input is BirthInput => Boolean(input),
+  );
+  const matchesPrivateBirthplace = (e: PosterLifeMapEntry): boolean => {
+    const entryName = e.name.trim().toLowerCase();
+    for (const input of privateInputs) {
+      if (
+        input.lat !== undefined &&
+        input.lon !== undefined &&
+        haversineKm(input.lat, input.lon, e.lat, e.lon) < 25
+      ) {
+        return true;
+      }
+      const birthCity = (input.city ?? '').trim().toLowerCase();
+      const birthPrimary = birthCity.split(',')[0]?.trim() ?? '';
+      if (entryName && (entryName === birthCity || (birthPrimary && entryName === birthPrimary))) {
+        return true;
+      }
+    }
+    return false;
+  };
   const rawEntries = (options.lifeMapEntries ?? []).filter(
     (e) =>
       e &&
       typeof e.lat === 'number' &&
       typeof e.lon === 'number' &&
       e.name &&
-      e.kind.toLowerCase() !== 'birthplace',
+      e.kind.toLowerCase() !== 'birthplace' &&
+      !matchesPrivateBirthplace(e),
   );
 
   const scorePoint = (pt: { name: string; country: string; lat: number; lon: number }): CityScoreResult => {
@@ -2795,7 +2803,7 @@ function renderCelestialPassportEdition(
   ctx.fillText('MY CELESTIAL PASSPORT', W / 2, 184);
 
   const holder = sanitizePublicCardInscription(
-    options.title || options.primaryLabel,
+    options.title,
     options.birthInput,
     DEFAULT_PASSPORT_INSCRIPTION,
     options.partnerInput,
@@ -3107,21 +3115,18 @@ function renderCouplesCollisionEdition(
     .slice(0, 3);
   const fallbackSoloTop = pickCuratedTop(options.topCities, 3);
 
-  const labelA = sanitizePublicTravelerLabel(
+  const monoA = sanitizePublicTravelerLabel(
     options.primaryLabel,
     options.birthInput,
-    'YOU',
+    DEFAULT_PRIMARY_TRAVELER_ALIAS,
     options.partnerInput,
   );
-  const labelB = sanitizePublicTravelerLabel(
+  const monoB = sanitizePublicTravelerLabel(
     hasLiveCouples ? options.partnerLabel : undefined,
     options.partnerInput,
-    'CO-PILOT',
+    DEFAULT_PARTNER_TRAVELER_ALIAS,
     options.birthInput,
   );
-  const monoA = labelA.toUpperCase() === 'YOU' ? 'YOU' : formatMonogram(labelA, 'YOU');
-  const monoB =
-    labelB.toUpperCase() === 'CO-PILOT' ? 'CO-PILOT' : formatMonogram(labelB, 'CO-PILOT');
 
   // 1. Deep Obsidian + Rose/Champagne Nebula Wash
   const bg = ctx.createRadialGradient(W * 0.36, 510, 60, W / 2, 620, 1260);

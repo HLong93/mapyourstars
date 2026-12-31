@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download, FileText, LockOpen, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { reportPosterExport } from '../lib/siteEvents';
-import { getPricingTiers, resolvePriceVariant, type DossierTierId } from '../lib/checkout';
+import type { DossierTierId } from '../lib/checkout';
 import { usePersonalOffer } from '../lib/personalOffer';
 import type {
   Angle,
@@ -27,12 +27,16 @@ import {
 import {
   DEFAULT_BOARDING_INSCRIPTION,
   DEFAULT_COUPLES_CARD_INSCRIPTION,
+  DEFAULT_PARTNER_TRAVELER_ALIAS,
   DEFAULT_PASSPORT_INSCRIPTION,
+  DEFAULT_PRIMARY_TRAVELER_ALIAS,
   DEFAULT_SOLO_CARD_INSCRIPTION,
   PUBLIC_BRAND_DOMAIN,
+  SAFE_PUBLIC_INSCRIPTIONS,
   extractCorePlanetaryHighlights,
   resolvePosterMonographUpsell,
   sanitizePublicCardInscription,
+  sanitizePublicTravelerLabel,
 } from './posterPrivacy';
 
 export type { CanonicalPosterEdition, PosterEdition, PosterLifeMapEntry } from './posterRenderer';
@@ -258,6 +262,20 @@ const MODAL_CSS = `
     color: var(--tone-stable, #7ec4a8);
     line-height: 1.35;
   }
+  .mys-pm-safe-alias {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 11px;
+    border-radius: var(--radius-xs, 5px);
+    border: 1px solid var(--border-subtle, rgba(155, 169, 194, 0.22));
+    background: var(--bg-input, rgba(8, 13, 24, 0.72));
+    font-family: "Azeret Mono", ui-monospace, monospace;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-primary, #F3EDE1);
+    letter-spacing: 0.04em;
+  }
   .mys-pm-upsell {
     margin-top: 2px;
     padding: 12px 13px;
@@ -384,12 +402,37 @@ function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
   });
 }
 
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  const candidates = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+  return candidates.filter((el) => {
+    if (el.hasAttribute('disabled') || el.getAttribute('aria-hidden') === 'true') return false;
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+      const style = window.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+    }
+    return true;
+  });
+}
+
 function getFallbackInscription(edition: CanonicalPosterEdition): string {
   if (edition === 'boarding') return DEFAULT_BOARDING_INSCRIPTION;
   if (edition === 'atelier') return DEFAULT_PASSPORT_INSCRIPTION;
   if (edition === 'couples') return DEFAULT_COUPLES_CARD_INSCRIPTION;
   return DEFAULT_SOLO_CARD_INSCRIPTION;
 }
+
+const EDITION_INSCRIPTION_THEMES = SAFE_PUBLIC_INSCRIPTIONS.filter(
+  (label) => label !== DEFAULT_COUPLES_CARD_INSCRIPTION,
+);
 
 export function PosterExportModal({
   open,
@@ -420,23 +463,25 @@ export function PosterExportModal({
   onOpenUnlock,
   onOpenMonograph,
 }: PosterExportModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderSeqRef = useRef(0);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const skipFocusRestoreRef = useRef(false);
 
   const [edition, setEdition] = useState<CanonicalPosterEdition>(() =>
     normalizePosterEdition(initialEdition),
   );
-  const safeDefaultTitle = useMemo(
-    () =>
-      sanitizePublicCardInscription(
-        defaultTitle,
-        birthInput,
-        couplesMode ? DEFAULT_COUPLES_CARD_INSCRIPTION : DEFAULT_SOLO_CARD_INSCRIPTION,
-        partnerInput,
-      ),
-    [defaultTitle, birthInput, couplesMode, partnerInput],
-  );
-  const [posterTitle, setPosterTitle] = useState(safeDefaultTitle);
+  // Empty string means "use the active edition's fixed safe default inscription".
+  const [selectedInscription, setSelectedInscription] = useState<string>(() => {
+    const normalized = (defaultTitle ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const matched = EDITION_INSCRIPTION_THEMES.find(
+      (option) => option.toLowerCase() === normalized,
+    );
+    return matched && matched !== DEFAULT_SOLO_CARD_INSCRIPTION ? matched : '';
+  });
   const [useAllLines, setUseAllLines] = useState(true);
   const [selectedCityId, setSelectedCityId] = useState<string>('');
   const [isRendering, setIsRendering] = useState(false);
@@ -445,20 +490,15 @@ export function PosterExportModal({
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
 
   const personalOffer = usePersonalOffer(isUnlocked);
-  const personalTier = useMemo(() => {
-    const tiers = getPricingTiers(resolvePriceVariant());
-    return tiers.find((t) => t.id === 'personal') ?? tiers[0];
-  }, []);
 
   const upsell = useMemo(
     () =>
       resolvePosterMonographUpsell({
         personalOffer,
-        personalTier,
         isUnlocked,
         hasMonographPreviewAction: Boolean(onOpenMonograph),
       }),
-    [personalOffer, personalTier, isUnlocked, onOpenMonograph],
+    [personalOffer, isUnlocked, onOpenMonograph],
   );
 
   const coreHighlights = useMemo(
@@ -469,17 +509,35 @@ export function PosterExportModal({
   const sanitizedPreviewInscription = useMemo(
     () =>
       sanitizePublicCardInscription(
-        posterTitle,
+        selectedInscription || getFallbackInscription(edition),
         birthInput,
         getFallbackInscription(edition),
         partnerInput,
       ),
-    [posterTitle, birthInput, edition, partnerInput],
+    [selectedInscription, birthInput, edition, partnerInput],
   );
 
-  const inscriptionWasRedacted =
-    posterTitle.trim().length > 0 &&
-    sanitizedPreviewInscription.toLowerCase() !== posterTitle.trim().replace(/\s+/g, ' ').toLowerCase();
+  const safePrimaryAlias = useMemo(
+    () =>
+      sanitizePublicTravelerLabel(
+        primaryLabel,
+        birthInput,
+        DEFAULT_PRIMARY_TRAVELER_ALIAS,
+        partnerInput,
+      ),
+    [primaryLabel, birthInput, partnerInput],
+  );
+
+  const safePartnerAlias = useMemo(
+    () =>
+      sanitizePublicTravelerLabel(
+        partnerLabel,
+        partnerInput,
+        DEFAULT_PARTNER_TRAVELER_ALIAS,
+        birthInput,
+      ),
+    [partnerLabel, partnerInput, birthInput],
+  );
 
   const canNativeShare = useMemo(
     () => typeof navigator !== 'undefined' && typeof navigator.share === 'function',
@@ -498,11 +556,8 @@ export function PosterExportModal({
   }, [topCities, initialCityId]);
 
   useEffect(() => {
-    setPosterTitle(safeDefaultTitle);
-  }, [safeDefaultTitle]);
-
-  useEffect(() => {
     if (open) {
+      skipFocusRestoreRef.current = false;
       setEdition(normalizePosterEdition(initialEdition));
       const fallbackId = cityChoices[0]?.city.id ?? topCities[0]?.city.id ?? '';
       setSelectedCityId(initialCityId || fallbackId);
@@ -513,13 +568,77 @@ export function PosterExportModal({
   }, [open, initialEdition, initialCityId, cityChoices, topCities]);
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+    if (!open || typeof document === 'undefined') return;
+    const dialog = dialogRef.current;
+    const activeBeforeOpen =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previouslyFocused =
+      activeBeforeOpen && (!dialog || !dialog.contains(activeBeforeOpen))
+        ? activeBeforeOpen
+        : null;
+
+    if (dialog) {
+      const initialTarget = closeButtonRef.current ?? getFocusableElements(dialog)[0] ?? dialog;
+      initialTarget.focus({ preventScroll: true });
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+
+      const activeDialog = dialogRef.current;
+      if (!activeDialog) return;
+
+      const focusables = getFocusableElements(activeDialog);
+      if (focusables.length === 0) {
+        e.preventDefault();
+        activeDialog.focus({ preventScroll: true });
+        return;
+      }
+
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+
+      if (e.shiftKey) {
+        if (!active || active === first || !activeDialog.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (!active || active === last || !activeDialog.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+
+    const onFocusIn = (e: FocusEvent) => {
+      const activeDialog = dialogRef.current;
+      if (!activeDialog) return;
+      const target = e.target as Node | null;
+      if (target && !activeDialog.contains(target)) {
+        const focusables = getFocusableElements(activeDialog);
+        (focusables[0] ?? activeDialog).focus({ preventScroll: true });
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('focusin', onFocusIn, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('focusin', onFocusIn, true);
+      if (
+        !skipFocusRestoreRef.current &&
+        previouslyFocused &&
+        previouslyFocused.isConnected
+      ) {
+        previouslyFocused.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
 
   const boardingCity = useMemo(() => {
     if (selectedCityId) {
@@ -566,8 +685,8 @@ export function PosterExportModal({
           cautionCities,
           lifeMapEntries,
           natalRisingSign,
-          partnerLabel,
-          primaryLabel,
+          partnerLabel: safePartnerAlias,
+          primaryLabel: safePrimaryAlias,
         });
       } finally {
         if (!cancelled && seq === renderSeqRef.current) {
@@ -615,8 +734,8 @@ export function PosterExportModal({
     cautionCities,
     lifeMapEntries,
     natalRisingSign,
-    partnerLabel,
-    primaryLabel,
+    safePartnerAlias,
+    safePrimaryAlias,
   ]);
 
   if (!open) return null;
@@ -746,10 +865,21 @@ export function PosterExportModal({
   };
 
   const handleUpsellPrimary = () => {
+    skipFocusRestoreRef.current = true;
     onClose();
     if (upsell.mode === 'owned') {
       onOpenMonograph?.(1);
       return;
+    }
+    if (upsell.mode === 'neutral') {
+      if (onOpenMonograph) {
+        onOpenMonograph(1);
+        return;
+      }
+      if (onOpenUnlock) {
+        onOpenUnlock('personal');
+        return;
+      }
     }
     if (onOpenUnlock) {
       onOpenUnlock('personal');
@@ -761,25 +891,38 @@ export function PosterExportModal({
   };
 
   const handleUpsellSecondary = () => {
+    skipFocusRestoreRef.current = true;
     onClose();
     onOpenMonograph?.(1);
   };
 
   const activeEditionMeta = EDITION_META.find((e) => e.id === edition) ?? EDITION_META[0];
   const hasCouplesData = Boolean(topCoupleCities && topCoupleCities.length > 0);
+  const editionDefaultInscription = getFallbackInscription(edition);
+  const alternateInscriptions = EDITION_INSCRIPTION_THEMES.filter(
+    (item) => item !== editionDefaultInscription,
+  );
+  const inscriptionSelectValue =
+    selectedInscription && selectedInscription !== editionDefaultInscription
+      ? selectedInscription
+      : '';
 
   return (
     <div
       className="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="poster-modal-title"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <style>{MODAL_CSS}</style>
-      <div className="modal-dialog modal-dialog--poster">
+      <div
+        ref={dialogRef}
+        className="modal-dialog modal-dialog--poster"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="poster-modal-title"
+        tabIndex={-1}
+      >
         <div className="modal-head">
           <div>
             <h2 id="poster-modal-title" className="modal-head__title">
@@ -790,6 +933,7 @@ export function PosterExportModal({
             </p>
           </div>
           <button
+            ref={closeButtonRef}
             type="button"
             className="btn btn--ghost btn--sm"
             aria-label="Close poster modal"
@@ -938,29 +1082,44 @@ export function PosterExportModal({
               )}
 
               <div className="mys-pm-field-grid">
-                <div className="field">
-                  <label className="field__label" htmlFor="poster-title-input">
-                    {edition === 'boarding'
-                      ? 'Pass inscription'
-                      : edition === 'atelier'
-                        ? 'Passport inscription'
-                        : 'Card inscription'}
-                  </label>
-                  <input
-                    id="poster-title-input"
-                    className="obs-input"
-                    value={posterTitle}
-                    onChange={(e) => setPosterTitle(e.target.value)}
-                    maxLength={42}
-                    placeholder={getFallbackInscription(edition)}
-                  />
-                  {inscriptionWasRedacted && (
-                    <p className="mys-pm-redaction-note" role="status">
-                      Dates, times, coordinates &amp; birthplace details are automatically omitted
-                      on public cards.
+                {edition === 'couples' ? (
+                  <div className="field">
+                    <span className="field__label">Traveler labels</span>
+                    <div className="mys-pm-safe-alias" data-safe-aliases="true">
+                      {safePrimaryAlias} × {safePartnerAlias}
+                    </div>
+                    <p className="mys-pm-redaction-note">
+                      Fixed zero-PII aliases — profile names, dates &amp; coordinates are never
+                      printed.
                     </p>
-                  )}
-                </div>
+                  </div>
+                ) : (
+                  <div className="field">
+                    <label className="field__label" htmlFor="poster-title-input">
+                      {edition === 'boarding'
+                        ? 'Pass inscription'
+                        : edition === 'atelier'
+                          ? 'Passport inscription'
+                          : 'Card inscription'}
+                    </label>
+                    <select
+                      id="poster-title-input"
+                      className="obs-input"
+                      value={inscriptionSelectValue}
+                      onChange={(e) => setSelectedInscription(e.target.value)}
+                    >
+                      <option value="">{editionDefaultInscription} (Default)</option>
+                      {alternateInscriptions.map((preset) => (
+                        <option key={preset} value={preset}>
+                          {preset}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mys-pm-redaction-note">
+                      Fixed zero-PII presets — custom profile or birth text is never printed.
+                    </p>
+                  </div>
+                )}
 
                 <div className="field">
                   <span className="field__label">Planetary lines</span>
