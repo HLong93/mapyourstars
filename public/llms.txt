@@ -1,16 +1,31 @@
 # MapYourStars
 
-> A free interactive astrocartography atlas with a 3D globe and a 2D map. The browser calculates 48 lines across four angles and ranks a curated set of 291 cities. Astrological readings and scores are for reflection, not predictions or relocation advice.
+> MapYourStars is a free astrocartography atlas with a 3D globe and a 2D map. It calculates 48 lines for 12 bodies or points across four angles and ranks 291 selected cities. The interpretations are symbolic, not forecasts or professional relocation advice.
 
-## Explore the atlas
+## Read a map
 
-- [Open the 3D globe](https://mapyourstars.com/): Start a map with a birth date, time and place. Keep personal birth details out of shared links.
-- [How to read a map](https://mapyourstars.com/how-to-read-astrocartography-map/): Identify angles and understand why birth-time uncertainty matters.
-- [Planetary line library](https://mapyourstars.com/lines/): Look up the meanings of individual lines.
+- [Interactive atlas](https://mapyourstars.com/): Enter a birth date, local time and birthplace to calculate a chart in the browser.
+- [Reading guide](https://mapyourstars.com/how-to-read-astrocartography-map/): Check birth-time uncertainty before comparing locations.
+- [Line library](https://mapyourstars.com/lines/): Look up the symbolism assigned to each line.
+- [Methodology](https://mapyourstars.com/methodology/): The distance component uses a raised cosine. For distance d in km from 0 to 350, its weight is (1 + cos(π × d / 350)) / 2. It is 1 on the line, 0.5 at 175 km and 0 at or beyond 350 km. This is one component, not a probability or a complete city score.
+- [Compare cities](https://mapyourstars.com/compare-cities/): Review example city pairs and differences between their readings.
+
 - [City rankings](https://mapyourstars.com/best-places-to-live-astrology/): Compare places by Career, Love, Wealth, Peace and Nomad scores.
-- [Methodology](https://mapyourstars.com/methodology/): Distinguish astronomical calculations from symbolic weights and interpretations.
+- [Compare MapYourStars and Astro.com](https://mapyourstars.com/vs-astro-com/): Compare ranked cities with point-by-point map readings.
 
-## Compare and preview
+## Single-angle guides
 
-- [MapYourStars vs Astro.com](https://mapyourstars.com/vs-astro-com/): An independent comparison of ranked cities on a globe and point-by-point travel map readings.
-- [Sample report and pricing](https://mapyourstars.com/sample-report/): Chapter I is free. Personal ($19) and Couples & Shared Horizons ($29) are optional one-time digital editions, not subscriptions.
+For the chart time, the atlas uses celestial coordinates and Greenwich apparent sidereal time to map where a body or point rises (ASC), sets (DSC), or crosses the upper (MC) or lower (IC) meridian. The geometry is calculated; the meanings are symbolic. Each guide uses the same example instant (2000-01-01 12:00 UTC) and links to a single-line view without birth details in the URL.
+
+- [Venus DSC](https://mapyourstars.com/lines/venus-dsc/): Setting line near Stockholm.
+- [Jupiter ASC](https://mapyourstars.com/lines/jupiter-asc/): Rising line near Windhoek.
+- [Sun MC](https://mapyourstars.com/lines/sun-mc/): Upper meridian example for London.
+- [Saturn IC](https://mapyourstars.com/lines/saturn-ic/): Lower meridian example for Halifax.
+- [Pluto MC](https://mapyourstars.com/lines/pluto-mc/): Upper meridian example for Recife.
+
+## Reports and personal information
+
+- [Sample report](https://mapyourstars.com/sample-report/): Preview a public example. Chapter I is free.
+- [Terms and prices](https://mapyourstars.com/terms/): One-time digital editions cost US$19 for Personal, US$29 for Couples or US$49 for Circle. The birthday option adds US$7. Applicable tax appears at checkout.
+- [Help](https://mapyourstars.com/help/): Starting checkout can retain a report draft with birth details in the tab for up to two hours. Save a PDF before clearing browser data.
+- [Privacy](https://mapyourstars.com/privacy/): Chart calculations are local. Saved places and preferences can persist, shared links may reveal details to recipients, and payment processing uses online services.

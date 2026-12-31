@@ -1338,6 +1338,27 @@ a:focus-visible {
   gap: 20px;
 }
 
+.arrival-angle-guides {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 24px;
+  font-size: 14px;
+  color: var(--ink-primary);
+}
+
+.arrival-angle-guides a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-underline-offset: 4px;
+}
+
+@media (max-width: 640px) {
+  .arrival-angle-guides strong { flex-basis: 100%; }
+}
+
 .arrival-footer__links {
   display: flex;
   flex-wrap: wrap;

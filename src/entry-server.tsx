@@ -1,4 +1,5 @@
 import { renderToString } from 'react-dom/server';
+import { AngleGuideLinks } from './components/AngleGuideLinks';
 import { HomeLanguages } from './components/HomeLanguages';
 import { LocalizedHome } from './pages/LocalizedHome';
 import {
@@ -340,6 +341,7 @@ function SsrHomeArrival() {
       </main>
 
       <footer className="mys-mono-footer">
+        <AngleGuideLinks home />
         <HomeLanguages current="en" />
 <div style={{display:"flex",gap:"1rem",flexWrap:"wrap"}}><a href="/terms/">Terms &amp; refunds</a> <a href="/privacy/">Privacy</a> <a href="mailto:hello@mapyourstars.com">Support</a></div>
         <span>

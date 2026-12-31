@@ -14,6 +14,7 @@ import { CELEBRITY_PRESETS, PRESET_DISCLAIMER } from '../data/celebrityPresets';
 import { getCheckoutConfig, getPricingTiers } from '../lib/checkout';
 import { BirthplaceSearch, prefetchBirthplacesIndex, type SelectedBirthplace } from './BirthplaceSearch';
 import type { AppRoute } from './TopBar';
+import { AngleGuideLinks } from './AngleGuideLinks';
 import { HomeLanguages, useLanguageHint } from './HomeLanguages';
 
 export type ChapterIntentId =
@@ -826,6 +827,7 @@ export function ArrivalHero({
 
           {/* Section 4: Editorial Links & Colophon */}
           <footer className="arrival-footer">
+            <AngleGuideLinks home />
             <HomeLanguages current="en" onReset={resetLanguageHint} />
             <div className="arrival-footer__links">
               <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>

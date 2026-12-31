@@ -219,8 +219,12 @@ async function run() {
   const llms = await (await get('/llms.txt', 200, 'text/plain')).text();
   assert.match(llms, /^# MapYourStars\s/);
   const links = [...llms.matchAll(/\]\(([^)]+)\)/g)].map(m => m[1]);
-  for (const path of ['/', comparison, '/methodology/', '/sample-report/']) assert.ok(links.includes(site + path), `llms.txt missing ${path}`);
-  for (const link of links) assert.ok(paths.has(new URL(link).pathname) && link === site + new URL(link).pathname, 'non-canonical llms.txt link');
+  const policies = ['/terms/', '/privacy/'];
+  const allowed = new Set([...paths, ...policies].map(path => site + path));
+  for (const path of ['/', comparison, '/methodology/', '/sample-report/', ...policies, ...angleGuides.keys()]) {
+    assert.ok(links.includes(site + path), `llms.txt missing ${path}`);
+  }
+  for (const link of links) assert.ok(allowed.has(link), 'non-canonical llms.txt link');
   for (const bot of ['OAI-SearchBot', 'PerplexityBot', 'GPTBot', 'ClaudeBot', 'Applebot-Extended', 'CCBot', 'Google-Extended']) {
     for (const path of [...paths, '/llms.txt', '/sitemap.xml']) assert.ok(robots.isAllowed(site + path, bot), `${bot} blocked on ${path}`);
     for (const path of ['/api/pay/plan', '/metrics/healthy', '/my-map/', '/private-report/',
@@ -234,7 +238,11 @@ async function run() {
     try { checkPage(await response.text(), path, paths); }
     catch (error) { throw new Error(`${path}: ${error.message}`, { cause: error }); }
   }
-  for (const path of ['/terms/', '/privacy/']) await (await get(path, 200, 'text/html')).body.cancel();
+  for (const path of policies) {
+    assert.ok(!paths.has(path), `policy in sitemap: ${path}`);
+    const doc = parse(await (await get(path, 200, 'text/html')).text());
+    assert.equal(attr(one(doc, 'link', 'rel', 'canonical'), 'href'), site + path, 'policy canonical mismatch');
+  }
   const probe = `seo-gate-${randomUUID()}`;
   const notFoundPaths = [
     `/${probe}`, `/${probe}/`, `/lines/${probe}/`, `/${probe}.html`, `/assets/${probe}.js`,

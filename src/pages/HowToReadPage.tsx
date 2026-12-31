@@ -883,6 +883,11 @@ export function HowToReadPage(props: SeoPageProps = {}) {
                 <strong>{ORB_MAX_KM} km</strong>, the line contributes zero weight so rankings
                 remain calm and grounded.
               </p>
+              <p>
+                Distance is only one part of a city score.{' '}
+                <a href="/vs-astro-com/">Compare MapYourStars and Astro.com</a> to see how
+                ranking cities differs from selecting a point on a travel map.
+              </p>
             </div>
 
             <figure className="mys-mono-figure">
