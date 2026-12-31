@@ -590,7 +590,7 @@ export const TOOL_FAQS: Record<ToolSlug, readonly FaqEntry[]> = {
     {
       question: 'How does a relocation chart work alongside astrocartography lines?',
       answer:
-        'Astrocartography lines highlight exact corridors where a planet sits right on an angle (within 350 km). A relocation chart completes the picture for every city on Earth—even cities far from any primary line—by showing your full relocated house landscape.',
+        'An astrocartography line marks an exact alignment with an angle. The area around it is a separate distance range, called an orb. A relocation chart shows house placements for a specific city, including places between lines.',
     },
   ],
   'birthday-solar-return-map': [
