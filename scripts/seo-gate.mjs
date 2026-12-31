@@ -146,6 +146,21 @@ function checkPage(html, path, paths) {
   assert.equal(meta('og:title'), title);
   assert.equal(meta('og:description'), description);
 
+  if (path === '/') {
+    // The home stylesheet is preload-only until JS runs. Check the actual SSR response.
+    const guides = one(doc, 'nav', 'class', 'arrival-angle-guides');
+    assert.equal(find(guides, 'a').length, 5);
+    const css = find(doc, 'style').flatMap(s => s.childNodes.map(n => n.value)).join('\n');
+    const layout = css.match(/\.arrival-angle-guides\s*\{([^}]*)\}/)?.[1] ?? '';
+    const link = css.match(/\.arrival-angle-guides a\s*\{([^}]*)\}/)?.[1] ?? '';
+    assert.match(layout, /display:\s*flex/, 'missing inline guide layout without JS');
+    assert.match(layout, /flex-wrap:\s*wrap/);
+    assert.match(layout, /gap:\s*[1-9]/);
+    assert.match(link, /min-height:\s*44px/);
+    assert.match(link, /white-space:\s*nowrap/);
+    assert.match(css, /\.arrival-angle-guides a:focus-visible\s*\{[^}]*outline:\s*[1-9]/);
+  }
+
   const schemas = new Map();
   for (const script of find(doc, 'script', 'type', 'application/ld+json')) {
     const schema = JSON.parse(script.childNodes.map(n => n.value).join(''));
