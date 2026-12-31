@@ -85,8 +85,8 @@ const TOOL_CONFIGS: Record<ToolSlug, ToolCopyConfig> = {
     secondaryLabel: 'Read Relocation Guide',
     essayHeading: 'Why a relocation chart completes your astrocartography map',
     essayParagraphs: [
-      'Planetary lines show where a celestial body stood directly on an angle within 350 km, yet millions of beloved destinations sit between lines in open territory. A relocated birth chart bridges that gap completely: by recalculating local sidereal time and true obliquity at your destination’s latitude and longitude, it rotates the Ascendant (ASC) and Midheaven (MC) into new zodiac signs without altering a single natal planetary degree.',
-      'In MapYourStars, every relocated wheel uses classical Whole-Sign houses so high-latitude cities like Stockholm, Oslo, or Reykjavik never suffer geometric house collapse. Moving six time zones east or west can shift a quiet natal 12th-house planet straight onto your 10th-house Midheaven or 1st-house Rising—explaining why the exact same person feels reserved in one city and effortlessly magnetic in another.',
+      'Start with your astrocartography map to see where planetary lines run and narrow down the regions you want to explore. Then choose a city and open its relocation chart to see which house each planet occupies there. You can compare cities this way even when no line runs directly through them.',
+      'Take the New York row in the table above. Read “Venus (H4)” as Venus in the fourth house. In a Whole-Sign chart, that house spans an entire zodiac sign. The Venus IC (Imum Coeli) line, by contrast, marks the exact locations where Venus crossed the lower meridian at birth. The surrounding area is called the orb. The house placement alone cannot tell you whether New York lies on the line, falls within its orb or how far away it is.',
     ],
     pillars: [
       {
