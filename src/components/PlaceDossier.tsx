@@ -85,6 +85,7 @@ import {
   type SelectedBirthplace,
 } from './BirthplaceSearch';
 import { RelocatedWheel } from './RelocatedWheel';
+import { EmailSummaryCard } from './EmailSummaryCard';
 import type { StudioTheme } from './TopBar';
 
 function PrintReadingButton() {
@@ -2690,6 +2691,15 @@ export const PlaceDossier = memo(function PlaceDossier({
 
                 {/* Guided Past City Proof Card (Right beneath Top 3 Sanctuaries in normal Destinies flow) */}
                 {!initialPastCityPrompt && renderPastCityProofCard()}
+
+                {/* Compliant First-Party Email Summary Capture (Non-PII highlights only) */}
+                <EmailSummaryCard
+                  focusDim={focusDim}
+                  chartSignature={chartSignature}
+                  topCities={filteredRankedCities}
+                  visiblePlanets={visiblePlanets}
+                  visibleAngles={visibleAngles}
+                />
 
                 {/* Tantalizing Frosted #04–#10 Power City Teasers */}
                 {!isUnlocked && lockedTeasers.length > 0 && (

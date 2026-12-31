@@ -1,7 +1,9 @@
 https://mapyourstars.com/*
   Strict-Transport-Security: max-age=86400
-  Content-Security-Policy: script-src 'self' https://static.cloudflareinsights.com https://www.clarity.ms https://scripts.clarity.ms https://plausible.shipsolo.io https://www.googletagmanager.com https://www.google-analytics.com; script-src-attr 'unsafe-inline'; connect-src 'self' https://*.clarity.ms https://plausible.shipsolo.io https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com
+  Content-Security-Policy: script-src 'self' https://static.cloudflareinsights.com https://www.clarity.ms https://scripts.clarity.ms https://plausible.shipsolo.io https://www.googletagmanager.com https://www.google-analytics.com; script-src-attr 'unsafe-inline'; connect-src 'self' https://*.clarity.ms https://plausible.shipsolo.io https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://*.posthog.com
 /indexnow-key.txt
+  Cache-Control: no-store
+/2f6c8a0e4b9d1735a8e2c4f0b6d9317a.txt
   Cache-Control: no-store
 /404
   Cache-Control: no-store
