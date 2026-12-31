@@ -146,6 +146,21 @@ function checkPage(html, path, paths) {
   assert.equal(meta('og:title'), title);
   assert.equal(meta('og:description'), description);
 
+  if (path === '/') {
+    // The home stylesheet is preload-only until JS runs. Check the actual SSR response.
+    const guides = one(doc, 'nav', 'class', 'arrival-angle-guides');
+    assert.equal(find(guides, 'a').length, 5);
+    const css = find(doc, 'style').flatMap(s => s.childNodes.map(n => n.value)).join('\n');
+    const layout = css.match(/\.arrival-angle-guides\s*\{([^}]*)\}/)?.[1] ?? '';
+    const link = css.match(/\.arrival-angle-guides a\s*\{([^}]*)\}/)?.[1] ?? '';
+    assert.match(layout, /display:\s*flex/, 'missing inline guide layout without JS');
+    assert.match(layout, /flex-wrap:\s*wrap/);
+    assert.match(layout, /gap:\s*[1-9]/);
+    assert.match(link, /min-height:\s*44px/);
+    assert.match(link, /white-space:\s*nowrap/);
+    assert.match(css, /\.arrival-angle-guides a:focus-visible\s*\{[^}]*outline:\s*[1-9]/);
+  }
+
   const schemas = new Map();
   for (const script of find(doc, 'script', 'type', 'application/ld+json')) {
     const schema = JSON.parse(script.childNodes.map(n => n.value).join(''));
@@ -219,8 +234,12 @@ async function run() {
   const llms = await (await get('/llms.txt', 200, 'text/plain')).text();
   assert.match(llms, /^# MapYourStars\s/);
   const links = [...llms.matchAll(/\]\(([^)]+)\)/g)].map(m => m[1]);
-  for (const path of ['/', comparison, '/methodology/', '/sample-report/']) assert.ok(links.includes(site + path), `llms.txt missing ${path}`);
-  for (const link of links) assert.ok(paths.has(new URL(link).pathname) && link === site + new URL(link).pathname, 'non-canonical llms.txt link');
+  const policies = ['/terms/', '/privacy/'];
+  const allowed = new Set([...paths, ...policies].map(path => site + path));
+  for (const path of ['/', comparison, '/methodology/', '/sample-report/', ...policies, ...angleGuides.keys()]) {
+    assert.ok(links.includes(site + path), `llms.txt missing ${path}`);
+  }
+  for (const link of links) assert.ok(allowed.has(link), 'non-canonical llms.txt link');
   for (const bot of ['OAI-SearchBot', 'PerplexityBot', 'GPTBot', 'ClaudeBot', 'Applebot-Extended', 'CCBot', 'Google-Extended']) {
     for (const path of [...paths, '/llms.txt', '/sitemap.xml']) assert.ok(robots.isAllowed(site + path, bot), `${bot} blocked on ${path}`);
     for (const path of ['/api/pay/plan', '/metrics/healthy', '/my-map/', '/private-report/',
@@ -234,7 +253,11 @@ async function run() {
     try { checkPage(await response.text(), path, paths); }
     catch (error) { throw new Error(`${path}: ${error.message}`, { cause: error }); }
   }
-  for (const path of ['/terms/', '/privacy/']) await (await get(path, 200, 'text/html')).body.cancel();
+  for (const path of policies) {
+    assert.ok(!paths.has(path), `policy in sitemap: ${path}`);
+    const doc = parse(await (await get(path, 200, 'text/html')).text());
+    assert.equal(attr(one(doc, 'link', 'rel', 'canonical'), 'href'), site + path, 'policy canonical mismatch');
+  }
   const probe = `seo-gate-${randomUUID()}`;
   const notFoundPaths = [
     `/${probe}`, `/${probe}/`, `/lines/${probe}/`, `/${probe}.html`, `/assets/${probe}.js`,

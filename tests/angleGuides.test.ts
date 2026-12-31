@@ -32,9 +32,15 @@ describe('single-angle guides', () => {
     expect(html).toContain(`${Math.round(distanceToLineKm(city.lat, city.lon, line))} km`);
     const parent = `/lines/${planet.toLowerCase()}-line/`;
     expect(html).toContain(`href="${parent}"`);
-    for (const source of [parent, '/lines/']) expect(renderRoute(source).html).toContain(`href="${path}/"`);
+    for (const source of [parent, '/lines/', '/']) expect(renderRoute(source).html).toContain(`href="${path}/"`);
     for (const [other] of cases) if (other !== slug) expect(html).toContain(`href="/lines/${other}/"`);
     expect(planetFilter(new URL(href, meta.canonical).searchParams)).toEqual({ planet, angles: [angle] });
+  });
+
+  it('links the reading guide to both methods and the independent comparison', () => {
+    const { html } = renderRoute('/how-to-read-astrocartography-map/');
+    expect(html).toContain('href="/methodology/"');
+    expect(html).toContain('href="/vs-astro-com/"');
   });
 
   it('keeps unknown guides out of both routers', () => {

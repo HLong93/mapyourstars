@@ -1,4 +1,5 @@
 import { renderToString } from 'react-dom/server';
+import { AngleGuideLinks } from './components/AngleGuideLinks';
 import { HomeLanguages } from './components/HomeLanguages';
 import { LocalizedHome } from './pages/LocalizedHome';
 import {
@@ -137,7 +138,11 @@ function SsrHomeArrival() {
       <style>{`html{font-size:14.5px;background:#050914}body{margin:0}
         .home-languages{display:flex;flex-wrap:wrap;gap:1rem}
         .home-languages a[aria-current]{color:var(--ed-accent);text-decoration:underline}
-        ${EDITORIAL_THEME_CSS}`}</style>
+        ${EDITORIAL_THEME_CSS}
+        .arrival-angle-guides{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;font-size:14px}
+        .arrival-angle-guides a{display:inline-flex;align-items:center;min-height:44px;white-space:nowrap}
+        .arrival-angle-guides a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+        @media(max-width:640px){.arrival-angle-guides strong{flex-basis:100%}}`}</style>
       <SsrTopNav activePath="/" />
 
       <main className="mys-mono-main" style={{ maxWidth: '980px' }}>
@@ -340,6 +345,7 @@ function SsrHomeArrival() {
       </main>
 
       <footer className="mys-mono-footer">
+        <AngleGuideLinks home />
         <HomeLanguages current="en" />
 <div style={{display:"flex",gap:"1rem",flexWrap:"wrap"}}><a href="/terms/">Terms &amp; refunds</a> <a href="/privacy/">Privacy</a> <a href="mailto:hello@mapyourstars.com">Support</a></div>
         <span>
