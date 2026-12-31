@@ -11,6 +11,13 @@ const port = process.env.SEO_PORT || '8788';
 assert.match(port, /^\d{1,5}$/);
 const preview = `http://127.0.0.1:${port}`;
 const comparison = '/vs-astro-com/';
+const scenarios = new Map([
+  ['/astrocartography-for-career/', 'Sun&angle=MC'],
+  ['/astrocartography-vs-relocation-chart/', 'Moon&angle=IC'],
+  ['/astrocartography-for-travel/', 'Venus&angle=ASC'],
+  ['/best-cities-for-jupiter-line/', 'Jupiter&angle=ASC'],
+  ['/astrocartography-for-education/', 'Mercury&angle=MC'],
+]);
 const angleGuides = new Map([
   ['/lines/venus-dsc/', 'Venus&angle=DSC'], ['/lines/jupiter-asc/', 'Jupiter&angle=ASC'],
   ['/lines/sun-mc/', 'Sun&angle=MC'], ['/lines/saturn-ic/', 'Saturn&angle=IC'],
@@ -27,7 +34,7 @@ const required = [
   ...['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune',
     'pluto', 'chiron', 'north-node'].map(name => `/lines/${name}-line/`),
   ...['taylor-swift', 'albert-einstein', 'princess-diana', 'frida-kahlo'].map(name => `/celebrities/${name}/`),
-  comparison, ...angleGuides.keys(),
+  comparison, ...angleGuides.keys(), ...scenarios.keys(),
 ];
 
 async function get(path, status, type) {
@@ -196,6 +203,13 @@ function checkPage(html, path, paths) {
     const serialized = JSON.stringify([...schemas.values()]);
     assert.doesNotMatch(serialized, /"Offer"|"offers"|"Product"|"AggregateRating"|"Rating"/i, 'forbidden Offer/Rating schema on city-pair page');
   }
+  if (scenarios.has(path)) {
+    assert.equal(schemas.get('Article')?.headline, h1);
+    assert.equal(schemas.get('BreadcrumbList')?.itemListElement.at(-1).item, site + path);
+    one(main, 'a', 'href', `/?planet=${scenarios.get(path)}`);
+    one(main, 'time', 'datetime', '2000-01-01T12:00:00Z');
+    assert.ok(find(main, 'table').length === 1);
+  }
   if (angleGuides.has(path)) {
     assert.equal(schemas.get('Article')?.headline, h1);
     assert.equal(schemas.get('BreadcrumbList')?.itemListElement.at(-1).item, site + path);
@@ -236,7 +250,7 @@ async function run() {
   const links = [...llms.matchAll(/\]\(([^)]+)\)/g)].map(m => m[1]);
   const policies = ['/terms/', '/privacy/'];
   const allowed = new Set([...paths, ...policies].map(path => site + path));
-  for (const path of ['/', comparison, '/methodology/', '/sample-report/', ...policies, ...angleGuides.keys()]) {
+  for (const path of ['/', comparison, '/methodology/', '/sample-report/', ...policies, ...angleGuides.keys(), ...scenarios.keys()]) {
     assert.ok(links.includes(site + path), `llms.txt missing ${path}`);
   }
   for (const link of links) assert.ok(allowed.has(link), 'non-canonical llms.txt link');
@@ -247,12 +261,18 @@ async function run() {
       assert.equal(robots.isAllowed(site + path, bot), false, `${bot} allowed on ${path}`);
     }
   }
+  const graph = new Map();
   for (const path of paths) {
     const response = await get(path, 200, 'text/html');
     assert.doesNotMatch(response.headers.get('x-robots-tag') || '', /\b(noindex|none)\b/i, `${path}: noindex header`);
-    try { checkPage(await response.text(), path, paths); }
+    const html = await response.text();
+    graph.set(path, find(parse(html), 'a').map(a => attr(a, 'href')).filter(href => paths.has(href)));
+    try { checkPage(html, path, paths); }
     catch (error) { throw new Error(`${path}: ${error.message}`, { cause: error }); }
   }
+  const reachable = new Set(['/']);
+  for (const path of reachable) for (const href of graph.get(path)) reachable.add(href);
+  assert.deepEqual([...paths].filter(path => !reachable.has(path)), [], 'unreachable canonical pages');
   for (const path of policies) {
     assert.ok(!paths.has(path), `policy in sitemap: ${path}`);
     const doc = parse(await (await get(path, 200, 'text/html')).text());

@@ -23,6 +23,14 @@ For the chart time, the atlas uses celestial coordinates and Greenwich apparent 
 - [Saturn IC](https://mapyourstars.com/lines/saturn-ic/): Lower meridian example for Halifax.
 - [Pluto MC](https://mapyourstars.com/lines/pluto-mc/): Upper meridian example for Recife.
 
+## Planning guides
+
+- [Career moves](https://mapyourstars.com/astrocartography-for-career/): Compare job offers alongside Sun MC distances.
+- [Map or relocation chart](https://mapyourstars.com/astrocartography-vs-relocation-chart/): Shortlist places with Moon IC or examine one city.
+- [Travel planning](https://mapyourstars.com/astrocartography-for-travel/): Compare three stops on Venus ASC in itinerary order.
+- [Cities near Jupiter ASC](https://mapyourstars.com/best-cities-for-jupiter-line/): Five nearest cities at a fixed sample instant.
+- [Studying abroad](https://mapyourstars.com/astrocartography-for-education/): Check course fit and housing alongside Mercury MC distances.
+
 ## Reports and personal information
 
 - [Sample report](https://mapyourstars.com/sample-report/): Preview a public example. Chapter I is free.

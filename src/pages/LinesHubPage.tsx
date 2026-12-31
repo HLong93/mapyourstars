@@ -9,6 +9,8 @@ import {
   PLANET_ORDER,
 } from '../data/interpretations';
 import { planetToRoute } from '../seo/routesManifest';
+import { SCENARIO_ROUTES } from '../data/scenarioRoutes';
+import { SCENARIO_GUIDES } from '../data/scenarioGuides';
 import { AngleGuideLinks } from '../components/AngleGuideLinks';
 import { EDITORIAL_THEME_CSS, type SeoPageProps } from './HowToReadPage';
 
@@ -339,6 +341,14 @@ export function LinesHubPage(props: SeoPageProps = {}) {
           <section className="mys-mono-section">
             <h2>Explore one angle at a time</h2>
             <AngleGuideLinks />
+            <h2>Use a line to compare places</h2>
+            <nav aria-label="Planning guides">
+              {SCENARIO_ROUTES.map(({ path }) => (
+                <a key={path} href={`${path}/`} style={{ display: 'flex', alignItems: 'center', minHeight: 44 }}>
+                  {SCENARIO_GUIDES[path].headline}
+                </a>
+              ))}
+            </nav>
           </section>
 
           <div className="mys-filter-bar" role="region" aria-label="Filter planetary lines">

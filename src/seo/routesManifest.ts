@@ -1,6 +1,8 @@
 import type { Planet } from '../engine/types';
 import { comparison } from './astroComparison';
 import { ANGLE_ROUTES, type AngleRoute } from '../data/angleRoutes';
+import { SCENARIO_ROUTES, type ScenarioRoute } from '../data/scenarioRoutes';
+import { SCENARIO_GUIDES } from '../data/scenarioGuides';
 import { ANGLE_GUIDES } from '../data/angleGuides';
 import { CELEBRITY_PRESETS } from '../data/celebrityPresets';
 import { CITY_PAIRS, type CityPairSlug } from '../data/cityPairs';
@@ -49,6 +51,7 @@ export type RouteKind =
   | 'home'
   | 'lines-hub'
   | 'planet-line'
+  | 'scenario-guide'
   | 'angle-guide'
   | 'tool-landing'
   | 'city-pair'
@@ -80,6 +83,7 @@ export interface RouteMeta {
   lastmod: string;
   planet?: Planet;
   planetSlug?: PlanetSlug;
+  scenarioGuide?: ScenarioRoute;
   angleGuide?: AngleRoute;
   toolSlug?: ToolSlug;
   cityPairSlug?: CityPairSlug;
@@ -964,6 +968,25 @@ const LINES_HUB_ROUTE: RouteMeta = {
   ],
 };
 
+const SCENARIO_GUIDE_ROUTES: RouteMeta[] = SCENARIO_ROUTES.map(guide => {
+  const { path } = guide;
+  const { headline, description } = SCENARIO_GUIDES[path];
+  const lastmod = '2027-01-01';
+  return {
+    path, kind: 'scenario-guide', scenarioGuide: guide,
+    title: `${headline} | MapYourStars`, description, canonical: pageUrl(path), ogType: 'article',
+    changefreq: 'monthly', priority: '0.7', lastmod,
+    jsonLd: [
+      buildBreadcrumb([
+        { name: 'MapYourStars', path: '/' },
+        { name: 'Planetary lines', path: '/lines/' },
+        { name: headline, path },
+      ]),
+      buildArticleSchema(headline, description, path, lastmod),
+    ],
+  };
+});
+
 const ANGLE_GUIDE_ROUTES: RouteMeta[] = ANGLE_ROUTES.map(guide => {
   const { path, planet, angle } = guide;
   const { headline, description } = ANGLE_GUIDES[path];
@@ -1269,6 +1292,7 @@ export const ROUTES_MANIFEST: readonly RouteMeta[] = [
   LINES_HUB_ROUTE,
   ...PLANET_ROUTES,
   ...ANGLE_GUIDE_ROUTES,
+  ...SCENARIO_GUIDE_ROUTES,
   ...TOOL_ROUTES,
   ...CITY_PAIR_ROUTES,
   CELEBRITIES_HUB_ROUTE,

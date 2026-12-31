@@ -273,8 +273,8 @@ async function main() {
     const hasViteMainJs = /\/assets\/index-[^"]+\.js/.test(finalHtml);
     const pullsThreeVendor = /three-vendor/i.test(finalHtml);
 
-    if (meta.kind === 'angle-guide') {
-      const { planet, angle } = meta.angleGuide;
+    if (meta.kind === 'angle-guide' || meta.kind === 'scenario-guide') {
+      const { planet, angle } = meta.scenarioGuide ?? meta.angleGuide;
       if (!linkedHtml.includes(`href="/?planet=${planet}&amp;angle=${angle}"`)) {
         errors.push(`${route.path}: missing single-angle globe link in static HTML`);
       }
@@ -362,10 +362,17 @@ async function main() {
   // Mark exact static paths for the Pages middleware; path patterns alone
   // cannot distinguish anonymous requests from query or session traffic.
   const documents = ROUTES_MANIFEST.map(route => new URL(route.canonical).pathname).concat(Object.keys(legal));
+  // Pages permits 100 rules. Echo a single line slug; middleware still requires
+  // an exact pathname match, a successful HTML response and no private inputs.
+  cacheRules.push('/lines/:slug/\n  X-Static-Document: /lines/:slug/\n');
   for (const pathname of documents) {
+    if (/^\/lines\/[^/]+\/$/.test(pathname)) continue;
     cacheRules.push(`${pathname}\n  X-Static-Document: ${pathname}\n`);
   }
-  fs.appendFileSync(path.join(DIST_DIR, '_headers'), '\n' + cacheRules.join(''));
+  const headersPath = path.join(DIST_DIR, '_headers');
+  fs.appendFileSync(headersPath, '\n' + cacheRules.join(''));
+  const ruleCount = fs.readFileSync(headersPath, 'utf8').split(/\r?\n/).filter(line => /^(?:\/|https?:)/.test(line)).length;
+  if (ruleCount > 100) errors.push(`Pages _headers exceeds 100 rules: ${ruleCount}`);
 
   for (const pathname of documents) {
     const html = fs.readFileSync(path.join(DIST_DIR, pathname, 'index.html'), 'utf8');
