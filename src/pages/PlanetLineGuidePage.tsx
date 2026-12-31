@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import { SCENARIO_ROUTES } from '../data/scenarioRoutes';
+import { SCENARIO_GUIDES } from '../data/scenarioGuides';
 import { ANGLE_ROUTES } from '../data/angleRoutes';
 import { Compass, Globe, Sparkles } from 'lucide-react';
 import {
@@ -552,6 +554,7 @@ export function PlanetLineGuidePage(props: PlanetLineGuidePageProps = {}) {
   }, [planet]);
 
   const leadExample = roddenExamples[0];
+  const scenario = SCENARIO_ROUTES.find(item => item.planet === planet);
   const guide = ANGLE_ROUTES.find(item => item.planet === planet);
 
   return (
@@ -621,6 +624,11 @@ export function PlanetLineGuidePage(props: PlanetLineGuidePageProps = {}) {
                 <Globe size={15} aria-hidden="true" />
                 Open My {palette.label} Lines on 3D Earth →
               </a>
+              {scenario && (
+                <a href={`${scenario.path}/`} className="mys-mono-btn-ghost">
+                  {SCENARIO_GUIDES[scenario.path].headline}
+                </a>
+              )}
               {guide && (
                 <a href={`${guide.path}/`} className="mys-mono-btn-ghost">
                   Read the {planet} {guide.angle} guide

@@ -1,6 +1,7 @@
 import {useBilling, refreshBilling} from './billing';
 import {saveDraft, updateDraft, forgetDraft} from './lib/handoff';
 import { parseRoute, planetFilter, TOOL_SLUG_SET } from './lib/appRoute';
+import { SCENARIO_ROUTES } from './data/scenarioRoutes';
 import { ANGLE_ROUTES } from './data/angleRoutes';
 import { getCityPairByPath, getWhitelistedPairQuery } from './data/cityPairs';
 import {loadEdition, validBirth, type EditionDraft} from './lib/edition';
@@ -149,6 +150,7 @@ const MethodologyPage = lazy(() => import('./pages/MethodologyPage'));
 const AstroComparisonPage = lazy(() => import('./pages/AstroComparisonPage'));
 const LinesHubPage = lazy(() => import('./pages/LinesHubPage'));
 const PlanetLineGuidePage = lazy(() => import('./pages/PlanetLineGuidePage'));
+const ScenarioGuidePage = lazy(() => import('./pages/ScenarioGuidePage'));
 const AngleGuidePage = lazy(() => import('./pages/AngleGuidePage'));
 const ToolLandingPage = lazy(() => import('./pages/ToolLandingPage'));
 const CompareCitiesPage = lazy(() => import('./pages/CompareCitiesPage'));
@@ -273,6 +275,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   const [route, setRoute] = useState<AppRoute | null>(() =>
     initialRoute ?? (typeof window !== 'undefined' ? parseRoute(window.location.pathname) : '/'),
   );
+  const scenarioGuide = SCENARIO_ROUTES.find(guide => guide.path === route);
   const angleGuide = ANGLE_ROUTES.find(guide => guide.path === route);
   const [globeStyle, setGlobeStyle] = useState<GlobeStyle>(loadSavedGlobeStyle);
   const lastDarkStyleRef = useRef<'cosmos' | 'orbit'>(
@@ -2359,6 +2362,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
                 theme={theme}
               />
             )}
+            {scenarioGuide && <ScenarioGuidePage guide={scenarioGuide} theme={theme} />}
             {angleGuide && <AngleGuidePage guide={angleGuide} theme={theme} />}
             {!angleGuide && route.startsWith('/lines/') && (
               <PlanetLineGuidePage

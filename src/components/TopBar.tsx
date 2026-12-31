@@ -12,7 +12,10 @@ import {
 import type { BirthInput } from '../engine/types';
 import { CELEBRITY_PRESETS } from '../data/celebrityPresets';
 
+import type { ScenarioRoute } from '../data/scenarioRoutes';
+
 export type AppRoute =
+  | ScenarioRoute['path']
   | '/'
   | '/lines'
   | `/lines/${string}`

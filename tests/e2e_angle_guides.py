@@ -8,6 +8,15 @@ ORIGIN = f'http://127.0.0.1:{int(sys.argv[1]) if len(sys.argv) > 1 else 8788}'
 GUIDES = [('Venus', 'DSC'), ('Jupiter', 'ASC'), ('Sun', 'MC'), ('Saturn', 'IC'), ('Pluto', 'MC')]
 
 
+SCENARIOS = [
+    ('/astrocartography-for-career/', 'Sun', 'MC'),
+    ('/astrocartography-vs-relocation-chart/', 'Moon', 'IC'),
+    ('/astrocartography-for-travel/', 'Venus', 'ASC'),
+    ('/best-cities-for-jupiter-line/', 'Jupiter', 'ASC'),
+    ('/astrocartography-for-education/', 'Mercury', 'MC'),
+]
+
+
 def check_filter(page, planet, angles):
     expect(page.locator('[aria-label="Map projection"] [aria-pressed="true"]')).to_have_text('3D')
     page.locator('.rail-layers-btn').click()
@@ -27,22 +36,38 @@ with sync_playwright() as playwright:
     page.route('https://**/*', lambda route: route.abort())
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
-    for planet, angle in GUIDES:
+    for width in [390, 1440]:
+        static = browser.new_page(java_script_enabled=False, viewport={'width': width, 'height': 900})
+        static.route('https://**/*', lambda route: route.abort())
+        for path, planet, angle in SCENARIOS:
+            assert static.goto(ORIGIN + path).status == 200
+            expect(static.locator('h1')).to_have_count(1)
+            expect(static.locator('table')).to_be_visible()
+            expect(static.locator('.mys-mono-btn-primary')).to_have_attribute('href', f'/?planet={planet}&angle={angle}')
+            assert static.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        static.close()
+    angles = [(f'/lines/{p.lower()}-{a.lower()}/', p, a) for p, a in GUIDES]
+    for path, planet, angle in SCENARIOS + angles:
         target = f'/?planet={planet}&angle={angle}'
-        path = f'/lines/{planet.lower()}-{angle.lower()}/'
         page.goto(ORIGIN + target)
         check_filter(page, planet, [angle])
         page.locator('[title="2D World Atlas"]').click()
         page.evaluate('window.sameDocument = true')
         page.locator('.topbar__nav a[href="/lines/"]').click()
         page.locator(f'a[href="{path}"]').click()
-        expect(page.get_by_role('heading', level=1, name=f'{planet} {angle}')).to_be_visible()
+        expect(page.locator(f'main a[href="{target}"]')).to_be_visible()
+        if path.startswith('/lines/'):
+            expect(page.get_by_role('heading', level=1, name=f'{planet} {angle}')).to_be_visible()
         expect(page.locator('link[rel=canonical]')).to_have_attribute('href', 'https://mapyourstars.com' + path)
         page.locator(f'a[href="{target}"]').click()
         expect(page).to_have_url(ORIGIN + target)
         check_filter(page, planet, [angle])
         assert page.evaluate('window.sameDocument'), 'SPA links must not reload the document'
-        print(planet, angle, 'direct + in-app 2D to 3D OK')
+        page.go_back()
+        expect(page).to_have_url(ORIGIN + path)
+        expect(page.locator('article table')).to_be_visible()
+        assert page.evaluate('window.sameDocument')
+        print(path, 'direct + in-app 2D to 3D + back OK')
     for suffix in ['', '&angle=invalid']:
         page.goto(ORIGIN + '/?planet=Venus' + suffix)
         check_filter(page, 'Venus', ['MC', 'IC', 'ASC', 'DSC'])
