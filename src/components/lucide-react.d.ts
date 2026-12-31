@@ -32,6 +32,7 @@ declare module 'lucide-react' {
   export const LocateFixed: LucideIcon;
   export const Lock: LucideIcon;
   export const LockOpen: LucideIcon;
+  export const Mail: LucideIcon;
   export const Map: LucideIcon;
   export const MapPin: LucideIcon;
   export const Menu: LucideIcon;
