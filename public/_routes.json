@@ -1,9 +1,22 @@
 {
   "version": 1,
-  "include": ["/*"],
+  "include": [
+    "/*"
+  ],
   "exclude": [
-    "/assets/*", "/textures/*", "/brand/*", "/press/*", "/favicon.ico", "/favicon.png", "/favicon.svg",
-    "/mapyourstars-home-og-v1.png", "/mapyourstars-tool-og-v1.png",
-    "/clarity-consent.js", "/robots.txt", "/sitemap.xml", "/indexnow-key.txt"
+    "/assets/*",
+    "/textures/*",
+    "/brand/*",
+    "/press/*",
+    "/favicon.ico",
+    "/favicon.png",
+    "/favicon.svg",
+    "/mapyourstars-home-og-v1.png",
+    "/mapyourstars-tool-og-v1.png",
+    "/clarity-consent.js",
+    "/robots.txt",
+    "/sitemap.xml",
+    "/indexnow-key.txt",
+    "/pinterest/*"
   ]
 }
