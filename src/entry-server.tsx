@@ -22,6 +22,7 @@ import { LinesHubPage } from './pages/LinesHubPage';
 import { PlanetLineGuidePage } from './pages/PlanetLineGuidePage';
 import { ToolLandingPage } from './pages/ToolLandingPage';
 import CompareCitiesPage from './pages/CompareCitiesPage';
+import { CityPairPage } from './pages/CityPairPage';
 import { CelebritiesHubPage } from './pages/CelebritiesHubPage';
 import { CelebrityStoryPage } from './pages/CelebrityStoryPage';
 
@@ -46,11 +47,13 @@ function SsrTopNav({ activePath }: { activePath: string }) {
         position: 'sticky',
         top: 0,
         zIndex: 40,
+        height: 'auto',
+        minHeight: 'var(--topbar-height, 56px)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: '16px',
-        padding: '14px 28px',
+        gap: '10px 16px',
+        padding: '12px 20px',
         backgroundColor: 'rgba(7, 12, 23, 0.94)',
         borderBottom: '1px solid rgba(212, 174, 106, 0.24)',
         flexWrap: 'wrap',
@@ -366,6 +369,8 @@ function renderRouteComponent(meta: RouteMeta) {
     case 'tool-landing':
       if (meta.toolSlug === 'compare-cities') return <CompareCitiesPage />;
       return <ToolLandingPage toolSlug={meta.toolSlug} theme="nocturne" />;
+    case 'city-pair':
+      return <CityPairPage slug={meta.cityPairSlug!} theme="nocturne" />;
     case 'celebrities-hub':
       return <CelebritiesHubPage theme="nocturne" />;
     case 'celebrity-story':

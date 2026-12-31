@@ -14,7 +14,12 @@ function serve(path, request = {}, headers = {}, status = 200) {
 
 test('only marked, anonymous HTML gets a CDN TTL; browsers revalidate', async () => {
   for (const method of ['GET', 'HEAD']) {
-    for (const [path, ttl] of [['/', 300], ['/lines/', 1800]]) {
+    for (const [path, ttl] of [
+      ['/', 300],
+      ['/lines/', 1800],
+      ['/compare-cities/lisbon-vs-tokyo/', 1800],
+      ['/compare-cities/tokyo-vs-new-york/', 1800],
+    ]) {
       const { headers } = await serve(path, { method }, { 'X-Static-Document': path });
       assert.equal(headers.get(cdn), `public, max-age=${ttl}`);
       assert.equal(headers.get('Cache-Control'), 'public, max-age=0, must-revalidate');
@@ -25,7 +30,7 @@ test('only marked, anonymous HTML gets a CDN TTL; browsers revalidate', async ()
 
 test('queries, credentials, non-document requests and unsafe responses bypass shared storage', async () => {
   const cases = [
-    ['/lines/?preset=sample'], ['/checkout/'], ['/lines/', { method: 'POST' }],
+    ['/lines/?preset=sample'], ['/compare-cities/?pair=tokyo-vs-new-york'], ['/checkout/'], ['/lines/', { method: 'POST' }],
     ...['Cookie', 'Authorization', 'Range', 'Upgrade'].map(key => ['/lines/', { headers: { [key]: 'test' } }]),
     ...[308, 404, 500].map(status => ['/lines/', {}, {}, status]),
     ...[{ 'Set-Cookie': 'test=1' }, { Vary: 'Cookie' }, { 'Content-Type': 'application/json' },

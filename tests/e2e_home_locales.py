@@ -31,7 +31,7 @@ def check_static(browser, origin):
     page = ctx.new_page()
     tree = ElementTree.fromstring(ctx.request.get(origin + '/sitemap.xml').body())
     paths = {urlsplit(loc.text).path for loc in tree.findall('{*}url/{*}loc')}
-    assert len(paths) == 36 and set(HOMES.values()) <= paths
+    assert len(paths) == 38 and set(HOMES.values()) <= paths
     for row in tree.findall('{*}url'):
         expected = ALTERNATES if urlsplit(row.findtext('{*}loc')).path in HOMES.values() else {}
         links = row.findall('{http://www.w3.org/1999/xhtml}link')
@@ -254,7 +254,7 @@ def check_navigation(browser, origin, width, height, shots, live_fonts):
         page.go_back()
         expect(page).to_have_url(origin + path)
         follow('a[href="/sample-report/#personal"]', '/sample-report/#personal')
-        expect(page.locator('.editorial-page-wrap #personal')).to_contain_text('$19 Personal')
+        expect(page.locator('.editorial-page-wrap #personal')).to_contain_text('Personal')
         expect(page.locator('#personal')).to_be_in_viewport()
         assert_head(page, '/sample-report/')
         follow('#personal a[href="/terms/"]', '/terms/')

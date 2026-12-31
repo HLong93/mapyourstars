@@ -7,7 +7,7 @@ const base = `http://127.0.0.1:${port}`;
 const cdn = 'Cloudflare-CDN-Cache-Control';
 const sitemap = readFileSync('dist/sitemap.xml', 'utf8');
 const paths = [...sitemap.matchAll(/<loc>https:\/\/mapyourstars\.com(\/[^<]*)<\/loc>/g)].map(m => m[1]);
-assert.equal(new Set(paths).size, 36);
+assert.equal(new Set(paths).size, 38);
 paths.push('/privacy/', '/terms/');
 
 async function check(path, status, options) {
@@ -41,9 +41,13 @@ for (const path of paths) {
   }
   noStore(await check(path + '?test=private', 200, { method: 'HEAD' }));
 }
-console.log('36 canonical documents + 2 legal pages, redirects, links, query bypass and social tags OK');
+console.log('38 canonical documents + 2 legal pages, redirects, links, query bypass and social tags OK');
 
-for (const path of ['/seo-check-154', '/lines/not-a-planet/', '/celebrities/missing/', '/unknown/deep/path']) {
+for (const path of [
+  '/seo-check-154', '/lines/not-a-planet/', '/celebrities/missing/', '/unknown/deep/path',
+  '/compare-cities/tokyo-vs-lisbon/', '/compare-cities/new-york-vs-tokyo/',
+  '/compare-cities/lisbon-vs-lisbon/', '/compare-cities/london-vs-paris/',
+]) {
   const res = await check(path, 404);
   noStore(res);
   assert.match(res.headers.get('X-Robots-Tag'), /noindex/);

@@ -1,8 +1,11 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ANGLES, PLANETS, computePlanetaryLines, scoreCity } from '../src/engine/astrocartography';
 import type { CityLocation, Planet, PlanetaryLine } from '../src/engine/types';
 import { createScorer, pairError, resolveBirth, type CityReading } from '../src/engine/twoCityScorer';
 import { renderRoute } from '../src/entry-server';
+import CompareCitiesPage from '../src/pages/CompareCitiesPage';
 import { getRouteMeta, TOOL_FAQS } from '../src/seo/routesManifest';
 
 function city(lon: number, lat = 0, id = `${lat}:${lon}`): CityLocation {
@@ -127,11 +130,13 @@ describe('two-city scoring boundaries', () => {
 });
 
 describe('comparison landing page', () => {
-  it('publishes one heading, a computed sample and the same six FAQs in HTML and schema', () => {
+  it('publishes one heading, neutral SSR placeholder, computed client sample, and the same six FAQs in HTML and schema', () => {
     const { html, meta } = renderRoute('/compare-cities/');
     expect(html.match(/<h1\b/g)).toHaveLength(1);
-    expect(html).toContain('Fictional sample');
-    expect(html.match(/class="cc-bar"/g)).toHaveLength(8);
+    expect(html).toContain('One chart, two places');
+    expect(html).toContain('data-state="neutral"');
+    expect(html).not.toContain('Fictional sample');
+    expect(html.match(/class="cc-bar"/g)).toBeNull();
     expect(html).toContain('href="/sample-report/"');
     expect(meta.canonical).toBe('https://mapyourstars.com/compare-cities/');
     expect(meta.jsonLd.find(s => s['@type'] === 'SoftwareApplication')).toMatchObject({ offers: { price: '0', priceCurrency: 'USD' } });
@@ -141,6 +146,11 @@ describe('comparison landing page', () => {
     expect(meta.jsonLd.find(s => s['@type'] === 'FAQPage')?.mainEntity).toMatchObject(
       faqs.map(f => ({ name: f.question, acceptedAnswer: { text: f.answer } })));
     expect(renderRoute('/best-places-to-live-astrology/').html).toContain('href="/compare-cities');
+
+    // Direct client render (no ?pair= query) immediately computes the 8-bar sample comparison.
+    const clientHtml = renderToStaticMarkup(createElement(CompareCitiesPage, { initialSearch: '' }));
+    expect(clientHtml).toContain('Fictional sample');
+    expect(clientHtml.match(/class="cc-bar"/g)).toHaveLength(8);
   });
 
   it('does not register arbitrary city pairs or other paths as comparison pages', () => {

@@ -161,7 +161,7 @@ export default function CityComparison({ result, sample }: { result: Comparison;
     <>
       <div className="cc-output-head">
         <h2 className="cc-result-title" aria-live="polite" aria-atomic="true">
-          {sample ? 'Fictional sample' : 'Your comparison'} · Scores out of 100
+          {sample ? 'Fictional sample — not your chart.' : 'Your comparison'} · Scores out of 100
           <span className="sr-only">: {left.city.name} and {right.city.name}</span>
         </h2>
         <span className="cc-orb-legend mono" aria-hidden="true">Orb ≤ 350 km highlighted</span>
@@ -196,7 +196,7 @@ export default function CityComparison({ result, sample }: { result: Comparison;
           ))}
         </tbody>
       </table>
-      <p className="cc-note cc-note--ledger">45 is neutral (marked on each track). Select any dimension to inspect active planetary contributions.</p>
+      <p className="cc-note cc-note--ledger">45 is neutral (marked on each track). Scores reflect symbolic planetary-line model weights, not probabilities. Select any dimension to inspect active planetary contributions.</p>
       {[left, right].map(({ city, influences }) => !influences.length && (
         <p className="cc-note" key={city.id}>{city.name}: No material influence within the scoring orb.</p>
       ))}
