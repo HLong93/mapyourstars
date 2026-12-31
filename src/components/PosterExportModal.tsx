@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, Download, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { Check, Copy, Download, FileText, LockOpen, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { reportPosterExport } from '../lib/siteEvents';
+import { getPricingTiers, resolvePriceVariant, type DossierTierId } from '../lib/checkout';
+import { usePersonalOffer } from '../lib/personalOffer';
 import type {
   Angle,
   BirthInput,
@@ -22,6 +24,16 @@ import {
   type PosterEdition,
   type PosterLifeMapEntry,
 } from './posterRenderer';
+import {
+  DEFAULT_BOARDING_INSCRIPTION,
+  DEFAULT_COUPLES_CARD_INSCRIPTION,
+  DEFAULT_PASSPORT_INSCRIPTION,
+  DEFAULT_SOLO_CARD_INSCRIPTION,
+  PUBLIC_BRAND_DOMAIN,
+  extractCorePlanetaryHighlights,
+  resolvePosterMonographUpsell,
+  sanitizePublicCardInscription,
+} from './posterPrivacy';
 
 export type { CanonicalPosterEdition, PosterEdition, PosterLifeMapEntry } from './posterRenderer';
 
@@ -52,6 +64,10 @@ export interface PosterExportModalProps {
   natalRisingSign?: ZodiacSign;
   partnerLabel?: string;
   primaryLabel?: string;
+  // HLO-702 conversion handoff (non-blocking, verified against live entitlements)
+  isUnlocked?: boolean;
+  onOpenUnlock?: (tier?: DossierTierId) => void;
+  onOpenMonograph?: (chapter?: number) => void;
 }
 
 const EDITION_META: {
@@ -63,8 +79,8 @@ const EDITION_META: {
   {
     id: 'nocturne',
     numeral: 'I',
-    title: '3 Sanctuaries + 1 Crucible',
-    note: '“Where My Stars Come Alive” + honest crucible callout',
+    title: 'Sky & Top Cities',
+    note: 'Core Sun / Venus / Jupiter lines, top 3 cities & crucible note',
   },
   {
     id: 'boarding',
@@ -76,7 +92,7 @@ const EDITION_META: {
     id: 'atelier',
     numeral: 'III',
     title: 'My Celestial Passport',
-    note: '3D arc globe, arc km & stamped destination seals',
+    note: '3D arc globe & stamped public destination seals',
   },
   {
     id: 'couples',
@@ -87,52 +103,10 @@ const EDITION_META: {
 ];
 
 const MODAL_CSS = `
-  .mys-pm-editions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .mys-pm-edition-btn {
-    text-align: left;
-    padding: 10px 11px;
-    background: var(--bg-input, rgba(8, 13, 24, 0.72));
-    border: 1px solid var(--border-subtle, rgba(155, 169, 194, 0.22));
-    color: var(--ink-primary, #F3EDE1);
-    cursor: pointer;
-    border-radius: 3px;
-    transition: border-color 0.16s ease, background-color 0.16s ease;
+  .mys-pm-preview-col {
     display: flex;
     flex-direction: column;
-    gap: 3px;
-  }
-  .mys-pm-edition-btn:hover {
-    border-color: var(--border-brass-strong, rgba(224, 190, 120, 0.58));
-  }
-  .mys-pm-edition-btn[data-active="true"] {
-    border-color: var(--brass, #E0BE78);
-    background: var(--bg-active, rgba(224, 190, 120, 0.14));
-  }
-  .mys-pm-edition-btn__head {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-  }
-  .mys-pm-edition-btn__num {
-    font-family: "Azeret Mono", ui-monospace, monospace;
-    font-size: 10.5px;
-    font-weight: 600;
-    color: var(--brass, #E0BE78);
-    letter-spacing: 0.06em;
-  }
-  .mys-pm-edition-btn__title {
-    font-size: 12.5px;
-    font-weight: 600;
-    line-height: 1.25;
-  }
-  .mys-pm-edition-btn__note {
-    font-size: 11px;
-    color: var(--ink-muted, #9BA9C2);
-    line-height: 1.32;
+    gap: 10px;
   }
   .mys-pm-preview-wrap {
     position: relative;
@@ -153,77 +127,59 @@ const MODAL_CSS = `
   }
   .mys-pm-privacy {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 12px;
-    border: 1px solid var(--border-brass, rgba(224, 190, 120, 0.24));
-    background: var(--bg-input, rgba(8, 13, 24, 0.55));
-    border-radius: 3px;
-    cursor: pointer;
-    width: 100%;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 9px 11px;
+    border: 1px solid var(--border-brass, rgba(224, 190, 120, 0.28));
+    background: var(--bg-input, rgba(8, 13, 24, 0.6));
+    border-radius: var(--radius-xs, 5px);
   }
-  .mys-pm-privacy__text {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12.5px;
+  .mys-pm-privacy__icon {
+    color: var(--tone-stable, #7ec4a8);
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .mys-pm-privacy__title {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
     color: var(--ink-primary, #F3EDE1);
+    line-height: 1.25;
   }
   .mys-pm-privacy__hint {
     display: block;
     font-size: 11px;
     color: var(--ink-muted, #9BA9C2);
+    line-height: 1.38;
     margin-top: 2px;
   }
-  .mys-pm-toggle {
-    position: relative;
-    width: 36px;
-    height: 20px;
-    border-radius: 999px;
-    background: rgba(140, 155, 181, 0.3);
-    border: 1px solid var(--border-brass, rgba(224, 190, 120, 0.32));
-    flex-shrink: 0;
-    transition: background-color 0.16s ease;
-  }
-  .mys-pm-toggle[data-on="true"] {
-    background: var(--brass, #E0BE78);
-  }
-  .mys-pm-toggle::after {
-    content: '';
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--bg-canvas, #070C17);
-    transition: transform 0.16s ease;
-  }
-  .mys-pm-toggle[data-on="true"]::after {
-    transform: translateX(16px);
-  }
-  .mys-pm-callout {
+  .mys-pm-controls-col {
     display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 8px 10px;
-    border-radius: 3px;
-    border: 1px solid rgba(224, 190, 120, 0.22);
-    background: rgba(224, 190, 120, 0.06);
-    font-size: 11.5px;
-    color: var(--ink-muted, #9BA9C2);
-    line-height: 1.4;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
   }
   .mys-pm-actions {
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
+  .mys-pm-download-btn {
+    width: 100%;
+    min-height: 44px;
+    font-size: 13.5px;
+    font-weight: 600;
+  }
   .mys-pm-actions-secondary {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
     gap: 8px;
+  }
+  .mys-pm-channels {
+    margin: 0;
+    font-size: 11.5px;
+    color: var(--ink-muted, #9BA9C2);
+    line-height: 1.4;
   }
   .mys-pm-feedback {
     margin: 0;
@@ -231,9 +187,169 @@ const MODAL_CSS = `
     color: var(--brass, #E0BE78);
     line-height: 1.35;
   }
-  @media (max-width: 680px) {
+  .mys-pm-editions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .mys-pm-edition-btn {
+    text-align: left;
+    padding: 9px 10px;
+    background: var(--bg-input, rgba(8, 13, 24, 0.72));
+    border: 1px solid var(--border-subtle, rgba(155, 169, 194, 0.22));
+    color: var(--ink-primary, #F3EDE1);
+    cursor: pointer;
+    border-radius: var(--radius-xs, 5px);
+    transition: border-color 0.16s ease, background-color 0.16s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .mys-pm-edition-btn:hover {
+    border-color: var(--border-brass-strong, rgba(224, 190, 120, 0.58));
+  }
+  .mys-pm-edition-btn[data-active="true"] {
+    border-color: var(--brass, #E0BE78);
+    background: var(--bg-active, rgba(224, 190, 120, 0.14));
+  }
+  .mys-pm-edition-btn__head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .mys-pm-edition-btn__num {
+    font-family: "Azeret Mono", ui-monospace, monospace;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--brass, #E0BE78);
+    letter-spacing: 0.06em;
+  }
+  .mys-pm-edition-btn__title {
+    font-size: 12.2px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .mys-pm-edition-btn__note {
+    font-size: 10.8px;
+    color: var(--ink-muted, #9BA9C2);
+    line-height: 1.32;
+  }
+  .mys-pm-callout {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-xs, 5px);
+    border: 1px solid rgba(224, 190, 120, 0.24);
+    background: rgba(224, 190, 120, 0.06);
+    font-size: 11.5px;
+    color: var(--ink-muted, #9BA9C2);
+    line-height: 1.4;
+  }
+  .mys-pm-field-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 10px;
+    align-items: end;
+  }
+  .mys-pm-redaction-note {
+    margin: 4px 0 0;
+    font-size: 11px;
+    color: var(--tone-stable, #7ec4a8);
+    line-height: 1.35;
+  }
+  .mys-pm-upsell {
+    margin-top: 2px;
+    padding: 12px 13px;
+    border-radius: var(--radius-sm, 9px);
+    border: 1px solid var(--border-brass, rgba(224, 190, 120, 0.28));
+    background: var(--bg-surface-luxe, rgba(16, 25, 46, 0.72));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mys-pm-upsell__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .mys-pm-upsell__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--brass, #E0BE78);
+  }
+  .mys-pm-upsell__price {
+    font-family: "Azeret Mono", ui-monospace, monospace;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border-brass-strong, rgba(224, 190, 120, 0.48));
+    color: var(--brass, #E0BE78);
+    background: var(--bg-active, rgba(224, 190, 120, 0.12));
+  }
+  .mys-pm-upsell__title {
+    margin: 0;
+    font-family: var(--font-serif, Georgia, serif);
+    font-size: 16.5px;
+    font-weight: 500;
+    line-height: 1.25;
+    color: var(--ink-primary, #F7F1E6);
+  }
+  .mys-pm-upsell__desc {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.46;
+    color: var(--ink-secondary, #D2DAE7);
+  }
+  .mys-pm-upsell__actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-top: 2px;
+  }
+  .mys-pm-upsell__cta {
+    border-color: var(--border-brass-strong, rgba(224, 190, 120, 0.54));
+    color: var(--ink-primary, #F7F1E6);
+    background: var(--bg-active, rgba(224, 190, 120, 0.14));
+  }
+  .mys-pm-upsell__cta:hover {
+    border-color: var(--brass, #E0BE78);
+    background: rgba(224, 190, 120, 0.22);
+  }
+  @media (max-width: 768px) {
+    .mys-pm-preview-col {
+      align-items: center;
+    }
+    .mys-pm-preview-wrap {
+      max-width: 224px;
+      margin-inline: auto;
+    }
+    .mys-pm-privacy {
+      width: 100%;
+    }
+    .mys-pm-field-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 520px) {
     .mys-pm-editions {
       grid-template-columns: 1fr;
+    }
+    .mys-pm-upsell__actions {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .mys-pm-upsell__cta {
+      width: 100%;
+      justify-content: center;
     }
   }
 `;
@@ -268,6 +384,13 @@ function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
   });
 }
 
+function getFallbackInscription(edition: CanonicalPosterEdition): string {
+  if (edition === 'boarding') return DEFAULT_BOARDING_INSCRIPTION;
+  if (edition === 'atelier') return DEFAULT_PASSPORT_INSCRIPTION;
+  if (edition === 'couples') return DEFAULT_COUPLES_CARD_INSCRIPTION;
+  return DEFAULT_SOLO_CARD_INSCRIPTION;
+}
+
 export function PosterExportModal({
   open,
   onClose,
@@ -293,6 +416,9 @@ export function PosterExportModal({
   natalRisingSign,
   partnerLabel,
   primaryLabel,
+  isUnlocked = false,
+  onOpenUnlock,
+  onOpenMonograph,
 }: PosterExportModalProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderSeqRef = useRef(0);
@@ -300,15 +426,60 @@ export function PosterExportModal({
   const [edition, setEdition] = useState<CanonicalPosterEdition>(() =>
     normalizePosterEdition(initialEdition),
   );
-  const [posterTitle, setPosterTitle] = useState(defaultTitle);
+  const safeDefaultTitle = useMemo(
+    () =>
+      sanitizePublicCardInscription(
+        defaultTitle,
+        birthInput,
+        couplesMode ? DEFAULT_COUPLES_CARD_INSCRIPTION : DEFAULT_SOLO_CARD_INSCRIPTION,
+        partnerInput,
+      ),
+    [defaultTitle, birthInput, couplesMode, partnerInput],
+  );
+  const [posterTitle, setPosterTitle] = useState(safeDefaultTitle);
   const [useAllLines, setUseAllLines] = useState(true);
-  // Privacy-safe default: hide exact birth date/time on exported 9:16 cards
-  const [hideBirthDetails, setHideBirthDetails] = useState(true);
   const [selectedCityId, setSelectedCityId] = useState<string>('');
   const [isRendering, setIsRendering] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
   const [copiedState, setCopiedState] = useState<'idle' | 'copied' | 'fallback'>('idle');
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+
+  const personalOffer = usePersonalOffer(isUnlocked);
+  const personalTier = useMemo(() => {
+    const tiers = getPricingTiers(resolvePriceVariant());
+    return tiers.find((t) => t.id === 'personal') ?? tiers[0];
+  }, []);
+
+  const upsell = useMemo(
+    () =>
+      resolvePosterMonographUpsell({
+        personalOffer,
+        personalTier,
+        isUnlocked,
+        hasMonographPreviewAction: Boolean(onOpenMonograph),
+      }),
+    [personalOffer, personalTier, isUnlocked, onOpenMonograph],
+  );
+
+  const coreHighlights = useMemo(
+    () => extractCorePlanetaryHighlights(topCities, lines, visiblePlanets, useAllLines, 3),
+    [topCities, lines, visiblePlanets, useAllLines],
+  );
+
+  const sanitizedPreviewInscription = useMemo(
+    () =>
+      sanitizePublicCardInscription(
+        posterTitle,
+        birthInput,
+        getFallbackInscription(edition),
+        partnerInput,
+      ),
+    [posterTitle, birthInput, edition, partnerInput],
+  );
+
+  const inscriptionWasRedacted =
+    posterTitle.trim().length > 0 &&
+    sanitizedPreviewInscription.toLowerCase() !== posterTitle.trim().replace(/\s+/g, ' ').toLowerCase();
 
   const canNativeShare = useMemo(
     () => typeof navigator !== 'undefined' && typeof navigator.share === 'function',
@@ -327,8 +498,8 @@ export function PosterExportModal({
   }, [topCities, initialCityId]);
 
   useEffect(() => {
-    setPosterTitle(defaultTitle);
-  }, [defaultTitle]);
+    setPosterTitle(safeDefaultTitle);
+  }, [safeDefaultTitle]);
 
   useEffect(() => {
     if (open) {
@@ -374,7 +545,7 @@ export function PosterExportModal({
       try {
         await renderObservatoryPoster(canvasRef.current, {
           edition,
-          title: posterTitle,
+          title: sanitizedPreviewInscription,
           birthInput,
           timezone,
           lines,
@@ -386,7 +557,7 @@ export function PosterExportModal({
           partnerInput,
           partnerLines,
           topCoupleCities,
-          hideBirthDetails,
+          hideBirthDetails: true,
           boardingCity,
           theme,
           solarTerminator,
@@ -424,7 +595,7 @@ export function PosterExportModal({
   }, [
     open,
     edition,
-    posterTitle,
+    sanitizedPreviewInscription,
     birthInput,
     timezone,
     lines,
@@ -436,7 +607,6 @@ export function PosterExportModal({
     partnerInput,
     partnerLines,
     topCoupleCities,
-    hideBirthDetails,
     boardingCity,
     theme,
     solarTerminator,
@@ -456,10 +626,10 @@ export function PosterExportModal({
       edition === 'boarding' && boardingCity
         ? `${boardingCity.city.name}-alter-ego-pass`
         : edition === 'atelier'
-          ? `${posterTitle || 'mapyourstars'}-celestial-passport`
+          ? 'mapyourstars-celestial-passport'
           : edition === 'couples'
-            ? `${posterTitle || 'mapyourstars'}-where-our-stars-collide`
-            : `${posterTitle || 'mapyourstars'}-where-my-stars-come-alive`;
+            ? 'mapyourstars-where-our-stars-collide'
+            : 'mapyourstars-sky-share-card';
     const slug = baseName
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
@@ -508,16 +678,18 @@ export function PosterExportModal({
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
           reportPosterExport();
           setCopiedState('copied');
-          setShareFeedback('Copied 1080×1920 PNG to clipboard — paste straight into Stories or DM.');
+          setShareFeedback('Copied 1080×1920 PNG — paste straight into Stories, Pinterest, or X.');
           window.setTimeout(() => setCopiedState('idle'), 2800);
           return;
         }
       }
 
-      // Safe text fallback when image clipboard API is unavailable or blocked
-      const fallbackCaption = `My MapYourStars 9:16 Celestial Card (${
-        EDITION_META.find((e) => e.id === edition)?.title ?? edition
-      }) · mapyourstars.com`;
+      const topLineSummary = coreHighlights
+        .map((h) => `${h.lineLabel} (${h.cityName})`)
+        .join(' · ');
+      const fallbackCaption = `My MapYourStars 9:16 Sky Card${
+        topLineSummary ? ` — ${topLineSummary}` : ''
+      } · ${PUBLIC_BRAND_DOMAIN}`;
       if (typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function') {
         await navigator.clipboard.writeText(fallbackCaption);
       }
@@ -537,12 +709,12 @@ export function PosterExportModal({
     setShareFeedback(null);
 
     const filename = buildFilename();
-    const editionLabel = EDITION_META.find((e) => e.id === edition)?.title ?? 'Celestial Card';
+    const editionLabel = EDITION_META.find((e) => e.id === edition)?.title ?? 'Sky Share Card';
     const shareTitle = `MapYourStars · ${editionLabel}`;
     const shareText =
       edition === 'couples'
-        ? 'Where our stars collide — mapped privately with MapYourStars.'
-        : 'Where my stars come alive — mapped privately with MapYourStars.';
+        ? `Where our stars collide — zero-PII 9:16 sky card via ${PUBLIC_BRAND_DOMAIN}`
+        : `Where my stars come alive — zero-PII 9:16 sky card via ${PUBLIC_BRAND_DOMAIN}`;
 
     try {
       const blob = await canvasToPngBlob(canvas);
@@ -565,12 +737,32 @@ export function PosterExportModal({
       await navigator.share({
         title: shareTitle,
         text: shareText,
-        url: typeof window !== 'undefined' ? window.location.origin : 'https://mapyourstars.com',
+        url: `https://${PUBLIC_BRAND_DOMAIN}`,
       });
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return;
       setShareFeedback('Could not open native share sheet — use Download PNG above.');
     }
+  };
+
+  const handleUpsellPrimary = () => {
+    onClose();
+    if (upsell.mode === 'owned') {
+      onOpenMonograph?.(1);
+      return;
+    }
+    if (onOpenUnlock) {
+      onOpenUnlock('personal');
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      window.location.assign('/?intent=fresh-start');
+    }
+  };
+
+  const handleUpsellSecondary = () => {
+    onClose();
+    onOpenMonograph?.(1);
   };
 
   const activeEditionMeta = EDITION_META.find((e) => e.id === edition) ?? EDITION_META[0];
@@ -589,9 +781,14 @@ export function PosterExportModal({
       <style>{MODAL_CSS}</style>
       <div className="modal-dialog modal-dialog--poster">
         <div className="modal-head">
-          <h2 id="poster-modal-title" className="modal-head__title">
-            Export collectible 9:16 story artifact
-          </h2>
+          <div>
+            <h2 id="poster-modal-title" className="modal-head__title">
+              Share your 9:16 sky card
+            </h2>
+            <p className="modal-head__sub">
+              1080×1920 lossless PNG · Zero-PII public card for Pinterest, Stories &amp; X
+            </p>
+          </div>
           <button
             type="button"
             className="btn btn--ghost btn--sm"
@@ -604,21 +801,88 @@ export function PosterExportModal({
 
         <div className="modal-body obs-scroll">
           <div className="poster-modal-grid">
-            <div className="poster-preview-frame mys-pm-preview-wrap">
-              <canvas
-                ref={canvasRef}
-                aria-label={`Preview of 1080×1920 ${activeEditionMeta.title} 9:16 card`}
-              />
-              {isRendering && (
-                <div className="mys-pm-rendering" aria-live="polite">
-                  Engraving 1080×1920…
+            <div className="mys-pm-preview-col">
+              <div className="poster-preview-frame mys-pm-preview-wrap">
+                <canvas
+                  ref={canvasRef}
+                  aria-label={`Preview of 1080×1920 zero-PII ${activeEditionMeta.title} 9:16 share card`}
+                />
+                {isRendering && (
+                  <div className="mys-pm-rendering" aria-live="polite">
+                    Engraving 1080×1920…
+                  </div>
+                )}
+              </div>
+
+              <div
+                className="mys-pm-privacy"
+                role="status"
+                data-zero-pii="true"
+                aria-label="Zero-PII protection enabled"
+              >
+                <ShieldCheck size={16} className="mys-pm-privacy__icon" aria-hidden="true" />
+                <div>
+                  <span className="mys-pm-privacy__title">Zero-PII share protection</span>
+                  <span className="mys-pm-privacy__hint">
+                    Birth date, birth time &amp; birthplace coordinates are never printed — only
+                    your planetary line themes, top cities &amp; {PUBLIC_BRAND_DOMAIN}.
+                  </span>
                 </div>
-              )}
+              </div>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
+            <div className="mys-pm-controls-col">
+              <div className="mys-pm-actions">
+                <button
+                  type="button"
+                  className="btn btn--brass mys-pm-download-btn"
+                  onClick={handleDownload}
+                  disabled={isRendering}
+                >
+                  {downloaded ? <Check size={15} /> : <Download size={15} />}
+                  <span>
+                    {downloaded ? 'Saved 1080×1920 PNG' : 'Download 9:16 PNG (Free)'}
+                  </span>
+                </button>
+
+                <div className="mys-pm-actions-secondary">
+                  <button
+                    type="button"
+                    className="btn btn--sm"
+                    onClick={handleCopyImage}
+                    disabled={isRendering}
+                  >
+                    {copiedState === 'copied' ? <Check size={14} /> : <Copy size={14} />}
+                    <span>{copiedState === 'copied' ? 'Image Copied' : 'Copy Image'}</span>
+                  </button>
+
+                  {canNativeShare && (
+                    <button
+                      type="button"
+                      className="btn btn--sm"
+                      onClick={handleNativeShare}
+                      disabled={isRendering}
+                    >
+                      <ShareGlyph size={14} />
+                      <span>Share</span>
+                    </button>
+                  )}
+                </div>
+
+                <p className="mys-pm-channels">
+                  Rendered locally at 1080×1920 px with zero server uploads — sized directly for
+                  Pinterest pins, Instagram Stories, and X posts.
+                </p>
+
+                {shareFeedback && (
+                  <p className="mys-pm-feedback" role="status">
+                    {shareFeedback}
+                  </p>
+                )}
+              </div>
+
               <div className="field">
-                <span className="field__label">Collectible 9:16 edition</span>
+                <span className="field__label">Card edition</span>
                 <div className="mys-pm-editions" role="radiogroup" aria-label="Poster edition">
                   {EDITION_META.map((item) => (
                     <button
@@ -662,122 +926,115 @@ export function PosterExportModal({
 
               {edition === 'couples' && !hasCouplesData && (
                 <div className="mys-pm-callout">
-                  <Sparkles size={14} style={{ color: 'var(--brass, #E0BE78)', flexShrink: 0, marginTop: 2 }} />
+                  <Sparkles
+                    size={14}
+                    style={{ color: 'var(--brass, #E0BE78)', flexShrink: 0, marginTop: 2 }}
+                  />
                   <span>
                     Previewing solo sky. Open the <strong>Together</strong> tab and add a partner or
-                    best friend to intertwine both charts &amp; Echo Planets live.
+                    friend to intertwine both charts &amp; Echo Planets live.
                   </span>
                 </div>
               )}
 
-              <div className="field">
-                <label className="field__label" htmlFor="poster-title-input">
-                  {edition === 'boarding'
-                    ? 'Traveler inscription'
-                    : edition === 'atelier'
-                      ? 'Passport holder inscription'
-                      : 'Card inscription'}
-                </label>
-                <input
-                  id="poster-title-input"
-                  className="obs-input"
-                  value={posterTitle}
-                  onChange={(e) => setPosterTitle(e.target.value)}
-                  maxLength={42}
-                  placeholder="Personal Celestial Atlas"
-                />
-              </div>
-
-              <div className="field">
-                <span className="field__label">Planetary line selection</span>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 4 }}>
-                  <button
-                    type="button"
-                    className={`btn btn--sm ${useAllLines ? 'btn--brass' : ''}`}
-                    onClick={() => setUseAllLines(true)}
-                  >
-                    All 48 planetary lines
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn btn--sm ${!useAllLines ? 'btn--brass' : ''}`}
-                    onClick={() => setUseAllLines(false)}
-                  >
-                    Match active lens
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                className="mys-pm-privacy"
-                role="switch"
-                aria-checked={!hideBirthDetails}
-                onClick={() => setHideBirthDetails((prev) => !prev)}
-              >
-                <span className="mys-pm-privacy__text">
-                  <ShieldCheck size={16} style={{ color: 'var(--brass, #E0BE78)', flexShrink: 0 }} />
-                  <span style={{ textAlign: 'left' }}>
-                    Show birth timestamp
-                    <span className="mys-pm-privacy__hint">
-                      {hideBirthDetails
-                        ? 'Privacy-safe: exact birth date & time hidden for Stories & TikTok'
-                        : 'Visible on card: exact birth date & local time included'}
-                    </span>
-                  </span>
-                </span>
-                <span className="mys-pm-toggle" data-on={!hideBirthDetails} aria-hidden="true" />
-              </button>
-
-              <p style={{ margin: 0, fontSize: 12, color: 'var(--ink-muted)', lineHeight: 1.48 }}>
-                Rendered privately in your browser at 1080 × 1920 px (9:16 lossless PNG) across all
-                48 planetary lines (12 celestial bodies including Chiron &amp; North Node) with zero
-                server uploads.
-              </p>
-
-              <div className="mys-pm-actions">
-                <button
-                  type="button"
-                  className="btn btn--brass"
-                  onClick={handleDownload}
-                  disabled={isRendering}
-                >
-                  {downloaded ? <Check size={15} /> : <Download size={15} />}
-                  <span>
-                    {downloaded ? 'Saved 1080×1920 PNG' : 'Download 1080×1920 PNG'}
-                  </span>
-                </button>
-
-                <div className="mys-pm-actions-secondary">
-                  <button
-                    type="button"
-                    className="btn btn--sm"
-                    onClick={handleCopyImage}
-                    disabled={isRendering}
-                  >
-                    {copiedState === 'copied' ? <Check size={14} /> : <Copy size={14} />}
-                    <span>{copiedState === 'copied' ? 'Image Copied' : 'Copy Image'}</span>
-                  </button>
-
-                  {canNativeShare && (
-                    <button
-                      type="button"
-                      className="btn btn--sm"
-                      onClick={handleNativeShare}
-                      disabled={isRendering}
-                    >
-                      <ShareGlyph size={14} />
-                      <span>Share</span>
-                    </button>
+              <div className="mys-pm-field-grid">
+                <div className="field">
+                  <label className="field__label" htmlFor="poster-title-input">
+                    {edition === 'boarding'
+                      ? 'Pass inscription'
+                      : edition === 'atelier'
+                        ? 'Passport inscription'
+                        : 'Card inscription'}
+                  </label>
+                  <input
+                    id="poster-title-input"
+                    className="obs-input"
+                    value={posterTitle}
+                    onChange={(e) => setPosterTitle(e.target.value)}
+                    maxLength={42}
+                    placeholder={getFallbackInscription(edition)}
+                  />
+                  {inscriptionWasRedacted && (
+                    <p className="mys-pm-redaction-note" role="status">
+                      Dates, times, coordinates &amp; birthplace details are automatically omitted
+                      on public cards.
+                    </p>
                   )}
                 </div>
 
-                {shareFeedback && (
-                  <p className="mys-pm-feedback" role="status">
-                    {shareFeedback}
-                  </p>
-                )}
+                <div className="field">
+                  <span className="field__label">Planetary lines</span>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      gap: 6,
+                      marginTop: 4,
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className={`btn btn--sm ${useAllLines ? 'btn--brass' : ''}`}
+                      onClick={() => setUseAllLines(true)}
+                    >
+                      All 48 lines
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn--sm ${!useAllLines ? 'btn--brass' : ''}`}
+                      onClick={() => setUseAllLines(false)}
+                    >
+                      Active lens
+                    </button>
+                  </div>
+                </div>
               </div>
+
+              {(onOpenUnlock || onOpenMonograph) && (
+                <aside
+                  className="mys-pm-upsell"
+                  aria-label="Full relocation PDF monograph"
+                  data-upsell-mode={upsell.mode}
+                >
+                  <div className="mys-pm-upsell__head">
+                    <span className="mys-pm-upsell__eyebrow">
+                      {upsell.mode === 'owned' ? (
+                        <LockOpen size={13} aria-hidden="true" />
+                      ) : (
+                        <FileText size={13} aria-hidden="true" />
+                      )}
+                      <span>{upsell.badge}</span>
+                    </span>
+                    {upsell.priceTag && (
+                      <span className="mys-pm-upsell__price tabular">{upsell.priceTag}</span>
+                    )}
+                  </div>
+
+                  <p className="mys-pm-upsell__title">{upsell.title}</p>
+                  <p className="mys-pm-upsell__desc">{upsell.description}</p>
+
+                  <div className="mys-pm-upsell__actions">
+                    <button
+                      type="button"
+                      className="btn btn--sm mys-pm-upsell__cta"
+                      onClick={handleUpsellPrimary}
+                    >
+                      <FileText size={13} aria-hidden="true" />
+                      <span>{upsell.primaryCta}</span>
+                    </button>
+
+                    {upsell.secondaryCta && onOpenMonograph && (
+                      <button
+                        type="button"
+                        className="inline-action"
+                        onClick={handleUpsellSecondary}
+                      >
+                        <span>{upsell.secondaryCta}</span>
+                      </button>
+                    )}
+                  </div>
+                </aside>
+              )}
             </div>
           </div>
         </div>

@@ -91,6 +91,7 @@ import {
   type SelectedBirthplace,
 } from './components/BirthplaceSearch';
 import type { PosterEdition } from './components/PosterExportModal';
+import { buildSafeDefaultCardTitle } from './components/posterPrivacy';
 import {
   isAudioEnabled,
   playCityLock,
@@ -1700,11 +1701,11 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
 
   const handleOpenPoster = useCallback(
     (edition?: PosterEdition, cityId?: string | null) => {
-      setPosterInitialEdition(edition ?? (theme === 'parchment' ? 'parchment' : 'nocturne'));
+      setPosterInitialEdition(edition ?? 'nocturne');
       setPosterInitialCityId(cityId ?? activePlaceCity?.id ?? null);
       setPosterModalOpen(true);
     },
-    [theme, activePlaceCity?.id],
+    [activePlaceCity?.id],
   );
 
   const handleOpenBoardingPass = useCallback(
@@ -1750,10 +1751,14 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
     setCompareCityBId(a);
   }, [compareCityA.id, compareCityB.id]);
 
-  const defaultPosterTitle =
-    isTogetherOverlayActive && companions.length >= 1
-      ? `${activeChartLabel} & ${companions[0].label} Atlas`
-      : `${activeChartLabel} — Natal Atlas`;
+  const defaultPosterTitle = buildSafeDefaultCardTitle({
+    presetName: activePreset?.name ?? null,
+    couplesMode: isTogetherOverlayActive && companions.length >= 1,
+    partnerPresetName:
+      isTogetherOverlayActive && companions.length >= 1
+        ? CELEBRITY_PRESETS.find((p) => p.name === companions[0].label)?.name ?? null
+        : null,
+  });
 
   const birthplaceForMap = useMemo(
     () =>
@@ -2489,8 +2494,15 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
             cautionCities={cautionCities}
             lifeMapEntries={lifeMapEntries}
             natalRisingSign={natalRisingSign}
-            partnerLabel={companions[0]?.label}
-            primaryLabel={activeChartLabel}
+            partnerLabel={
+              isTogetherOverlayActive && companions.length === 1
+                ? companions[0]?.label
+                : undefined
+            }
+            primaryLabel={activePreset?.name}
+            isUnlocked={isDemoUnlocked}
+            onOpenUnlock={handleRequestUnlock}
+            onOpenMonograph={handleOpenMonograph}
           />
         </Suspense>
       )}
