@@ -6,7 +6,7 @@ import cities from '../src/data/relocationCities.json';
 
 const epoch = Date.UTC(2000, 0, 1, 12);
 const lines = computePlanetaryLines(new Date(epoch));
-it.each(['new-york', 'london', 'tokyo', 'los-angeles', 'paris'])('links and measures %s', id => {
+it.each(['new-york', 'london', 'tokyo', 'los-angeles', 'paris', 'miami', 'singapore', 'sydney', 'barcelona', 'dubai'])('links and measures %s', id => {
   const path = `/cities/${id}/`;
   expect(parseRoute(path)).toBe(path.slice(0, -1));
   expect(renderRoute('/lines/').html).toContain(`href="${path}"`);
