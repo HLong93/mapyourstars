@@ -795,7 +795,7 @@ export function UnlockModal({
   const handleCommissionClick = () => {
     if (alreadyOwned) { handleOpenChapterOneFree(); return; }
     if (upgrade) {
-      window.location.href = 'mailto:hello@mapyourstars.com?subject=' + encodeURIComponent('Apply my upgrade credit to ' + paymentSku);
+      window.location.href = 'mailto:hello@mapyourstars.com?subject=' + encodeURIComponent('Upgrade receipt review for ' + paymentSku);
       return;
     }
     if (billing.returning || billing.phase === 'failed') { refreshBilling(); return; }
@@ -1085,7 +1085,7 @@ export function UnlockModal({
         {/* Sticky Bottom Checkout Bar — Always Above the Fold on 390×844 Mobile & Desktop */}
         <div className="mys-unlock-sticky">
           <p className="mys-purchase-info" role="status">
-            {upgrade ? 'Already purchased? Send your receipt to hello@mapyourstars.com to apply your upgrade credit before paying.'
+            {upgrade ? 'Already purchased? Email hello@mapyourstars.com with your receipt before upgrading.'
               : billing.returning ? 'Waiting for payment confirmation. Please avoid paying again.'
               : billing.phase === 'failed' ? 'Could not check your access. Try again or contact hello@mapyourstars.com.'
               : alreadyOwned ? 'Included in your current edition.'
@@ -1099,10 +1099,11 @@ export function UnlockModal({
                 {includeBirthdayAddon ? ' + Birthday Map' : ''}
               </span>
               <span className="mys-unlock-sticky__breakdown mono tabular">
-                Total: <strong style={{ color: 'var(--brass)' }}>{totalDisplay}</strong>
+                Subtotal: <strong style={{ color: 'var(--brass)' }}>{totalDisplay} USD (before tax)</strong>
                 {includeBirthdayAddon
                   ? ` (${activeTier.priceDisplay} + $7 Birthday Solar Return)`
-                  : ' one-time'}
+                  : ''}
+                {' · Next: Google sign-in → Waffo'}
               </span>
             </div>
             <button
@@ -1116,7 +1117,7 @@ export function UnlockModal({
               disabled={billing.opening || (!canPay && !alreadyOwned && !upgrade && !demo && !billing.returning && billing.phase !== 'failed')} onClick={handleCommissionClick}
             >
               <span>
-                {alreadyOwned ? 'Read My Monograph' : upgrade ? 'Request upgrade credit'
+                {alreadyOwned ? 'Read My Monograph' : upgrade ? 'Email receipt before upgrading'
                   : billing.opening ? 'Opening secure checkout…'
                   : billing.returning || billing.phase === 'failed' ? 'Check again'
                   : canPay && !prepareCheckout ? 'Enter birth details'
@@ -1129,7 +1130,7 @@ export function UnlockModal({
           <a href="/api/pay/account" style={{color:"inherit",textDecoration:"underline"}}>Google account · Restore purchases</a><div className="mys-unlock-trust">
             <span className="mys-unlock-trust__triad">
               <RotateCcw size={12} className="accent-icon" aria-hidden="true" />
-              <span>One-time · Never renews · 14-day refund · 100% upgrade credit</span>
+              <span>One-time · Never renews · 14-day satisfaction refund · <a href="/terms/#refunds" style={{ color: 'inherit', textDecoration: 'underline' }}>Refund terms</a></span>
             </span>
             <span className="mys-unlock-trust__status">
               <ShieldCheck size={13} aria-hidden="true" />

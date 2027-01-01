@@ -28,6 +28,61 @@ const PLANET_DISPLAY: Record<Planet, string> = {
 
 type SubmitStatus = 'idle' | 'submitting' | 'sent' | 'saved' | 'error';
 
+export interface EmailReportResponse {
+  ok?: boolean;
+  delivered?: boolean;
+  saved?: boolean;
+  error?: string;
+}
+
+export interface EmailSummaryOutcome {
+  status: 'sent' | 'saved' | 'error';
+  feedback: string;
+  clearEmail: boolean;
+  telemetryEvent: 'email_summary_success' | 'email_summary_error';
+  errorReason?: string;
+}
+
+export function resolveEmailSummaryOutcome(
+  responseOk: boolean,
+  data: EmailReportResponse | null,
+): EmailSummaryOutcome {
+  if (!responseOk || !data?.ok || (!data.delivered && !data.saved)) {
+    const errorReason =
+      data?.error ?? (!data?.delivered && !data?.saved ? 'delivery_unavailable' : 'request_failed');
+    const feedback =
+      errorReason === 'rate_limited'
+        ? 'Too many requests in a minute. Please pause briefly and try again.'
+        : errorReason === 'delivery_unavailable'
+          ? 'Email delivery and request storage are temporarily unavailable. Please try again shortly or print/save directly from the atlas.'
+          : 'Please check your email address and try again.';
+    return {
+      status: 'error',
+      feedback,
+      clearEmail: false,
+      telemetryEvent: 'email_summary_error',
+      errorReason,
+    };
+  }
+
+  if (data.delivered) {
+    return {
+      status: 'sent',
+      feedback: 'Your astrocartography summary is on its way to your inbox.',
+      clearEmail: true,
+      telemetryEvent: 'email_summary_success',
+    };
+  }
+
+  return {
+    status: 'saved',
+    feedback:
+      'Your summary request has been saved, though instant email delivery is currently offline. You can also print or save your map anytime.',
+    clearEmail: true,
+    telemetryEvent: 'email_summary_success',
+  };
+}
+
 export function EmailSummaryCard({
   focusDim,
   chartSignature,
@@ -109,35 +164,20 @@ export function EmailSummaryCard({
         }),
       });
 
-      const data = (await response.json().catch(() => null)) as {
-        ok?: boolean;
-        delivered?: boolean;
-        saved?: boolean;
-        error?: string;
-      } | null;
-
-      if (!response.ok || !data?.ok) {
-        setStatus('error');
-        setFeedback(
-          data?.error === 'rate_limited'
-            ? 'Too many requests in a minute. Please pause briefly and try again.'
-            : 'Please check your email address and try again.',
-        );
-        trackTelemetryEvent('email_summary_error', { reason: data?.error ?? 'request_failed' });
+      const data = (await response.json().catch(() => null)) as EmailReportResponse | null;
+      const outcome = resolveEmailSummaryOutcome(response.ok, data);
+      setStatus(outcome.status);
+      setFeedback(outcome.feedback);
+      if (outcome.clearEmail) {
+        setEmail('');
+      }
+      if (outcome.telemetryEvent === 'email_summary_error') {
+        trackTelemetryEvent('email_summary_error', { reason: outcome.errorReason ?? 'request_failed' });
         return;
       }
-
-      if (data.delivered) {
-        setStatus('sent');
-        setFeedback('Your astrocartography summary is on its way to your inbox.');
-      } else {
-        setStatus('saved');
-        setFeedback('Your summary request has been recorded. Email dispatch activates once delivery is enabled.');
-      }
-      setEmail('');
       trackTelemetryEvent('email_summary_success', {
-        delivered: Boolean(data.delivered),
-        saved: Boolean(data.saved),
+        delivered: Boolean(data?.delivered),
+        saved: Boolean(data?.saved),
         opt_in: marketingOptIn,
       });
     } catch {

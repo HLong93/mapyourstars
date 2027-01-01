@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   ChevronDown,
@@ -111,9 +111,18 @@ export function ArrivalHero({
   const [timeFocused, setTimeFocused] = useState(false);
   const [missingField, setMissingField] = useState<'date' | 'time' | 'city' | null>(null);
   const [gentlePrompt, setGentlePrompt] = useState<string | null>(null);
+  const [pendingExampleEnter, setPendingExampleEnter] = useState(false);
   const dateInputRef = useRef<HTMLInputElement>(null);
   const timeInputRef = useRef<HTMLInputElement>(null);
   const birthplaceInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!pendingExampleEnter) return;
+    if (activePresetId === CELEBRITY_PRESETS[0].id) {
+      setPendingExampleEnter(false);
+      onEnterStudio();
+    }
+  }, [pendingExampleEnter, activePresetId, onEnterStudio]);
 
   const { hint, reset: resetLanguageHint } = useLanguageHint('en');
   const activeIntent = selectedIntent !== undefined ? selectedIntent : localIntent;
@@ -423,6 +432,26 @@ export function ArrivalHero({
                       });
                     }}
                   />
+                  <button
+                    type="button"
+                    className="inline-action"
+                    style={{
+                      marginTop: '5px',
+                      fontSize: '11px',
+                      lineHeight: 1.35,
+                      textAlign: 'left',
+                      whiteSpace: 'normal',
+                      color: 'var(--ink-muted)',
+                    }}
+                    onClick={() => {
+                      setGentlePrompt(null);
+                      setMissingField(null);
+                      onSelectPreset(CELEBRITY_PRESETS[0].id);
+                      setPendingExampleEnter(true);
+                    }}
+                  >
+                    Don&apos;t know your birth time? Explore an example sky
+                  </button>
                 </div>
               </div>
 
@@ -511,7 +540,17 @@ export function ArrivalHero({
                   }}
                 >
                   Free to explore · Private in your browser · Real VSOP87 astronomy · Zero
-                  subscriptions
+                  subscriptions ·{' '}
+                  <a
+                    href="/sample-report/"
+                    style={{ color: 'var(--brass)', textDecoration: 'underline' }}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate('/sample-report');
+                    }}
+                  >
+                    Read a full sample report
+                  </a>
                 </p>
               </div>
             </form>

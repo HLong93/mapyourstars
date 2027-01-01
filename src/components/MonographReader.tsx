@@ -1760,7 +1760,8 @@ export function MonographReader({
                       <ShieldCheck size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} aria-hidden="true" />
                       Instant interactive + A4 Print-PDF
                     </span>
-                    <span>14-day refund · 100% upgrade credit</span>
+                    <span>14-day satisfaction refund</span>
+                    <span>Already purchased? Email hello@mapyourstars.com with your receipt before upgrading</span>
                   </div>
                 </>
               ) : (
