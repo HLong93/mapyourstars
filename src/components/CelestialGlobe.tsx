@@ -300,10 +300,22 @@ function shortestLonDelta(from: number, to: number): number {
   return d;
 }
 
+let cachedReducedMotion: boolean | null = null;
 function prefersReducedMotion(): boolean {
+  if (cachedReducedMotion !== null) return cachedReducedMotion;
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
   try {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+    cachedReducedMotion = mql.matches;
+    const onChange = (e: MediaQueryListEvent) => {
+      cachedReducedMotion = e.matches;
+    };
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', onChange);
+    } else if (typeof mql.addListener === 'function') {
+      mql.addListener(onChange);
+    }
+    return cachedReducedMotion;
   } catch {
     return false;
   }
@@ -1453,6 +1465,72 @@ function computeArrivalClearance(w: number, h: number): {
   };
 }
 
+const bezelRingCache = new Map<string, HTMLCanvasElement>();
+
+function getCachedBezelRings(
+  innerR: number,
+  outerR: number,
+  isAtelier: boolean,
+  dpr: number,
+): HTMLCanvasElement {
+  const key = `${Math.round(innerR)}:${Math.round(outerR)}:${isAtelier ? 1 : 0}:${dpr.toFixed(2)}`;
+  const hit = bezelRingCache.get(key);
+  if (hit) return hit;
+
+  if (bezelRingCache.size >= 8) {
+    const oldest = bezelRingCache.keys().next().value;
+    if (oldest !== undefined) bezelRingCache.delete(oldest);
+  }
+
+  const logicalSize = Math.ceil((outerR + 4) * 2);
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(logicalSize * dpr));
+  c.height = Math.max(1, Math.round(logicalSize * dpr));
+  const octx = c.getContext('2d')!;
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const mid = logicalSize * 0.5;
+  const brass = isAtelier ? '138, 102, 42' : '232, 200, 134';
+
+  // Crisp engraved concentric hairline brass rings tightly framing full Earth
+  octx.strokeStyle = `rgba(${brass}, ${isAtelier ? 0.38 : 0.34})`;
+  octx.lineWidth = 1.0;
+  octx.beginPath();
+  octx.arc(mid, mid, innerR, 0, Math.PI * 2);
+  octx.stroke();
+
+  octx.strokeStyle = `rgba(${brass}, ${isAtelier ? 0.24 : 0.22})`;
+  octx.lineWidth = 0.75;
+  octx.beginPath();
+  octx.arc(mid, mid, outerR, 0, Math.PI * 2);
+  octx.stroke();
+
+  // 360° fine horological degree ticks baked once per size/theme/dpr
+  octx.translate(mid, mid);
+  for (let deg = 0; deg < 360; deg += 2) {
+    const rad = deg * DEG2RAD;
+    const isCardinal = deg % 90 === 0;
+    const isMajor = deg % 30 === 0;
+    const isMid = deg % 10 === 0;
+    const tickLen = isCardinal ? 10.5 : isMajor ? 7.8 : isMid ? 5.0 : 2.6;
+    const r0 = innerR;
+    const r1 = innerR + tickLen;
+    const cs = Math.cos(rad);
+    const sn = Math.sin(rad);
+    octx.beginPath();
+    octx.moveTo(cs * r0, sn * r0);
+    octx.lineTo(cs * r1, sn * r1);
+    octx.strokeStyle = `rgba(${brass}, ${
+      isCardinal ? 0.68 : isMajor ? 0.50 : isMid ? 0.28 : 0.15
+    })`;
+    octx.lineWidth = isCardinal ? 1.25 : isMajor ? 1.0 : 0.65;
+    octx.stroke();
+  }
+
+  bezelRingCache.set(key, c);
+  return c;
+}
+
 /**
  * Draws the concentric engraved brass astrolabe bezel framing the Arrival Hero Earth
  * (360° fine ticks + cardinal diamond markers MC / ASC / DSC / IC), clamped cleanly to
@@ -1467,6 +1545,7 @@ function drawArrivalAstrolabeBezel(
   alpha: number,
   isAtelier: boolean,
   rotationRad: number,
+  dpr = 1,
 ): void {
   if (alpha < 0.01 || sphereRadiusPx < 60) return;
 
@@ -1477,42 +1556,12 @@ function drawArrivalAstrolabeBezel(
   ctx.save();
   ctx.globalAlpha = alpha;
 
-  // Crisp engraved concentric hairline brass rings tightly framing full Earth
-  ctx.strokeStyle = `rgba(${brass}, ${isAtelier ? 0.38 : 0.34})`;
-  ctx.lineWidth = 1.0;
-  ctx.beginPath();
-  ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.strokeStyle = `rgba(${brass}, ${isAtelier ? 0.24 : 0.22})`;
-  ctx.lineWidth = 0.75;
-  ctx.beginPath();
-  ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // 360° fine horological degree ticks
+  const cached = getCachedBezelRings(innerR, outerR, isAtelier, dpr);
+  const logicalSize = cached.width / dpr;
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.rotate(rotationRad);
-  for (let deg = 0; deg < 360; deg += 2) {
-    const rad = deg * DEG2RAD;
-    const isCardinal = deg % 90 === 0;
-    const isMajor = deg % 30 === 0;
-    const isMid = deg % 10 === 0;
-    const tickLen = isCardinal ? 10.5 : isMajor ? 7.8 : isMid ? 5.0 : 2.6;
-    const r0 = innerR;
-    const r1 = innerR + tickLen;
-    const c = Math.cos(rad);
-    const s = Math.sin(rad);
-    ctx.beginPath();
-    ctx.moveTo(c * r0, s * r0);
-    ctx.lineTo(c * r1, s * r1);
-    ctx.strokeStyle = `rgba(${brass}, ${
-      isCardinal ? 0.68 : isMajor ? 0.50 : isMid ? 0.28 : 0.15
-    })`;
-    ctx.lineWidth = isCardinal ? 1.25 : isMajor ? 1.0 : 0.65;
-    ctx.stroke();
-  }
+  if (Math.abs(rotationRad) > 1e-6) ctx.rotate(rotationRad);
+  ctx.drawImage(cached, -logicalSize * 0.5, -logicalSize * 0.5, logicalSize, logicalSize);
   ctx.restore();
 
   // Fixed cardinal diamond markers + MC / ASC / DSC / IC captions
@@ -1704,6 +1753,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     sizeW: number;
     sizeH: number;
     maxAniso: number;
+    isSoftwareWebGL: boolean;
     loadedTextures: THREE.Texture[];
   } | null>(null);
 
@@ -1857,6 +1907,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     setSize({ w: initW, h: initH });
 
     let renderer: THREE.WebGLRenderer;
+    let isSoftwareWebGL = false;
     try {
       const canvas = document.createElement('canvas');
       const context = canvas.getContext('webgl2', {
@@ -1868,13 +1919,24 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         setWebglFailed(true);
         return;
       }
+      try {
+        const dbg = context.getExtension('WEBGL_debug_renderer_info');
+        const rawRenderer = dbg
+          ? String(context.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '')
+          : String(context.getParameter(context.RENDERER) ?? '');
+        isSoftwareWebGL = /swiftshader|llvmpipe|software|mesa offscreen/i.test(rawRenderer);
+      } catch {
+        isSoftwareWebGL = false;
+      }
       renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true });
     } catch {
       setWebglFailed(true);
       return;
     }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    const isMobileInit = window.innerWidth < 768;
+    const maxDpr = isSoftwareWebGL ? 1 : isMobileInit ? 1.25 : 1.75;
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     renderer.setPixelRatio(dpr);
     renderer.setSize(initW, initH);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1915,7 +1977,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     const reduced = prefersReducedMotion();
     const isInitArrival = propsRef.current.mode === 'arrival';
     controls.enableZoom = !isInitArrival;
-    controls.autoRotate = isInitArrival && !reduced;
+    controls.autoRotate = isInitArrival && !reduced && !isSoftwareWebGL;
     controls.autoRotateSpeed = 0.34;
     renderer.domElement.style.touchAction = isInitArrival ? 'pan-y' : 'none';
 
@@ -1932,13 +1994,12 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
 
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
     const detailAniso = Math.min(4, maxAniso);
-    const isMobileInit = window.innerWidth < 768;
 
-    // 1a. Earth Sphere (112×80 desktop / 96×64 mobile — crisp silhouette, -45% triangles!)
+    // 1a. Earth Sphere (112×80 desktop / 64×48 mobile — crisp silhouette, lighter GPU cost!)
     const earthGeo = new THREE.SphereGeometry(
       1.0,
-      isMobileInit ? 96 : 112,
-      isMobileInit ? 64 : 80,
+      isMobileInit ? 64 : 112,
+      isMobileInit ? 48 : 80,
     );
     const initSun = latLonToVec3(22, 24, 1.0).normalize();
     const earthMat = new THREE.ShaderMaterial({
@@ -1965,8 +2026,8 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     earthMesh.renderOrder = 0;
     scene.add(earthMesh);
 
-    // 1b. Slowly Drifting Translucent Cloud Sphere (64×48)
-    const cloudGeo = new THREE.SphereGeometry(1.0, 64, 48);
+    // 1b. Slowly Drifting Translucent Cloud Sphere (64×48 desktop / 48×32 mobile)
+    const cloudGeo = new THREE.SphereGeometry(1.0, isMobileInit ? 48 : 64, isMobileInit ? 32 : 48);
     const cloudMat = new THREE.ShaderMaterial({
       vertexShader: CLOUD_VERT,
       fragmentShader: CLOUD_FRAG,
@@ -1986,8 +2047,8 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     cloudMesh.renderOrder = 1;
     scene.add(cloudMesh);
 
-    // 1c. Volumetric Atmospheric Fresnel Halo (48×36 BackSide Rayleigh/Mie scattering)
-    const atmoGeo = new THREE.SphereGeometry(1.115, 48, 36);
+    // 1c. Volumetric Atmospheric Fresnel Halo (48×36 desktop / 32×24 mobile BackSide Rayleigh/Mie scattering)
+    const atmoGeo = new THREE.SphereGeometry(1.115, isMobileInit ? 32 : 48, isMobileInit ? 24 : 36);
     const atmoMat = new THREE.ShaderMaterial({
       vertexShader: ATMO_VERT,
       fragmentShader: ATMO_FRAG,
@@ -2004,8 +2065,8 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     atmoMesh.renderOrder = 2;
     scene.add(atmoMesh);
 
-    // 1d. Deep Spherical Multi-Temperature Starfield (~2,200 stars)
-    const starCount = 2200;
+    // 1d. Deep Spherical Multi-Temperature Starfield (2,200 desktop / 900 mobile)
+    const starCount = isMobileInit ? 900 : 2200;
     const starPositions = new Float32Array(starCount * 3);
     const starColors = new Float32Array(starCount * 3);
     const starSizes = new Float32Array(starCount);
@@ -2284,6 +2345,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       sizeW: initW,
       sizeH: initH,
       maxAniso: detailAniso,
+      isSoftwareWebGL,
       loadedTextures: [] as THREE.Texture[],
     };
     engineRef.current = engine;
@@ -2434,7 +2496,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
     const onControlEnd = () => {
       engine.isDragging = false;
       engine.settleFrames = 6;
-      if (propsRef.current.mode === 'arrival' && !prefersReducedMotion()) {
+      if (propsRef.current.mode === 'arrival' && !prefersReducedMotion() && !engine.isSoftwareWebGL) {
         controls.autoRotate = true;
       }
       engine.wake();
@@ -2530,7 +2592,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      const curDpr = Math.min(window.devicePixelRatio || 1, 1.75);
+      const curDpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       const cw = Math.max(1, Math.round(engine.sizeW * curDpr));
       const ch = Math.max(1, Math.round(engine.sizeH * curDpr));
       if (canvas.width !== cw || canvas.height !== ch) {
@@ -2563,7 +2625,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
 
       // 0. Concentric Engraved Brass Astrolabe Bezel in Arrival mode (clamped to right-half clearance!)
       if (engine.arrivalBezelAlpha > 0.01) {
-        const rot = prefersReducedMotion() ? 0 : (now * 0.000008) % (Math.PI * 2);
+        const rot = (prefersReducedMotion() || engine.isSoftwareWebGL) ? 0 : (now * 0.000008) % (Math.PI * 2);
         const clr = computeArrivalClearance(engine.sizeW, engine.sizeH);
         const liveAvailR =
           Math.min(
@@ -2582,6 +2644,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
           engine.arrivalBezelAlpha,
           styleAtelier,
           rot,
+          curDpr,
         );
       }
 
@@ -3136,6 +3199,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       lastNow = now;
 
       const isReduced = prefersReducedMotion();
+      const skipAmbientMotion = isReduced || engine.isSoftwareWebGL;
       let needsNextFrame = false;
 
       // Lazy-trigger style-specific assets ONLY when that style is active
@@ -3194,7 +3258,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
       const targetCloudRadius = 1.0045 + 0.001 * engine.styleWeights.y;
       cloudMesh.scale.setScalar(targetCloudRadius);
       cloudMesh.visible = !isPureAtelier;
-      if (!isReduced && !isPureAtelier) {
+      if (!skipAmbientMotion && !isPureAtelier) {
         starMat.uniforms.uTime.value = now * 0.001;
         const cloudDriftSpeed = 0.008 + 0.003 * engine.styleWeights.y;
         cloudMesh.rotation.y += dt * cloudDriftSpeed;
@@ -3370,7 +3434,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
 
       // Traveling golden starlight pulse along My Life Map & Compare Great-Circle arcs
       if (engine.arcPulses.length > 0) {
-        if (!isReduced) {
+        if (!skipAmbientMotion) {
           needsNextFrame = true;
           for (const pulse of engine.arcPulses) {
             const count = pulse.pts.length - 1;
@@ -3413,7 +3477,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
         !engine.flight &&
         !engine.labelDirty;
       const bezelDue = now - engine.lastOverlayDrawAt >= BEZEL_REDRAW_INTERVAL_MS;
-      const needsBezelTick = engine.arrivalBezelAlpha > 0.01 && !isReduced;
+      const needsBezelTick = engine.arrivalBezelAlpha > 0.01 && !skipAmbientMotion;
       if (needsBezelTick) needsNextFrame = true;
       if (engine.bloom !== null) needsNextFrame = true;
 
@@ -3550,7 +3614,7 @@ export function CelestialGlobe(props: CelestialGlobeProps) {
 
     const isArrival = mode === 'arrival';
     engine.controls.enableZoom = !isArrival;
-    engine.controls.autoRotate = isArrival && !prefersReducedMotion();
+    engine.controls.autoRotate = isArrival && !prefersReducedMotion() && !engine.isSoftwareWebGL;
     engine.renderer.domElement.style.touchAction = isArrival ? 'pan-y' : 'none';
 
     const targetOff = computeTargetOffset(engine.sizeW, engine.sizeH, mode, rightInsetPx);

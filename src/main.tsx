@@ -18,7 +18,12 @@ function stampPrintDate() {
   const date = new Date().toLocaleDateString('en-GB', { dateStyle: 'long' });
   document.documentElement.style.setProperty('--print-stamp', `"mapyourstars.com · Printed ${date}"`);
 }
-stampPrintDate();
+const winIdle = window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number };
+if (typeof winIdle.requestIdleCallback === 'function') {
+  winIdle.requestIdleCallback(stampPrintDate, { timeout: 2000 });
+} else {
+  globalThis.setTimeout(stampPrintDate, 1000);
+}
 window.addEventListener('beforeprint', stampPrintDate);
 if (!('CSSMarginRule' in window)) document.documentElement.classList.add('print-endnote');
 

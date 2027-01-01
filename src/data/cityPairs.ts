@@ -1,7 +1,12 @@
 import rawCities from './relocationCities.json';
 import type { CityLocation, Dimension } from '../engine/types';
+import {
+  getWhitelistedPairQuery,
+  type CityPairSlug,
+} from './cityPairRoutes';
 
-export type CityPairSlug = 'lisbon-vs-tokyo' | 'tokyo-vs-new-york';
+export { getWhitelistedPairQuery };
+export type { CityPairSlug };
 
 export type CityPairCityId = 'lisbon' | 'tokyo' | 'new-york';
 
@@ -233,15 +238,6 @@ export function getCityPairFromSearch(search: string): CityPairSpec | undefined 
   } catch {
     return undefined;
   }
-}
-
-/**
- * Returns a clean "?pair={slug}" query string ONLY when the input search contains
- * an exact whitelisted pair slug; returns "" otherwise so unverified params never forward.
- */
-export function getWhitelistedPairQuery(search: string): string {
-  const pair = getCityPairFromSearch(search);
-  return pair ? `?pair=${pair.slug}` : '';
 }
 
 export function resolvePairCities(pair: CityPairSpec): {

@@ -5,7 +5,7 @@ import type {
   Planet,
   PlanetaryLine,
 } from '../engine/types';
-import { PLANET_COLORS } from '../data/interpretations';
+import { PLANET_COLORS } from '../data/planetPalettes';
 import type { PricingTier } from '../lib/checkout';
 import type { PersonalOfferView } from '../lib/personalOffer';
 
