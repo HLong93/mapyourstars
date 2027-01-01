@@ -1,5 +1,6 @@
 import {EditionProfiles, type EditionProfilesProps} from './EditionProfiles';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useModalDialog } from '../lib/useModalDialog';
 import {
   AlertTriangle,
   ArrowRight,
@@ -1047,25 +1048,20 @@ export function MonographReader({
   onRequestUnlock,
   billingSnapshot,
 }: MonographReaderProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const skipFocusRestoreRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const liveBilling = useBilling();
   const activeBilling = billingSnapshot ?? liveBilling;
 
-  // Lock background scroll & support Escape key when reader is open
-  useEffect(() => {
-    if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open, onClose]);
+  useModalDialog({
+    open,
+    dialogRef,
+    initialFocusRef: closeBtnRef,
+    onClose,
+    skipFocusRestoreRef,
+  });
 
   // Scroll to requested chapter upon opening
   useEffect(() => {
@@ -1169,6 +1165,7 @@ export function MonographReader({
   const handleRequestVerifiedUnlock = (tier: 'personal' | 'couples') => {
     if (tier === 'personal' && !showPersonalCta) return;
     if (tier === 'couples' && !showCouplesCta) return;
+    skipFocusRestoreRef.current = true;
     onRequestUnlock(tier);
   };
 
@@ -1194,6 +1191,8 @@ export function MonographReader({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="monograph-backdrop"
       role="dialog"
       aria-modal="true"
@@ -1235,6 +1234,7 @@ export function MonographReader({
         </div>
 
         <button
+          ref={closeBtnRef}
           type="button"
           className="monograph-btn monograph-btn--ghost monograph-toolbar__close"
           onClick={onClose}

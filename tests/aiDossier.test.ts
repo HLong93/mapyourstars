@@ -11,6 +11,7 @@ import {
   type SanitizedAiDossierInput,
 } from '../src/lib/aiDossier';
 import { AiRelocationDossierPanel } from '../src/components/AiRelocationDossier';
+import { computeNextFocusTarget } from '../src/lib/modalFocus';
 import {
   computeCautionCities,
   computeChartFromBirthInput,
@@ -403,5 +404,40 @@ describe('AiRelocationDossierPanel SSR & price-neutral compliance', () => {
     for (const banned of BANNED_DOSSIER_TERMS) {
       expect(lower).not.toContain(banned);
     }
+  });
+});
+
+describe('Modal focus trap target calculation', () => {
+  it('wraps Shift+Tab from first focusable to last and Tab from last to first dynamically', () => {
+    interface FakeEl {
+      id: string;
+    }
+    const closeBtn: FakeEl = { id: 'close' };
+    const careerBtn: FakeEl = { id: 'career' };
+    const detailsSummary: FakeEl = { id: 'summary' };
+    const monographBtn: FakeEl = { id: 'monograph' };
+    const outsideBtn: FakeEl = { id: 'read-chapter-1-free' };
+    const insideSet = new Set<FakeEl>([closeBtn, careerBtn, detailsSummary, monographBtn]);
+    const container: FakeEl & { contains: (node: FakeEl | null) => boolean } = {
+      id: 'dialog',
+      contains: (node) => node != null && insideSet.has(node),
+    };
+
+    const focusables = [closeBtn, careerBtn, detailsSummary, monographBtn];
+
+    // Shift+Tab on Close wraps to last focusable inside dialog (never escapes to Read Chapter 1 Free)
+    expect(computeNextFocusTarget(focusables, closeBtn, container, true)).toBe(monographBtn);
+    // Forward Tab on last focusable wraps to first focusable (Close)
+    expect(computeNextFocusTarget(focusables, monographBtn, container, false)).toBe(closeBtn);
+    // Mid-dialog Tab / Shift+Tab defers to native traversal
+    expect(computeNextFocusTarget(focusables, careerBtn, container, false)).toBeNull();
+    expect(computeNextFocusTarget(focusables, careerBtn, container, true)).toBeNull();
+    // If focus ever falls outside the dialog, Tab pulls to first and Shift+Tab pulls to last
+    expect(computeNextFocusTarget(focusables, outsideBtn, container, false)).toBe(closeBtn);
+    expect(computeNextFocusTarget(focusables, outsideBtn, container, true)).toBe(monographBtn);
+    // Dynamic list change (e.g., expanded details or removed secondary action) uses live last item
+    expect(computeNextFocusTarget([closeBtn, careerBtn], closeBtn, container, true)).toBe(careerBtn);
+    // Empty focusables falls back to container
+    expect(computeNextFocusTarget([], outsideBtn, container, false)).toBe(container);
   });
 });

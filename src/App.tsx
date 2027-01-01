@@ -435,7 +435,12 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
     setHasBirthdayAddon(billing.grants.some(g => g.endsWith('_birthday')));
     if (route !== '/compare-cities' && tier && canReadBirth && !openedPurchase.current && (draft || billing.receiptStatus === 'confirmed')) {
       openedPurchase.current = true;
+      setAiDossierOpen(false);
       setUnlockModalOpen(false);
+      setPosterModalOpen(false);
+      setGroupTripModalOpen(false);
+      setEditPopoverOpen(false);
+      setBirthdayPanelOpen(false);
       setMonographInitialChapter(0);
       setMonographOpen(true);
     }
@@ -603,6 +608,12 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
           }
           setAtlasMode('studio');
           setArrivalMounted(false);
+          setAiDossierOpen(false);
+          setMonographOpen(false);
+          setUnlockModalOpen(false);
+          setPosterModalOpen(false);
+          setEditPopoverOpen(false);
+          setBirthdayPanelOpen(false);
           setGroupTripModalOpen(true);
           setImportedSyncNotice(
             `Loaded ${tripPayload.p.length}-traveler group trip locally from your invite link.`,
@@ -1289,17 +1300,51 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
     setBirthInput(next);
   };
 
+  const closeAllModals = useCallback(() => {
+    setAiDossierOpen(false);
+    setMonographOpen(false);
+    setUnlockModalOpen(false);
+    setPosterModalOpen(false);
+    setGroupTripModalOpen(false);
+    setEditPopoverOpen(false);
+    setBirthdayPanelOpen(false);
+  }, []);
+
+  const handleOpenAiDossier = useCallback(() => {
+    closeAllModals();
+    setAiDossierOpen(true);
+  }, [closeAllModals]);
+
+  const handleCloseAiDossier = useCallback(() => {
+    setAiDossierOpen(false);
+  }, []);
+
+  const handleCloseMonograph = useCallback(() => {
+    setMonographOpen(false);
+  }, []);
+
+  const handleOpenGroupTrip = useCallback(() => {
+    closeAllModals();
+    setGroupTripModalOpen(true);
+  }, [closeAllModals]);
+
   const handleOpenMonograph = useCallback((chapter = 1) => {
     if (billing.access.length && !canReadBirth) {
+      closeAllModals();
       setAtlasMode('arrival');
       setImportedSyncNotice('Enter a valid date, time and birthplace to read your purchased edition.');
       window.scrollTo({top:0});
       return;
     }
+    closeAllModals();
     setMonographInitialChapter(chapter);
     setMonographOpen(true);
     playLensSwitch();
-  }, [canReadBirth, billing.access.length]);
+  }, [canReadBirth, billing.access.length, closeAllModals]);
+
+  const handleOpenFullMonographFromAiDossier = useCallback(() => {
+    handleOpenMonograph(1);
+  }, [handleOpenMonograph]);
 
   const handleRequestUnlock = useCallback((tier?: DossierTierId) => {
     if (tier && billing.access.includes(tier)) {
@@ -1307,9 +1352,9 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
       return;
     }
     if (tier) setUnlockInitialTier(tier);
-    setMonographOpen(false);
+    closeAllModals();
     setUnlockModalOpen(true);
-  }, [billing.access, handleOpenMonograph]);
+  }, [billing.access, handleOpenMonograph, closeAllModals]);
 
   const handleDemoUnlockWithTier = useCallback(
     (tier: DossierTierId, birthdayAddon: boolean) => {
@@ -1323,12 +1368,12 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
         unlockedAtIso: new Date().toISOString(),
         source: 'preview',
       });
-      setUnlockModalOpen(false);
+      closeAllModals();
       setMonographInitialChapter(0);
       setMonographOpen(true);
       playRevealChord();
     },
-    [],
+    [closeAllModals],
   );
 
   const handleSelectIntent = (intent: ChapterIntentId) => {
@@ -1723,11 +1768,12 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
 
   const handleOpenPoster = useCallback(
     (edition?: PosterEdition, cityId?: string | null) => {
+      closeAllModals();
       setPosterInitialEdition(edition ?? 'nocturne');
       setPosterInitialCityId(cityId ?? activePlaceCity?.id ?? null);
       setPosterModalOpen(true);
     },
-    [activePlaceCity?.id],
+    [activePlaceCity?.id, closeAllModals],
   );
 
   const handleOpenBoardingPass = useCallback(
@@ -1760,8 +1806,8 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   const handleOpenUnlock = useCallback(() => {
     const tier = isTogetherTabActive ? (companions.length > 1 ? 'circle' : 'couples') : 'personal';
     if (billing.access.includes(tier)) handleOpenMonograph(1);
-    else { setUnlockInitialTier(tier); setUnlockModalOpen(true); }
-  }, [billing.access, handleOpenMonograph, isTogetherTabActive, companions.length]);
+    else { closeAllModals(); setUnlockInitialTier(tier); setUnlockModalOpen(true); }
+  }, [billing.access, handleOpenMonograph, isTogetherTabActive, companions.length, closeAllModals]);
   const handleOpenSampleReport = useCallback(() => navigate('/sample-report'), [navigate]);
 
   const handleChangeCompareA = useCallback((city: CityLocation) => setCompareCityAId(city.id), []);
@@ -1874,7 +1920,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
         onToggleEditPopover={() => setEditPopoverOpen((prev) => !prev)}
       />
 
-      {route === '/' && !monographOpen && !unlockModalOpen && !groupTripModalOpen && !posterModalOpen && (
+      {route === '/' && !aiDossierOpen && !monographOpen && !unlockModalOpen && !groupTripModalOpen && !posterModalOpen && (
         billing.returning || billing.receiptStatus === 'unknown' || billing.phase === 'failed' || (billing.access.length > 0 && !inStudio)
       ) && (
         <aside
@@ -2270,9 +2316,9 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
                 activeRelocatedDiff={activeRelocatedDiff}
                 initialPastCityPrompt={initialPastCityPrompt}
                 onOpenMonograph={handleOpenMonograph}
-                onOpenAiDossier={() => setAiDossierOpen(true)}
+                onOpenAiDossier={handleOpenAiDossier}
                 onOpenBirthdayMap={() => setBirthdayPanelOpen((v) => !v)}
-                onOpenGroupTrip={() => setGroupTripModalOpen(true)}
+                onOpenGroupTrip={handleOpenGroupTrip}
               />
               </main>
             </Suspense>
@@ -2549,10 +2595,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
               setUnlockModalOpen(false);
               handleOpenMonograph(1);
             }}
-            onOpenGiftLink={() => {
-              setUnlockModalOpen(false);
-              setGroupTripModalOpen(true);
-            }}
+            onOpenGiftLink={handleOpenGroupTrip}
             initialTier={unlockInitialTier}
             unlockedTier={unlockedTier}
             isDemoUnlocked={isDemoUnlocked}
@@ -2593,7 +2636,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
                 else setEditPopoverOpen(true);
               },
             } : undefined}
-            onClose={() => setMonographOpen(false)}
+            onClose={handleCloseMonograph}
             initialChapter={monographInitialChapter}
             chartLabel={readerProfile?.label || readerProfile?.birthInput.city || activeChartLabel}
             birthInput={effectiveBirthInput}
@@ -2654,15 +2697,15 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
             return (
               <AiRelocationDossierModal
                 open={aiDossierOpen}
-                onClose={() => setAiDossierOpen(false)}
+                onClose={handleCloseAiDossier}
                 payload={dossierPayload}
                 contextLabel={
                   isPersonalSky
                     ? 'Your Current Observatory Chart'
                     : `Documented Archive · ${activeChartLabel}`
                 }
-                onChangeFocus={(nextFocus) => setFocusDim(nextFocus)}
-                onOpenFullMonograph={() => handleOpenMonograph(1)}
+                onChangeFocus={setFocusDim}
+                onOpenFullMonograph={handleOpenFullMonographFromAiDossier}
               />
             );
           })()}

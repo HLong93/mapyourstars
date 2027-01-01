@@ -16,6 +16,7 @@ import {
   type DossierFocus,
   type SanitizedAiDossierInput,
 } from '../lib/aiDossier';
+import { useModalDialog } from '../lib/useModalDialog';
 import '../styles/monograph.css';
 
 const DOSSIER_FOCUS_OPTIONS: readonly { id: DossierFocus; label: string }[] = [
@@ -460,27 +461,24 @@ export function AiRelocationDossierModal({
   onChangeFocus,
   onOpenFullMonograph,
 }: AiRelocationDossierModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const skipFocusRestoreRef = useRef(false);
 
-  useEffect(() => {
-    if (!open) return;
-    const prevFocus = document.activeElement as HTMLElement | null;
-    closeBtnRef.current?.focus();
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      prevFocus?.focus?.();
-    };
-  }, [open, onClose]);
+  useModalDialog({
+    open,
+    dialogRef,
+    initialFocusRef: closeBtnRef,
+    onClose,
+    skipFocusRestoreRef,
+  });
 
   if (!open) return null;
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="monograph-backdrop ai-dossier-modal-backdrop"
       role="dialog"
       aria-modal="true"
@@ -519,6 +517,7 @@ export function AiRelocationDossierModal({
             onSecondaryAction={
               onOpenFullMonograph
                 ? () => {
+                    skipFocusRestoreRef.current = true;
                     onClose();
                     onOpenFullMonograph();
                   }

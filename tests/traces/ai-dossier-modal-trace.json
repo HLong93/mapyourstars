@@ -1,0 +1,909 @@
+{
+  "origin": "http://127.0.0.1:18790",
+  "viewports": {
+    "1440x900": {
+      "metrics": {
+        "viewport": "1440x900",
+        "focus_escapes": 0,
+        "max_active_dialogs": 1,
+        "career_focus_steals": 0,
+        "async_focus_steals": 0,
+        "forward_wrap_ok": true,
+        "backward_wrap_ok": true,
+        "dynamic_details_wrap_ok": true,
+        "background_isolated_while_open": true,
+        "background_pointer_blocked": true,
+        "escape_closed_only_current": true,
+        "escape_restored_launcher": true,
+        "background_restored_after_close": true,
+        "explicit_switch_single_modal": true,
+        "print_media_ok": true,
+        "embedded_sample_ok": true,
+        "page_errors": []
+      },
+      "trace": [
+        {
+          "step": "open_ai_dossier_modal",
+          "activeTag": "button",
+          "activeText": "Close",
+          "activeAriaLabel": "Close relocation dossier preview",
+          "activeAriaPressed": null,
+          "activeClass": "monograph-btn monograph-btn--ghost monograph-toolbar__close",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "shift_tab_from_close",
+          "activeTag": "button",
+          "activeText": "Inspect full 30-page monograph",
+          "activeAriaLabel": null,
+          "activeAriaPressed": null,
+          "activeClass": "monograph-btn monograph-btn--gold",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "tab_from_last_wraps_to_close",
+          "activeTag": "button",
+          "activeText": "Close",
+          "activeAriaLabel": "Close relocation dossier preview",
+          "activeAriaPressed": null,
+          "activeClass": "monograph-btn monograph-btn--ghost monograph-toolbar__close",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "tab_with_expanded_details_1",
+          "activeTag": "pre",
+          "activeText": "{ \"focus\": \"Overall\", \"subjectStyle\": \"sample\", \"signature\": { \"dominantPlanet\":",
+          "activeAriaLabel": null,
+          "activeAriaPressed": null,
+          "activeClass": "ai-dossier-privacy-details__json",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "tab_with_expanded_details_2",
+          "activeTag": "button",
+          "activeText": "Inspect full 30-page monograph",
+          "activeAriaLabel": null,
+          "activeAriaPressed": null,
+          "activeClass": "monograph-btn monograph-btn--gold",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "tab_with_expanded_details_3",
+          "activeTag": "button",
+          "activeText": "Close",
+          "activeAriaLabel": "Close relocation dossier preview",
+          "activeAriaPressed": null,
+          "activeClass": "monograph-btn monograph-btn--ghost monograph-toolbar__close",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "focused_career_lens",
+          "activeTag": "button",
+          "activeText": "Career & Calling",
+          "activeAriaLabel": null,
+          "activeAriaPressed": "false",
+          "activeClass": "ai-dossier-pill ",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "after_career_keyboard_activate",
+          "activeTag": "button",
+          "activeText": "Career & Calling",
+          "activeAriaLabel": null,
+          "activeAriaPressed": "true",
+          "activeClass": "ai-dossier-pill ai-dossier-pill--active",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "after_async_live_synthesis",
+          "activeTag": "button",
+          "activeText": "Love & Belonging",
+          "activeAriaLabel": null,
+          "activeAriaPressed": "false",
+          "activeClass": "ai-dossier-pill ",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "after_background_area_pointer_tap",
+          "activeTag": "div",
+          "activeText": "3-City Personalized Relocation Dossier FREE EDITORIAL PREVIEW Close Deterministi",
+          "activeAriaLabel": null,
+          "activeAriaPressed": null,
+          "activeClass": "monograph-backdrop ai-dossier-modal-backdrop",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden",
+          "pointer_check": {
+            "points": [
+              {
+                "target": "bg_read_ch1",
+                "hitInModal": true
+              },
+              {
+                "target": "topbar",
+                "hitInModal": true
+              }
+            ],
+            "allHitModal": true
+          }
+        },
+        {
+          "step": "after_escape_close",
+          "activeTag": "button",
+          "activeText": "Preview 3-City Editorial Dossier",
+          "activeAriaLabel": null,
+          "activeAriaPressed": null,
+          "activeClass": "btn btn--brass btn--full",
+          "inAiModal": false,
+          "inMonographModal": false,
+          "modalDialogCount": 0,
+          "visibleDialogCount": 0,
+          "modalDialogs": [],
+          "visibleDialogs": [],
+          "backgroundIsolated": false,
+          "backgroundRestored": true,
+          "bodyOverflow": ""
+        },
+        {
+          "step": "after_explicit_switch_to_monograph",
+          "activeTag": "button",
+          "activeText": "Close",
+          "activeAriaLabel": "Close monograph reader",
+          "activeAriaPressed": null,
+          "activeClass": "monograph-btn monograph-btn--ghost monograph-toolbar__close",
+          "inAiModal": false,
+          "inMonographModal": true,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop",
+              "ariaLabel": "Celestial Monograph for Taylor Swift"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "Celestial Monograph for Taylor Swift"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "monograph_shift_tab_contained",
+          "activeTag": "button",
+          "activeText": "Print / Save as PDF",
+          "activeAriaLabel": null,
+          "activeAriaPressed": null,
+          "activeClass": "monograph-btn monograph-toolbar__print monograph-btn--ghost",
+          "inAiModal": false,
+          "inMonographModal": true,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop",
+              "ariaLabel": "Celestial Monograph for Taylor Swift"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "Celestial Monograph for Taylor Swift"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "after_monograph_escape",
+          "activeTag": "body",
+          "activeText": "MapYourStars Taylor Swift · Dec 13, 1989 Lines Archive Guide Sample Method Help ",
+          "activeAriaLabel": null,
+          "activeAriaPressed": null,
+          "activeClass": "",
+          "inAiModal": false,
+          "inMonographModal": false,
+          "modalDialogCount": 0,
+          "visibleDialogCount": 0,
+          "modalDialogs": [],
+          "visibleDialogs": [],
+          "backgroundIsolated": false,
+          "backgroundRestored": true,
+          "bodyOverflow": ""
+        },
+        {
+          "step": "print_media_check",
+          "activeTag": "button",
+          "activeText": "Preview 3-City Editorial Dossier",
+          "activeAriaLabel": null,
+          "activeAriaPressed": null,
+          "activeClass": "btn btn--brass btn--full",
+          "inAiModal": false,
+          "inMonographModal": false,
+          "modalDialogCount": 0,
+          "visibleDialogCount": 0,
+          "modalDialogs": [],
+          "visibleDialogs": [],
+          "backgroundIsolated": false,
+          "backgroundRestored": true,
+          "bodyOverflow": "",
+          "print_state": {
+            "modalVisible": true,
+            "toolbarHidden": true,
+            "studioHidden": true,
+            "visibleChapters": 3
+          }
+        },
+        {
+          "step": "embedded_sample_report_check",
+          "activeTag": "button",
+          "activeText": "Career & Calling",
+          "activeAriaLabel": null,
+          "activeAriaPressed": "true",
+          "activeClass": "ai-dossier-pill ai-dossier-pill--active",
+          "inAiModal": false,
+          "inMonographModal": false,
+          "modalDialogCount": 0,
+          "visibleDialogCount": 0,
+          "modalDialogs": [],
+          "visibleDialogs": [],
+          "backgroundIsolated": false,
+          "backgroundRestored": true,
+          "bodyOverflow": "",
+          "sample_state": {
+            "dialogs": 0,
+            "anyInert": 0,
+            "activeText": "Career & Calling",
+            "activePressed": "true"
+          }
+        }
+      ]
+    },
+    "390x844": {
+      "metrics": {
+        "viewport": "390x844",
+        "focus_escapes": 0,
+        "max_active_dialogs": 1,
+        "career_focus_steals": 0,
+        "async_focus_steals": 0,
+        "forward_wrap_ok": true,
+        "backward_wrap_ok": true,
+        "dynamic_details_wrap_ok": true,
+        "background_isolated_while_open": true,
+        "background_pointer_blocked": true,
+        "escape_closed_only_current": true,
+        "escape_restored_launcher": true,
+        "background_restored_after_close": true,
+        "explicit_switch_single_modal": true,
+        "print_media_ok": true,
+        "embedded_sample_ok": true,
+        "page_errors": []
+      },
+      "trace": [
+        {
+          "step": "open_ai_dossier_modal",
+          "activeTag": "button",
+          "activeText": "Close",
+          "activeAriaLabel": "Close relocation dossier preview",
+          "activeAriaPressed": null,
+          "activeClass": "monograph-btn monograph-btn--ghost monograph-toolbar__close",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "shift_tab_from_close",
+          "activeTag": "button",
+          "activeText": "Inspect full 30-page monograph",
+          "activeAriaLabel": null,
+          "activeAriaPressed": null,
+          "activeClass": "monograph-btn monograph-btn--gold",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "tab_from_last_wraps_to_close",
+          "activeTag": "button",
+          "activeText": "Close",
+          "activeAriaLabel": "Close relocation dossier preview",
+          "activeAriaPressed": null,
+          "activeClass": "monograph-btn monograph-btn--ghost monograph-toolbar__close",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "tab_with_expanded_details_1",
+          "activeTag": "pre",
+          "activeText": "{ \"focus\": \"Overall\", \"subjectStyle\": \"sample\", \"signature\": { \"dominantPlanet\":",
+          "activeAriaLabel": null,
+          "activeAriaPressed": null,
+          "activeClass": "ai-dossier-privacy-details__json",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "tab_with_expanded_details_2",
+          "activeTag": "button",
+          "activeText": "Inspect full 30-page monograph",
+          "activeAriaLabel": null,
+          "activeAriaPressed": null,
+          "activeClass": "monograph-btn monograph-btn--gold",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "tab_with_expanded_details_3",
+          "activeTag": "button",
+          "activeText": "Close",
+          "activeAriaLabel": "Close relocation dossier preview",
+          "activeAriaPressed": null,
+          "activeClass": "monograph-btn monograph-btn--ghost monograph-toolbar__close",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "focused_career_lens",
+          "activeTag": "button",
+          "activeText": "Career & Calling",
+          "activeAriaLabel": null,
+          "activeAriaPressed": "false",
+          "activeClass": "ai-dossier-pill ",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "after_career_keyboard_activate",
+          "activeTag": "button",
+          "activeText": "Career & Calling",
+          "activeAriaLabel": null,
+          "activeAriaPressed": "true",
+          "activeClass": "ai-dossier-pill ai-dossier-pill--active",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "after_async_live_synthesis",
+          "activeTag": "button",
+          "activeText": "Love & Belonging",
+          "activeAriaLabel": null,
+          "activeAriaPressed": "false",
+          "activeClass": "ai-dossier-pill ",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "after_background_area_pointer_tap",
+          "activeTag": "div",
+          "activeText": "3-City Personalized Relocation Dossier Close Deterministic Observatory Edition D",
+          "activeAriaLabel": null,
+          "activeAriaPressed": null,
+          "activeClass": "monograph-backdrop ai-dossier-modal-backdrop",
+          "inAiModal": true,
+          "inMonographModal": false,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop ai-dossier-modal-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "studio-ai-dossier-heading"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden",
+          "pointer_check": {
+            "points": [
+              {
+                "target": "bg_read_ch1",
+                "hitInModal": true
+              },
+              {
+                "target": "topbar",
+                "hitInModal": true
+              }
+            ],
+            "allHitModal": true
+          }
+        },
+        {
+          "step": "after_escape_close",
+          "activeTag": "button",
+          "activeText": "Preview 3-City Editorial Dossier",
+          "activeAriaLabel": null,
+          "activeAriaPressed": null,
+          "activeClass": "btn btn--brass btn--full",
+          "inAiModal": false,
+          "inMonographModal": false,
+          "modalDialogCount": 0,
+          "visibleDialogCount": 0,
+          "modalDialogs": [],
+          "visibleDialogs": [],
+          "backgroundIsolated": false,
+          "backgroundRestored": true,
+          "bodyOverflow": ""
+        },
+        {
+          "step": "after_explicit_switch_to_monograph",
+          "activeTag": "button",
+          "activeText": "Close",
+          "activeAriaLabel": "Close monograph reader",
+          "activeAriaPressed": null,
+          "activeClass": "monograph-btn monograph-btn--ghost monograph-toolbar__close",
+          "inAiModal": false,
+          "inMonographModal": true,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop",
+              "ariaLabel": "Celestial Monograph for Taylor Swift"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "Celestial Monograph for Taylor Swift"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "monograph_shift_tab_contained",
+          "activeTag": "button",
+          "activeText": "Print / Save as PDF",
+          "activeAriaLabel": null,
+          "activeAriaPressed": null,
+          "activeClass": "monograph-btn monograph-toolbar__print monograph-btn--ghost",
+          "inAiModal": false,
+          "inMonographModal": true,
+          "modalDialogCount": 1,
+          "visibleDialogCount": 1,
+          "modalDialogs": [
+            {
+              "className": "monograph-backdrop",
+              "ariaLabel": "Celestial Monograph for Taylor Swift"
+            }
+          ],
+          "visibleDialogs": [
+            {
+              "className": "monograph-backdrop",
+              "ariaModal": "true",
+              "ariaLabel": "Celestial Monograph for Taylor Swift"
+            }
+          ],
+          "backgroundIsolated": true,
+          "backgroundRestored": false,
+          "bodyOverflow": "hidden"
+        },
+        {
+          "step": "after_monograph_escape",
+          "activeTag": "body",
+          "activeText": "Taylor Swift Share Sign in Best Fit Love Career Abundance Peace All 48 Destinies",
+          "activeAriaLabel": null,
+          "activeAriaPressed": null,
+          "activeClass": "",
+          "inAiModal": false,
+          "inMonographModal": false,
+          "modalDialogCount": 0,
+          "visibleDialogCount": 0,
+          "modalDialogs": [],
+          "visibleDialogs": [],
+          "backgroundIsolated": false,
+          "backgroundRestored": true,
+          "bodyOverflow": ""
+        },
+        {
+          "step": "print_media_check",
+          "activeTag": "button",
+          "activeText": "Preview 3-City Editorial Dossier",
+          "activeAriaLabel": null,
+          "activeAriaPressed": null,
+          "activeClass": "btn btn--brass btn--full",
+          "inAiModal": false,
+          "inMonographModal": false,
+          "modalDialogCount": 0,
+          "visibleDialogCount": 0,
+          "modalDialogs": [],
+          "visibleDialogs": [],
+          "backgroundIsolated": false,
+          "backgroundRestored": true,
+          "bodyOverflow": "",
+          "print_state": {
+            "modalVisible": true,
+            "toolbarHidden": true,
+            "studioHidden": true,
+            "visibleChapters": 3
+          }
+        },
+        {
+          "step": "embedded_sample_report_check",
+          "activeTag": "button",
+          "activeText": "Career & Calling",
+          "activeAriaLabel": null,
+          "activeAriaPressed": "true",
+          "activeClass": "ai-dossier-pill ai-dossier-pill--active",
+          "inAiModal": false,
+          "inMonographModal": false,
+          "modalDialogCount": 0,
+          "visibleDialogCount": 0,
+          "modalDialogs": [],
+          "visibleDialogs": [],
+          "backgroundIsolated": false,
+          "backgroundRestored": true,
+          "bodyOverflow": "",
+          "sample_state": {
+            "dialogs": 0,
+            "anyInert": 0,
+            "activeText": "Career & Calling",
+            "activePressed": "true"
+          }
+        }
+      ]
+    }
+  }
+}

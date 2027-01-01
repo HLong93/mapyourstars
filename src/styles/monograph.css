@@ -46,6 +46,7 @@
   z-index: 95;
   display: flex;
   flex-direction: column;
+  overscroll-behavior: contain;
   background: var(--mg-desk-radial);
   color: var(--mg-ink);
   font-family: var(--font-serif, 'EB Garamond', Georgia, 'Times New Roman', serif);
@@ -319,6 +320,7 @@
   flex: 1 1 auto;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   padding: 36px 20px 84px;
   scroll-behavior: smooth;
 }
