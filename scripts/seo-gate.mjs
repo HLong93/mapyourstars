@@ -11,6 +11,7 @@ const port = process.env.SEO_PORT || '8788';
 assert.match(port, /^\d{1,5}$/);
 const preview = `http://127.0.0.1:${port}`;
 const comparison = '/vs-astro-com/';
+const anglesExplained = '/astrocartography-angles-explained/';
 const cityGuides = new Map(['new-york', 'london', 'tokyo', 'los-angeles', 'paris', 'miami', 'singapore', 'sydney', 'barcelona', 'dubai'].map(id => [`/cities/${id}/`, id]));
 const scenarios = new Map([
   ['/astrocartography-for-career/', 'Sun&angle=MC'],
@@ -35,7 +36,7 @@ const required = [
   ...['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune',
     'pluto', 'chiron', 'north-node'].map(name => `/lines/${name}-line/`),
   ...['taylor-swift', 'albert-einstein', 'princess-diana', 'frida-kahlo'].map(name => `/celebrities/${name}/`),
-  comparison, ...cityGuides.keys(), ...angleGuides.keys(), ...scenarios.keys(),
+  comparison, anglesExplained, ...cityGuides.keys(), ...angleGuides.keys(), ...scenarios.keys(),
 ];
 
 async function get(path, status, type) {
@@ -226,6 +227,16 @@ function checkPage(html, path, paths) {
     assert.equal(find(main, 'td').filter(cell => /^\d+ km$/.test(text(cell))).length, 4);
     for (const other of angleGuides.keys()) if (other !== path) one(main, 'a', 'href', other);
   }
+  if (path === anglesExplained) {
+    assert.equal(schemas.get('Article')?.headline, h1);
+    assert.equal(schemas.get('BreadcrumbList')?.itemListElement.at(-1).item, site + path);
+    const faqs = schemas.get('FAQPage')?.mainEntity;
+    assert.equal(faqs?.length, 6, 'expected six FAQs on angles explained guide');
+    const copy = text(main);
+    assert.ok(faqs.every(q => copy.includes(q.name) && copy.includes(q.acceptedAnswer.text)), 'hidden FAQ on angles explained');
+    assert.ok(find(main, 'a', 'href', '/?planet=Sun&angle=MC').length >= 1, 'missing Sun MC 3D link');
+    assert.ok(find(main, 'a', 'href', '/?mode=ai-dossier').length >= 1, 'missing AI dossier link');
+  }
   if (path === comparison) {
     assert.equal(schemas.get('Article')?.headline, h1);
     const faqs = schemas.get('FAQPage')?.mainEntity;
@@ -258,7 +269,7 @@ async function run() {
   const links = [...llms.matchAll(/\]\(([^)]+)\)/g)].map(m => m[1]);
   const policies = ['/terms/', '/privacy/'];
   const allowed = new Set([...paths, ...policies].map(path => site + path));
-  for (const path of ['/', comparison, '/methodology/', '/sample-report/', ...policies, ...cityGuides.keys(), ...angleGuides.keys(), ...scenarios.keys()]) {
+  for (const path of ['/', comparison, anglesExplained, '/methodology/', '/sample-report/', ...policies, ...cityGuides.keys(), ...angleGuides.keys(), ...scenarios.keys()]) {
     assert.ok(links.includes(site + path), `llms.txt missing ${path}`);
   }
   for (const link of links) assert.ok(allowed.has(link), 'non-canonical llms.txt link');

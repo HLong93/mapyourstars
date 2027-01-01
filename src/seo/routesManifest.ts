@@ -5,6 +5,14 @@ import { CITY_GUIDES, type CityGuide } from '../data/cityGuides';
 import { SCENARIO_ROUTES, type ScenarioRoute } from '../data/scenarioRoutes';
 import { SCENARIO_GUIDES } from '../data/scenarioGuides';
 import { ANGLE_GUIDES } from '../data/angleGuides';
+import {
+  ANGLES_EXPLAINED_DESCRIPTION,
+  ANGLES_EXPLAINED_FAQS,
+  ANGLES_EXPLAINED_HEADLINE,
+  ANGLES_EXPLAINED_LASTMOD,
+  ANGLES_EXPLAINED_PATH,
+  ANGLES_EXPLAINED_TITLE,
+} from '../data/anglesExplained';
 import { CELEBRITY_PRESETS } from '../data/celebrityPresets';
 import { CITY_PAIRS, type CityPairSlug } from '../data/cityPairs';
 import { PLANET_COLORS } from '../data/interpretations';
@@ -60,6 +68,7 @@ export type RouteKind =
   | 'celebrities-hub'
   | 'celebrity-story'
   | 'how-to-read'
+  | 'angles-explained'
   | 'comparison'
   | 'sample-report'
   | 'methodology'
@@ -1250,6 +1259,31 @@ const EVERGREEN_ROUTES: RouteMeta[] = [
         '/how-to-read-astrocartography-map/',
         GUIDE_MODIFIED,
       ),
+    ],
+  },
+  {
+    path: ANGLES_EXPLAINED_PATH,
+    kind: 'angles-explained',
+    title: ANGLES_EXPLAINED_TITLE,
+    description: ANGLES_EXPLAINED_DESCRIPTION,
+    canonical: pageUrl(ANGLES_EXPLAINED_PATH),
+    ogType: 'article',
+    changefreq: 'monthly',
+    priority: '0.85',
+    lastmod: ANGLES_EXPLAINED_LASTMOD,
+    jsonLd: [
+      buildBreadcrumb([
+        { name: 'Home', path: '/' },
+        { name: 'Planetary lines', path: '/lines/' },
+        { name: 'Angles explained', path: `${ANGLES_EXPLAINED_PATH}/` },
+      ]),
+      buildArticleSchema(
+        ANGLES_EXPLAINED_HEADLINE,
+        ANGLES_EXPLAINED_DESCRIPTION,
+        `${ANGLES_EXPLAINED_PATH}/`,
+        ANGLES_EXPLAINED_LASTMOD,
+      ),
+      buildFaqSchema(ANGLES_EXPLAINED_FAQS),
     ],
   },
   {

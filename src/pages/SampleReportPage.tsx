@@ -581,6 +581,13 @@ export function SampleReportPage(props: SampleReportPageProps) {
             onSecondaryAction={() => handleEditorialRoute('/', props)}
             secondaryActionLabel="Compose My Own 3-City Dossier Free"
           />
+          <p className="no-print" style={{ margin: '12px 0 24px', fontSize: '0.92rem', opacity: 0.88 }}>
+            New to AC, DC, MC, and IC labels in the comparison?{' '}
+            <a href="/astrocartography-angles-explained/" style={{ color: 'inherit', textDecoration: 'underline' }}>
+              Read Astrocartography Angles Explained
+            </a>{' '}
+            for kilometer examples and horizon vs. meridian geometry.
+          </p>
 
           {/* ==============================================================
               CHAPTER III — CRUCIBLE ZONES & PERSONAL 2026–2027 TRANSIT EXCERPT
@@ -1049,6 +1056,7 @@ export function SampleReportPage(props: SampleReportPageProps) {
             >
               Reading Guide
             </a>
+            <a href="/astrocartography-angles-explained/">Angles Explained</a>
             <a href="/methodology/" onClick={(e) => handleEditorialRoute('/methodology', props, e)}>
               Methodology
             </a>

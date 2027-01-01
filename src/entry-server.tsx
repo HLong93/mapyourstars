@@ -15,6 +15,7 @@ import {
   type RouteMeta,
 } from './seo/routesManifest';
 import { EDITORIAL_THEME_CSS, HowToReadPage } from './pages/HowToReadPage';
+import { AnglesExplainedPage } from './pages/AnglesExplainedPage';
 import { SampleReportPage } from './pages/SampleReportPage';
 import { DigitalNomadsPage, HelpPage } from './pages/ReadingPages';
 import { MethodologyPage } from './pages/MethodologyPage';
@@ -356,6 +357,7 @@ function SsrHomeArrival() {
         <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
           <a href="/lines">Lines</a>
           <a href="/how-to-read-astrocartography-map">Guide</a>
+          <a href="/astrocartography-angles-explained/">Angles Explained</a>
           <a href="/celebrities">Celebrities</a>
           <a href="/sample-report">Sample Report</a>
           <a href="/methodology">Methodology</a>
@@ -392,6 +394,8 @@ function renderRouteComponent(meta: RouteMeta) {
       return <CelebrityStoryPage celebrityId={meta.celebrityId} theme="nocturne" />;
     case 'how-to-read':
       return <HowToReadPage theme="nocturne" />;
+    case 'angles-explained':
+      return <AnglesExplainedPage theme="nocturne" />;
     case 'sample-report':
       return <SampleReportPage theme="nocturne" />;
     case 'help':

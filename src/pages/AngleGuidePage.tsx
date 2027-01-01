@@ -66,6 +66,7 @@ export default function AngleGuidePage({ guide, theme }: { guide: AngleRoute } &
             <a href={parent}>Compare all four {planet} angles</a>
           </section>
           <nav className="mys-mono-nav" aria-label="Other angle guides">
+            <a href="/astrocartography-angles-explained/">All four angles explained (AC, DC, MC, IC)</a>
             {ANGLE_ROUTES.filter(other => other.path !== path).map(other => (
               <a key={other.path} href={`${other.path}/`}>{other.planet} {other.angle} line</a>
             ))}
