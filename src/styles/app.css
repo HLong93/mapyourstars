@@ -150,6 +150,32 @@ a:focus-visible {
   height: 100%;
 }
 
+.arrival-globe-backdrop__orb {
+  position: absolute;
+  left: 66%;
+  top: 52%;
+  width: min(74vmin, 560px);
+  height: min(74vmin, 560px);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.arrival-globe-backdrop__svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@media (max-width: 1023px) {
+  .arrival-globe-backdrop__orb {
+    left: 50%;
+    top: 162px;
+    width: 248px;
+    height: 248px;
+  }
+}
+
 /* Whisper-Quiet 58px Glass TopBar */
 .topbar {
   position: sticky;

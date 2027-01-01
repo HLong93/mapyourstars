@@ -96,6 +96,9 @@ export default defineConfig(({ isSsrBuild }) => ({
           if (normalizedId.includes('src/data/birthplaces.json')) {
             return 'birthplaces';
           }
+          if (normalizedId.includes('src/data/relocationCities.json')) {
+            return 'relocation-cities';
+          }
           if (normalizedId.includes('src/data/worldLand.json')) {
             return 'world-land';
           }

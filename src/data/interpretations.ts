@@ -13,8 +13,10 @@ import {
   type LifeLensPreset,
 } from './lenses';
 
-export { LIFE_LENS_PRESETS };
-export type { ChapterIntentId, LifeLensId, LifeLensPreset };
+import { PLANET_COLORS, type PlanetPaletteEntry } from './planetPalettes';
+
+export { LIFE_LENS_PRESETS, PLANET_COLORS };
+export type { ChapterIntentId, LifeLensId, LifeLensPreset, PlanetPaletteEntry };
 
 export interface RelocatedShiftNarrative {
   headline: string;
@@ -47,24 +49,6 @@ export interface LineInterpretation {
   bestFor: Dimension[];
 }
 
-export interface PlanetPaletteEntry {
-  planet: Planet;
-  /** Desaturated classical mineral hex color suited to dark observatory maps */
-  color: string;
-  /** Muted tint for badges, legends, and subtle highlights */
-  tint: string;
-  /** Mineral pigment name for editorial tooltips */
-  pigment: string;
-  /** Astronomical Unicode glyph */
-  glyph: string;
-  /** Concise symbolic motif */
-  motif: string;
-  /** Human-readable display label (e.g. 'North Node') */
-  label: string;
-  /** Editorial archetype subtitle */
-  archetype: string;
-}
-
 export interface AngleStyleEntry {
   angle: Angle;
   label: string;
@@ -95,133 +79,6 @@ export const PLANET_ORDER: readonly Planet[] = [
 ] as const;
 
 export const ANGLE_ORDER: readonly Angle[] = ['MC', 'IC', 'ASC', 'DSC'] as const;
-
-/**
- * Classical desaturated mineral palette designed for dark slate observatory maps.
- * Intentionally avoids harsh neon hues so overlapping lines remain legible and serene.
- */
-export const PLANET_COLORS: Record<Planet, PlanetPaletteEntry> = {
-  Sun: {
-    planet: 'Sun',
-    color: '#D4A857',
-    tint: 'rgba(212, 168, 87, 0.16)',
-    pigment: 'Antique Ochre Gold',
-    glyph: '☉',
-    motif: 'Vitality & visibility',
-    label: 'Sun',
-    archetype: 'Vitality & Unmistakable Presence',
-  },
-  Moon: {
-    planet: 'Moon',
-    color: '#C9CDD4',
-    tint: 'rgba(201, 205, 212, 0.14)',
-    pigment: 'Pearl Silver',
-    glyph: '☽',
-    motif: 'Belonging & pulse',
-    label: 'Moon',
-    archetype: 'Belonging & Emotional Rhythm',
-  },
-  Mercury: {
-    planet: 'Mercury',
-    color: '#7FB2B8',
-    tint: 'rgba(127, 178, 184, 0.15)',
-    pigment: 'Celadon Slate',
-    glyph: '☿',
-    motif: 'Voice & movement',
-    label: 'Mercury',
-    archetype: 'Voice, Wit & Live Exchange',
-  },
-  Venus: {
-    planet: 'Venus',
-    color: '#C98A95',
-    tint: 'rgba(201, 138, 149, 0.16)',
-    pigment: 'Dusty Rose Quartz',
-    glyph: '♀',
-    motif: 'Beauty & magnetism',
-    label: 'Venus',
-    archetype: 'Beauty, Ease & Magnetism',
-  },
-  Mars: {
-    planet: 'Mars',
-    color: '#B86A5E',
-    tint: 'rgba(184, 106, 94, 0.16)',
-    pigment: 'Burnt Terracotta',
-    glyph: '♂',
-    motif: 'Drive & nerve',
-    label: 'Mars',
-    archetype: 'Initiative, Nerve & Heat',
-  },
-  Jupiter: {
-    planet: 'Jupiter',
-    color: '#6E93B8',
-    tint: 'rgba(110, 147, 184, 0.16)',
-    pigment: 'Lapis Horizon',
-    glyph: '♃',
-    motif: 'Breadth & tailwind',
-    label: 'Jupiter',
-    archetype: 'Expansion, Luck & Open Sky',
-  },
-  Saturn: {
-    planet: 'Saturn',
-    color: '#8E939C',
-    tint: 'rgba(142, 147, 156, 0.15)',
-    pigment: 'Pewter Graphite',
-    glyph: '♄',
-    motif: 'Spine & endurance',
-    label: 'Saturn',
-    archetype: 'Spine, Mastery & Time',
-  },
-  Uranus: {
-    planet: 'Uranus',
-    color: '#6AA89E',
-    tint: 'rgba(106, 168, 158, 0.15)',
-    pigment: 'Oxidized Verdigris',
-    glyph: '♅',
-    motif: 'Originality & rupture',
-    label: 'Uranus',
-    archetype: 'Originality & Sudden Awakening',
-  },
-  Neptune: {
-    planet: 'Neptune',
-    color: '#8A86B5',
-    tint: 'rgba(138, 134, 181, 0.16)',
-    pigment: 'Twilight Amethyst',
-    glyph: '♆',
-    motif: 'Atmosphere & reverie',
-    label: 'Neptune',
-    archetype: 'Imagination, Fog & Wonder',
-  },
-  Pluto: {
-    planet: 'Pluto',
-    color: '#9B6E7B',
-    tint: 'rgba(155, 110, 123, 0.16)',
-    pigment: 'Aged Garnet',
-    glyph: '♇',
-    motif: 'Depth & alchemy',
-    label: 'Pluto',
-    archetype: 'Truth, Power & Shedding Skin',
-  },
-  Chiron: {
-    planet: 'Chiron',
-    color: '#D98C7A',
-    tint: 'rgba(217, 140, 122, 0.16)',
-    pigment: 'Warm Rose Copper',
-    glyph: '⚷',
-    motif: 'Honest repair',
-    label: 'Chiron',
-    archetype: 'Honest Repair & Earned Wisdom',
-  },
-  NorthNode: {
-    planet: 'NorthNode',
-    color: '#74C7B8',
-    tint: 'rgba(116, 199, 184, 0.16)',
-    pigment: 'Celestial Pearl Teal',
-    glyph: '☊',
-    motif: 'Calling & trajectory',
-    label: 'North Node',
-    archetype: 'Future Calling & Uncharted Pull',
-  },
-};
 
 /**
  * Angle stroke conventions separating vertical meridian lines (MC/IC)

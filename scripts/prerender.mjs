@@ -109,15 +109,9 @@ function injectRootHtml(templateHtml, appHtml) {
   return templateHtml.replace(rootRe, () => `<div id="root">${appHtml}</div>`);
 }
 
-// Start the two globe scripts at low priority on the home page only. Keep
-// image downloads behind the entry, React, astronomy and CSS on slow links.
+// Defer globe chunks off the initial mobile critical path; only keep the
+// high-priority stylesheet preload and main module script priority hint.
 function preloadGlobe(html) {
-  const files = fs.readdirSync(path.join(DIST_DIR, 'assets'));
-  const hints = ['CelestialGlobe', 'three-vendor'].map((name) => {
-    const file = files.find((f) => f.startsWith(name + '-') && f.endsWith('.js'));
-    if (!file) throw new Error('Missing globe chunk: ' + name);
-    return '<link rel="modulepreload" crossorigin href="/assets/' + file + '" fetchpriority="low">';
-  });
   // The static home page has its own inline styles. Fetch the interactive
   // stylesheet immediately, without making first paint wait for it.
   const sheet = html.match(/<link rel="stylesheet" crossorigin href="(\/assets\/index-[^"]+\.css)">/);
@@ -126,8 +120,7 @@ function preloadGlobe(html) {
   return html
     .replace(sheet[0], '')
     .replace(/<meta charset=[^>]*>/i, (charset) => charset + '\n    ' + styleHint)
-    .replace('<script type="module" crossorigin', '<script type="module" fetchpriority="high" crossorigin')
-    .replace('</head>', () => hints.join('\n    ') + '\n  </head>');
+    .replace('<script type="module" crossorigin', '<script type="module" fetchpriority="high" crossorigin');
 }
 
 function buildSitemapXml(routes) {

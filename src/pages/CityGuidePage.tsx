@@ -1,4 +1,5 @@
-import type { CityGuide } from '../data/cityGuides';
+import { CITY_GUIDES, type CityGuide } from '../data/cityGuides';
+import type { CityGuideId } from '../data/cityGuideRoutes';
 import { computePlanetaryLines, distanceToLineKm } from '../engine';
 import { EDITORIAL_THEME_CSS, type SeoPageProps } from './HowToReadPage';
 
@@ -20,8 +21,14 @@ function closestLines({ lat, lon }: CityGuide['city']) {
     });
 }
 
-export default function CityGuidePage({ guide, theme }: SeoPageProps & { guide: CityGuide }) {
-  const { city, headline, prompt } = guide;
+export default function CityGuidePage({
+  guide,
+  cityId,
+  theme,
+}: SeoPageProps & { guide?: CityGuide; cityId?: CityGuideId }) {
+  const resolvedGuide = guide ?? CITY_GUIDES.find((g) => g.city.id === cityId);
+  if (!resolvedGuide) return null;
+  const { city, headline, prompt } = resolvedGuide;
   const rows = closestLines(city);
   return <div className="mys-mono-page city-guide" data-theme={theme}>
     <style>{EDITORIAL_THEME_CSS + `

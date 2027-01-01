@@ -1,10 +1,10 @@
 import {useBilling, refreshBilling} from './billing';
 import {saveDraft, updateDraft, forgetDraft} from './lib/handoff';
 import { parseRoute, planetFilter, TOOL_SLUG_SET } from './lib/appRoute';
-import { CITY_GUIDES } from './data/cityGuides';
+import { CITY_GUIDE_ROUTES } from './data/cityGuideRoutes';
 import { SCENARIO_ROUTES } from './data/scenarioRoutes';
 import { ANGLE_ROUTES } from './data/angleRoutes';
-import { getCityPairByPath, getWhitelistedPairQuery } from './data/cityPairs';
+import { getCityPairSlugByPath, getWhitelistedPairQuery } from './data/cityPairRoutes';
 import {loadEdition, validBirth, type EditionDraft} from './lib/edition';
 import {
   lazy,
@@ -65,7 +65,7 @@ import {
 } from './lib/checkout';
 import { CELEBRITY_PRESETS } from './data/celebrityPresets';
 import { LIFE_LENS_PRESETS, type ChapterIntentId, type LifeLensId } from './data/lenses';
-import relocationCitiesRaw from './data/relocationCities.json';
+import { ArrivalGlobeBackdrop } from './components/ArrivalGlobeBackdrop';
 import type {
   AtlasProjection,
   JourneyArc,
@@ -127,6 +127,8 @@ function studioLoadFailed(error: unknown): never {
 }
 // Fetch results only after form interaction. The lazy components own error reporting.
 function prepareStudio() {
+  void import('./components/CelestialGlobe').catch(() => {});
+  void loadRelocationCities().catch(() => {});
   void import('./components/StudioHUD').catch(() => {});
   void import('./components/PlaceDossier').catch(() => {});
 }
@@ -169,7 +171,19 @@ const CityPairPage = lazy(() => import('./pages/CityPairPage'));
 const CelebritiesHubPage = lazy(() => import('./pages/CelebritiesHubPage'));
 const CelebrityStoryPage = lazy(() => import('./pages/CelebrityStoryPage'));
 
-const RELOCATION_CITIES = relocationCitiesRaw as unknown as CityLocation[];
+let cachedRelocationCities: CityLocation[] | null = null;
+let relocationCitiesPromise: Promise<CityLocation[]> | null = null;
+function loadRelocationCities(): Promise<CityLocation[]> {
+  if (cachedRelocationCities) return Promise.resolve(cachedRelocationCities);
+  if (!relocationCitiesPromise) {
+    relocationCitiesPromise = import('./data/relocationCities.json').then((m) => {
+      cachedRelocationCities = (m.default ?? m) as unknown as CityLocation[];
+      return cachedRelocationCities;
+    });
+  }
+  return relocationCitiesPromise;
+}
+
 const DEFAULT_PRESET = CELEBRITY_PRESETS[0]; // Taylor Swift (post-1970, clean first load)
 const DEFAULT_COMPANION_PRESET = CELEBRITY_PRESETS[3] ?? CELEBRITY_PRESETS[1];
 const TRANSIT_2027_DATE = new Date('2027-06-15T12:00:00Z');
@@ -286,7 +300,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   const [route, setRoute] = useState<AppRoute | null>(() =>
     initialRoute ?? (typeof window !== 'undefined' ? parseRoute(window.location.pathname) : '/'),
   );
-  const cityGuide = CITY_GUIDES.find(guide => guide.path === route);
+  const cityGuideRoute = CITY_GUIDE_ROUTES.find(g => g.path === route);
   const scenarioGuide = SCENARIO_ROUTES.find(guide => guide.path === route);
   const angleGuide = ANGLE_ROUTES.find(guide => guide.path === route);
   const [globeStyle, setGlobeStyle] = useState<GlobeStyle>(loadSavedGlobeStyle);
@@ -303,7 +317,32 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   const [profile, setProfile] = useState(draft?.profile ?? 0);
   const [atlasMode, setAtlasMode] = useState<AtlasMode>(draft ? 'studio' : 'arrival');
   const [arrivalMounted, setArrivalMounted] = useState(true);
+  const [globeHydrated, setGlobeHydrated] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.innerWidth >= 768 ||
+      Boolean(draft) ||
+      Boolean(window.location.search) ||
+      Boolean(window.location.hash)
+    );
+  });
+  const [relocationCities, setRelocationCities] = useState<CityLocation[]>(
+    () => cachedRelocationCities ?? [],
+  );
   const [projection, setProjection] = useState<AtlasProjection>('globe');
+
+  useEffect(() => {
+    if (atlasMode === 'studio') setGlobeHydrated(true);
+  }, [atlasMode]);
+
+  useEffect(() => {
+    if (globeHydrated || typeof window === 'undefined') return;
+    const onResize = () => {
+      if (window.innerWidth >= 768) setGlobeHydrated(true);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [globeHydrated]);
 
   // Primary Birth Chart (Clean blank self-owned form on arrival; ambient preset powers globe backdrop until user submits)
   const [activePresetId, setActivePresetId] = useState<string | null>(draft?.activePresetId ?? null);
@@ -649,14 +688,25 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
     const tabParam = params.get('tab');
 
     let shouldEnterStudio = false;
-    const destination = CITY_GUIDES.find(g => g.city.id === params.get('city'));
+    const destination = CITY_GUIDE_ROUTES.find(g => g.id === params.get('city'));
     if (destination) {
-      const city = RELOCATION_CITIES.find(c => c.id === destination.city.id)!;
-      setProjection('globe');
-      setActivePlaceCity(city);
-      setClickedPin(null);
-      setDossierOpen(false);
-      setFocusCommand({ nonce: Date.now(), kind: 'point', lat: city.lat, lon: city.lon, zoom: 4.1 });
+      const applyCity = (cities: CityLocation[]) => {
+        const city = cities.find(c => c.id === destination.id);
+        if (!city) return;
+        setProjection('globe');
+        setActivePlaceCity(city);
+        setClickedPin(null);
+        setDossierOpen(false);
+        setFocusCommand({ nonce: Date.now(), kind: 'point', lat: city.lat, lon: city.lon, zoom: 4.1 });
+      };
+      if (cachedRelocationCities) {
+        applyCity(cachedRelocationCities);
+      } else {
+        void loadRelocationCities().then((cities) => {
+          setRelocationCities(cities);
+          applyCity(cities);
+        });
+      }
       shouldEnterStudio = true;
     }
 
@@ -855,9 +905,28 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   ]);
 
   // The landing globe needs the sky and its three city pins, not a full report.
+  const shouldMountGlobe = route === '/' && (globeHydrated || atlasMode === 'studio');
   const inStudio = route === '/' && atlasMode === 'studio';
   const needReport = inStudio || monographOpen || unlockModalOpen;
-  const needChart = route === '/' || needReport || posterModalOpen || groupTripModalOpen;
+  const needChart = shouldMountGlobe || needReport || posterModalOpen || groupTripModalOpen;
+  const shouldLoadCities =
+    globeHydrated ||
+    inStudio ||
+    needReport ||
+    posterModalOpen ||
+    groupTripModalOpen ||
+    birthdayPanelOpen ||
+    aiDossierOpen ||
+    (typeof window !== 'undefined' && Boolean(window.location.search || window.location.hash));
+
+  useEffect(() => {
+    if (!shouldLoadCities || relocationCities.length > 0) return;
+    let active = true;
+    void loadRelocationCities().then((cities) => {
+      if (active) setRelocationCities(cities);
+    });
+    return () => { active = false; };
+  }, [shouldLoadCities, relocationCities.length]);
   const scoringUtcDate = useMemo(
     () => new Date(baseTimezone.utcDate.getTime() + (monographOpen ? 0 : settledTimeOffset) * 60_000),
     [baseTimezone.utcDate, settledTimeOffset, monographOpen],
@@ -877,8 +946,8 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
     [needChart, liveUtcDate, scoringUtcDate, scoringLines],
   );
   const solarTerminator = useMemo(
-    () => computeSolarTerminator(liveUtcDate),
-    [liveUtcDate],
+    () => (needChart ? computeSolarTerminator(liveUtcDate) : null),
+    [needChart, liveUtcDate],
   );
   const parans = useMemo(
     () => (needReport ? computeParanCrossings(scoringLines) : []),
@@ -900,10 +969,10 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
 
   // 7. Sensitivity Bands (also lazily computed when MonographReader opens for Chapter V audit table)
   const sensitivityResult = useMemo(() => {
-    if (!(inStudio && showSensitivityBands) && !monographOpen) return null;
+    if ((!(inStudio && showSensitivityBands) && !monographOpen) || relocationCities.length === 0) return null;
     const effectiveDelta: DeltaMinutes = deltaMinutes === 0 ? 15 : deltaMinutes;
-    return computeTimeSensitivity(effectiveBirthInput, RELOCATION_CITIES, effectiveDelta);
-  }, [inStudio, showSensitivityBands, monographOpen, effectiveBirthInput, deltaMinutes]);
+    return computeTimeSensitivity(effectiveBirthInput, relocationCities, effectiveDelta);
+  }, [inStudio, showSensitivityBands, monographOpen, effectiveBirthInput, deltaMinutes, relocationCities]);
 
   // 7b. Relocated Solar Return ("Birthday Map") — computed lazily for BirthdayMapPanel, Monograph Ch VI, or globe overlay
   const solarReturn = useMemo(() => {
@@ -916,9 +985,9 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   }, [birthdayPanelOpen, monographOpen, showingSolarLinesOnGlobe, baseTimezone.utcDate, birthdayYear]);
 
   const birthdayCities = useMemo(() => {
-    if (!solarReturn) return [];
-    return computeBirthdayCities(solarReturn, RELOCATION_CITIES, birthdayFocus);
-  }, [solarReturn, birthdayFocus]);
+    if (!solarReturn || relocationCities.length === 0) return [];
+    return computeBirthdayCities(solarReturn, relocationCities, birthdayFocus);
+  }, [solarReturn, birthdayFocus, relocationCities]);
 
   const natalRisingSign = useMemo(() => {
     if (!posterModalOpen) return undefined;
@@ -940,12 +1009,22 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   // Score the default preview after its renderer exists. A filled-in form,
   // direct result link or modal must always have all scores synchronously.
   const [previewReady, setPreviewReady] = useState(false);
-  const showPreviewPins = useCallback(() => setPreviewReady(true), []);
-  const needScores = needChart && (previewReady || hasPersonalBirthInput || needReport ||
+  const showPreviewPins = useCallback(() => {
+    const run = () => setPreviewReady(true);
+    const win = typeof window !== 'undefined'
+      ? (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
+      : null;
+    if (win && typeof win.requestIdleCallback === 'function') {
+      win.requestIdleCallback(run, { timeout: 600 });
+    } else {
+      globalThis.setTimeout(run, 150);
+    }
+  }, []);
+  const needScores = needChart && relocationCities.length > 0 && (previewReady || hasPersonalBirthInput || needReport ||
     posterModalOpen || groupTripModalOpen);
   const allRankedCities = useMemo(
-    () => (needScores ? scoreCities(scoringLines, RELOCATION_CITIES) : []),
-    [needScores, scoringLines],
+    () => (needScores ? scoreCities(scoringLines, relocationCities) : []),
+    [needScores, scoringLines, relocationCities],
   );
 
   const filteredRankedCities = useMemo(() => {
@@ -975,10 +1054,10 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   );
 
   const cautionCities = useMemo(
-    () => (needReport || posterModalOpen
-      ? computeCautionCities(scoringLines, RELOCATION_CITIES, 10, top10CityIds)
+    () => ((needReport || posterModalOpen) && relocationCities.length > 0
+      ? computeCautionCities(scoringLines, relocationCities, 10, top10CityIds)
       : []),
-    [needReport, posterModalOpen, scoringLines, top10CityIds],
+    [needReport, posterModalOpen, scoringLines, top10CityIds, relocationCities],
   );
 
   const chartSignature = useMemo(
@@ -1059,22 +1138,22 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   // 12. Compare 2-City Duel
   const compareCityA = useMemo(() => {
     if (compareCityAId) {
-      const hit = RELOCATION_CITIES.find((c) => c.id === compareCityAId);
+      const hit = relocationCities.find((c) => c.id === compareCityAId);
       if (hit) return hit;
     }
-    return filteredRankedCities[0]?.city ?? allRankedCities[0]?.city ?? RELOCATION_CITIES[0];
-  }, [compareCityAId, filteredRankedCities, allRankedCities]);
+    return filteredRankedCities[0]?.city ?? allRankedCities[0]?.city ?? relocationCities[0] ?? null;
+  }, [compareCityAId, filteredRankedCities, allRankedCities, relocationCities]);
 
   const compareCityB = useMemo(() => {
     if (compareCityBId) {
-      const hit = RELOCATION_CITIES.find((c) => c.id === compareCityBId);
+      const hit = relocationCities.find((c) => c.id === compareCityBId);
       if (hit) return hit;
     }
-    return filteredRankedCities[1]?.city ?? allRankedCities[1]?.city ?? RELOCATION_CITIES[1];
-  }, [compareCityBId, filteredRankedCities, allRankedCities]);
+    return filteredRankedCities[1]?.city ?? allRankedCities[1]?.city ?? relocationCities[1] ?? null;
+  }, [compareCityBId, filteredRankedCities, allRankedCities, relocationCities]);
 
   const comparison = useMemo(
-    () => (inStudio ? compareCities(scoringLines, compareCityA, compareCityB) : null),
+    () => (inStudio && compareCityA && compareCityB ? compareCities(scoringLines, compareCityA, compareCityB) : null),
     [inStudio, scoringLines, compareCityA, compareCityB],
   );
 
@@ -1111,19 +1190,19 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   }, [isTogetherTabActive, companions, baseTimezone, scoringLines]);
 
   const rankedCoupleCities = useMemo(() => {
-    if (!isTogetherTabActive || companionCharts.length !== 1) return [];
-    return scoreCouples(scoringLines, companionCharts[0].lines, RELOCATION_CITIES);
-  }, [isTogetherTabActive, scoringLines, companionCharts]);
+    if (!isTogetherTabActive || companionCharts.length !== 1 || relocationCities.length === 0) return [];
+    return scoreCouples(scoringLines, companionCharts[0].lines, relocationCities);
+  }, [isTogetherTabActive, scoringLines, companionCharts, relocationCities]);
 
   const sharedReport = useMemo(() => {
-    if (!monographOpen || capacity < 2 || activeIndex > 1 || !readerCompanions.length || !canReadBirth) return null;
+    if (!monographOpen || capacity < 2 || activeIndex > 1 || !readerCompanions.length || !canReadBirth || relocationCities.length === 0) return null;
     const other = activeIndex === 0 ? readerCompanions[0].birthInput : birthInput;
     const zone = localToUtc(other.birthDate, other.birthTime, other.tz, {preferEarlierDst});
-    return scoreCouples(scoringLines, computePlanetaryLines(zone.utcDate), RELOCATION_CITIES);
-  }, [monographOpen,capacity,activeIndex,readerCompanions,birthInput,scoringLines,canReadBirth,preferEarlierDst]);
+    return scoreCouples(scoringLines, computePlanetaryLines(zone.utcDate), relocationCities);
+  }, [monographOpen,capacity,activeIndex,readerCompanions,birthInput,scoringLines,canReadBirth,preferEarlierDst,relocationCities]);
 
   const rankedGroupCities: GroupCityResult[] = useMemo(() => {
-    if (!isTogetherTabActive || companionCharts.length < 2) return [];
+    if (!isTogetherTabActive || companionCharts.length < 2 || relocationCities.length === 0) return [];
     const primaryLabelShort = activePresetId
       ? CELEBRITY_PRESETS.find((p) => p.id === activePresetId)?.name.split(' ')[0] ?? 'You'
       : 'You';
@@ -1133,7 +1212,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
       ...companionCharts.map((ch) => ({
         id: ch.id,
         label: ch.label.split(' ')[0] || ch.label,
-        list: scoreCities(ch.lines, RELOCATION_CITIES),
+        list: scoreCities(ch.lines, relocationCities),
       })),
     ];
 
@@ -1150,7 +1229,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
     }
 
     const results: GroupCityResult[] = [];
-    for (const city of RELOCATION_CITIES) {
+    for (const city of relocationCities) {
       const scores = byCity.get(city.id);
       if (!scores || scores.length < 2) continue;
       const overalls = scores.map((s) => s.overallScore);
@@ -1268,7 +1347,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
     if (!posterModalOpen) return null;
     const city =
       (posterInitialCityId &&
-        RELOCATION_CITIES.find((c) => c.id === posterInitialCityId)) ||
+        relocationCities.find((c) => c.id === posterInitialCityId)) ||
       activePlaceCity ||
       filteredRankedCities[0]?.city;
     if (!city) return null;
@@ -1532,7 +1611,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   }, []);
 
   const handleSelectCityById = useCallback((cityId: string) => {
-    const hit = RELOCATION_CITIES.find((c) => c.id === cityId);
+    const hit = relocationCities.find((c) => c.id === cityId);
     if (!hit) return;
     finishJob('play');
     setActivePlaceCity(hit);
@@ -1541,7 +1620,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
     setDossierOpen(true);
     setFolioDetail({ kind: 'place' });
     playCityLock();
-  }, []);
+  }, [relocationCities]);
 
   const handleInspectLineFromGlobe = useCallback((lineId: string | null) => {
     setInspectedLineId(lineId);
@@ -1584,7 +1663,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
     finishJob('play');
     let nearest: CityLocation | null = null;
     let nearestDist = Infinity;
-    for (const c of RELOCATION_CITIES) {
+    for (const c of relocationCities) {
       const d = haversineKm(coords.lat, coords.lon, c.lat, c.lon);
       if (d < nearestDist) {
         nearestDist = d;
@@ -1623,7 +1702,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
     setDossierOpen(true);
     setFolioDetail({ kind: 'place' });
     playCityLock();
-  }, []);
+  }, [relocationCities]);
 
   const handleSpinGlobe = () => {
     const pool = filteredRankedCities
@@ -1644,10 +1723,10 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
 
   const handleCompareWithCity = useCallback(
     (city: CityLocation) => {
-      if (city.id !== compareCityB.id) {
+      if (!compareCityB || city.id !== compareCityB.id) {
         setCompareCityAId(city.id);
       } else {
-        setCompareCityBId(compareCityA.id);
+        if (compareCityA) setCompareCityBId(compareCityA.id);
         setCompareCityAId(city.id);
       }
       setFolioDetail(null);
@@ -1655,10 +1734,11 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
       setDossierOpen(true);
       setDossierTab('compare');
     },
-    [compareCityA.id, compareCityB.id],
+    [compareCityA, compareCityB],
   );
 
   const handleFrameCompareOnMap = useCallback(() => {
+    if (!compareCityA || !compareCityB) return;
     const minLon = Math.min(compareCityA.lon, compareCityB.lon);
     const maxLon = Math.max(compareCityA.lon, compareCityB.lon);
     const minLat = Math.min(compareCityA.lat, compareCityB.lat);
@@ -1671,7 +1751,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
         [maxLon, maxLat],
       ],
     });
-  }, [compareCityA.lat, compareCityA.lon, compareCityB.lat, compareCityB.lon]);
+  }, [compareCityA, compareCityB]);
 
   const handleFrameLifeMapOnGlobe = useCallback(
     (entriesOverride?: LifeMapEntry[]) => {
@@ -1843,11 +1923,12 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   const handleChangeCompareA = useCallback((city: CityLocation) => setCompareCityAId(city.id), []);
   const handleChangeCompareB = useCallback((city: CityLocation) => setCompareCityBId(city.id), []);
   const handleSwapCompare = useCallback(() => {
+    if (!compareCityA || !compareCityB) return;
     const a = compareCityA.id;
     const b = compareCityB.id;
     setCompareCityAId(b);
     setCompareCityBId(a);
-  }, [compareCityA.id, compareCityB.id]);
+  }, [compareCityA, compareCityB]);
 
   const defaultPosterTitle = buildSafeDefaultCardTitle({
     couplesMode: isTogetherOverlayActive && companions.length >= 1,
@@ -2120,23 +2201,18 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
          ===================================================================== */}
       {route === '/' ? (
         <>
-          {/* Persistent 3D Planetarium — lazy-hydrated post-FCP with instant obsidian backdrop */}
+          {/* Persistent 3D Planetarium — zero-WebGL backdrop on mobile Arrival; lazy-hydrated on Desktop or Studio entry */}
           <div className="globe-persistent-stage">
-            <Suspense
-              fallback={
-                <div
-                  className="globe-persistent-stage__canvas"
-                  style={{
-                    background:
-                      globeStyle === 'atelier'
-                        ? 'radial-gradient(circle at 68% 50%, #f5efe4 0%, #eae0ce 72%)'
-                        : 'radial-gradient(circle at 68% 50%, #101d3b 0%, #050914 68%)',
-                  }}
-                  aria-hidden="true"
-                />
-              }
-            >
-              <CelestialGlobe
+            {shouldMountGlobe ? (
+              <Suspense
+                fallback={
+                  <ArrivalGlobeBackdrop
+                    globeStyle={globeStyle}
+                    className="globe-persistent-stage__canvas"
+                  />
+                }
+              >
+                <CelestialGlobe
                 className="globe-persistent-stage__canvas"
                 lines={
                   showingSolarLinesOnGlobe && solarReturn ? solarReturn.lines : liveLines
@@ -2189,7 +2265,13 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
                 rightInsetPx={isStudioDesktopInset}
                 clickedPin={atlasMode === 'studio' ? clickedPin : null}
               />
-            </Suspense>
+              </Suspense>
+            ) : (
+              <ArrivalGlobeBackdrop
+                globeStyle={globeStyle}
+                className="globe-persistent-stage__canvas"
+              />
+            )}
           </div>
 
           {/* Stage A: Monumental Arrival Layer (smooth dissolve into Studio, ZERO remount) */}
@@ -2229,14 +2311,14 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
           )}
 
           {/* Stage B: Serene Studio HUD & Unified Right Folio (lazy-loaded on studio entry) */}
-          {inStudio && chartSignature && comparison && (
+          {inStudio && chartSignature && comparison && compareCityA && compareCityB && relocationCities.length > 0 && (
             <Suspense fallback={<div className="studio-loading" role="status">Opening your map…</div>}>
               <main ref={onStudioReady} tabIndex={-1} className="studio-overlay" aria-label="Interactive Celestial Studio">
                 <StudioHUD
                 theme={theme}
                 globeStyle={globeStyle}
                 onChangeGlobeStyle={handleChangeGlobeStyle}
-                allCities={RELOCATION_CITIES}
+                allCities={relocationCities}
                 onVerifyCity={handleSelectPlaceForDeepRead}
                 onOpenLifeMap={handleOpenLifeMap}
                 onSpinGlobe={handleSpinGlobe}
@@ -2299,7 +2381,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
                 timingHighlights={timingHighlights}
                 birthplaceScore={birthplaceScore}
                 rankedCities={filteredRankedCities}
-                allCities={RELOCATION_CITIES}
+                allCities={relocationCities}
                 activePlaceScore={activePlaceScore}
                 effectiveUtcDate={scoringUtcDate}
                 primaryLines={scoringLines}
@@ -2361,7 +2443,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
                 onClose={() => setBirthdayPanelOpen(false)}
                 natalUtc={baseTimezone.utcDate}
                 chartLabel={activeChartLabel}
-                cities={RELOCATION_CITIES}
+                cities={relocationCities}
                 selectedYear={birthdayYear}
                 onChangeYear={setBirthdayYear}
                 focus={birthdayFocus}
@@ -2464,7 +2546,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
                 theme={theme}
               />
             )}
-            {cityGuide && <CityGuidePage guide={cityGuide} theme={theme} />}
+            {cityGuideRoute && <CityGuidePage cityId={cityGuideRoute.id} theme={theme} />}
             {scenarioGuide && <ScenarioGuidePage guide={scenarioGuide} theme={theme} />}
             {angleGuide && <AngleGuidePage guide={angleGuide} theme={theme} />}
             {!angleGuide && route.startsWith('/lines/') && (
@@ -2529,11 +2611,11 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
             )}
             {route === '/compare-cities' && <CompareCitiesPage ownsReport={billing.access.includes('personal')} />}
             {route.startsWith('/compare-cities/') && (() => {
-              const pair = getCityPairByPath(route);
-              return pair ? (
+              const pairSlug = getCityPairSlugByPath(route);
+              return pairSlug ? (
                 <CityPairPage
-                  key={pair.slug}
-                  slug={pair.slug}
+                  key={pairSlug}
+                  slug={pairSlug}
                   onLaunchMap={() => {
                     setAtlasMode('studio');
                     navigate('/');
@@ -2756,7 +2838,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
             primaryLabel={activeChartLabel}
             primaryBirthInput={effectiveBirthInput}
             initialCompanions={companions}
-            cities={RELOCATION_CITIES}
+            cities={relocationCities}
             onApplyTravelers={(nextTravelers) => {
               setCompanions(nextTravelers.slice(0, 5));
             }}

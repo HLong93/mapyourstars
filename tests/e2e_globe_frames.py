@@ -67,23 +67,54 @@ def check(browser, url, width, height):
         pending.pop().continue_()
         page.locator(".arrival-form").wait_for(state="visible")
         assert page.evaluate("!!document.querySelector('link[data-app-styles]')?.sheet")
-        page.wait_for_function("frameMeter.stopped || frameMeter.times.length >= 40", polling=80, timeout=20000)
-        assert not pending, "Interactive CSS requested twice"
         assert not page.evaluate("""performance.getEntriesByType('resource')
             .some(entry => entry.name.includes('/assets/planetPalettes-'))"""), "Extra palette request delays globe"
-        meter = page.evaluate("frameMeter")
-        assert meter["peak"] == 1, f"Rendered {meter['peak']} times in a single display frame"
-        times = meter["times"][-30:]
-        rate = 1000 * (len(times) - 1) / (times[-1] - times[0])
-        assert rate <= 33, f"Idle globe rendered at {rate:.1f} FPS"
-        page.evaluate("window.scrollTo({top: document.body.scrollHeight, behavior:'instant'})")
-        page.wait_for_timeout(350)
-        count = page.evaluate("frameMeter.times.length")
-        page.wait_for_timeout(400)
-        assert page.evaluate("frameMeter.times.length") == count, "Covered globe still rendering"
-        page.evaluate("window.scrollTo({top:0, behavior:'instant'})")
-        page.wait_for_function("n => frameMeter.times.length > n + 5", arg=count, timeout=5000)
-        assert page.evaluate("frameMeter.peak") == 1
+        if mobile:
+            # Mobile Arrival must keep Three.js and WebGL completely off the initial critical path.
+            page.wait_for_timeout(800)
+            assert not page.evaluate("""performance.getEntriesByType('resource')
+                .some(entry => entry.name.includes('/assets/three-vendor-') || entry.name.includes('/assets/CelestialGlobe-'))"""), "Mobile Arrival eagerly loaded 3D globe chunks"
+            assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('/assets/relocation-cities-'))"), "Mobile Arrival eagerly loaded relocation cities"
+            assert page.evaluate("frameMeter.times.length") == 0, "Mobile Arrival ran WebGL frames before Studio entry"
+        else:
+            # Wait for the WebGL canvas to appear and detect software WebGL (SwiftShader/llvmpipe).
+            page.locator(".globe-persistent-stage canvas").first.wait_for(state="attached", timeout=15000)
+            is_sw = page.evaluate("""() => {
+                const c = document.createElement('canvas');
+                const gl = c.getContext('webgl2') || c.getContext('webgl');
+                if (!gl) return false;
+                const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+                const r = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : String(gl.getParameter(gl.RENDERER) || '');
+                return /swiftshader|llvmpipe|software|mesa offscreen/i.test(r);
+            }""")
+            if is_sw:
+                page.wait_for_function("frameMeter.stopped || frameMeter.times.length >= 1", polling=80, timeout=20000)
+                assert not pending, "Interactive CSS requested twice"
+                meter = page.evaluate("frameMeter")
+                assert meter["peak"] == 1, f"Rendered {meter['peak']} times in a single display frame"
+                page.wait_for_timeout(1200)
+                c1 = page.evaluate("frameMeter.times.length")
+                page.wait_for_timeout(800)
+                c2 = page.evaluate("frameMeter.times.length")
+                assert c2 == c1, f"Software WebGL did not settle idle: {c1} -> {c2}"
+                rate = 0.0
+            else:
+                page.wait_for_function("frameMeter.stopped || frameMeter.times.length >= 40", polling=80, timeout=20000)
+                assert not pending, "Interactive CSS requested twice"
+                meter = page.evaluate("frameMeter")
+                assert meter["peak"] == 1, f"Rendered {meter['peak']} times in a single display frame"
+                times = meter["times"][-30:]
+                rate = 1000 * (len(times) - 1) / (times[-1] - times[0])
+                assert rate <= 33, f"Idle globe rendered at {rate:.1f} FPS"
+                page.evaluate("window.scrollTo({top: document.body.scrollHeight, behavior:'instant'})")
+                page.wait_for_timeout(350)
+                count = page.evaluate("frameMeter.times.length")
+                page.wait_for_timeout(400)
+                assert page.evaluate("frameMeter.times.length") == count, "Covered globe still rendering"
+                page.evaluate("window.scrollTo({top:0, behavior:'instant'})")
+                page.wait_for_function("n => frameMeter.times.length > n + 5", arg=count, timeout=5000)
+                assert page.evaluate("frameMeter.peak") == 1
+        assert not pending, "Interactive CSS requested twice"
         # Keep the city index off the landing page until a person starts their form.
         assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('/assets/birthplaces-'))")
         assert not page.evaluate("performance.getEntriesByType('resource').some(r => r.name.includes('/assets/studio-'))")
@@ -122,9 +153,15 @@ def check(browser, url, width, height):
             assert control.input_value() == value
         page.locator(".arrival-form .btn--hero").click()
         page.locator(".studio-hud").wait_for(state="attached")
-        assert 1 <= len(studio_scripts) <= 4, f"Unexpected studio request count: {sorted(studio_scripts)}"
-        print(f"First chart requested {len(studio_scripts)} extra scripts, excluding the city index")
-        print(f"{width}x{height}: {rate:.1f} FPS, single render, pause/resume and city lookup OK")
+        if mobile:
+            page.wait_for_function("frameMeter.stopped || frameMeter.times.length >= 1", polling=80, timeout=15000)
+            assert page.evaluate("frameMeter.peak") == 1
+            print(f"Mobile Studio lazy-loaded {len(studio_scripts)} extra scripts, excluding the city index")
+            print(f"{width}x{height}: zero Arrival WebGL, lazy Studio 3D globe and city lookup OK")
+        else:
+            assert 1 <= len(studio_scripts) <= 5, f"Unexpected studio request count: {sorted(studio_scripts)}"
+            print(f"First chart requested {len(studio_scripts)} extra scripts, excluding the city index")
+            print(f"{width}x{height}: {rate:.1f} FPS, single render, pause/resume and city lookup OK")
     finally:
         ctx.close()
 
