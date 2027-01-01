@@ -45,6 +45,8 @@ import {
   RegionalStarMapPlate,
   formatLifestyleTags,
 } from '../components/MonographReader';
+import { AiRelocationDossierPanel } from '../components/AiRelocationDossier';
+import { buildSafeDossierPayload } from '../lib/aiDossier';
 import { handleEditorialRoute, type SeoPageProps } from './HowToReadPage';
 import '../styles/monograph.css';
 
@@ -127,6 +129,33 @@ export function SampleReportPage(props: SampleReportPageProps) {
     const sensitivity15 = computeTimeSensitivity(birthInput, ALL_CITIES, 15);
     const sensById = new Map(sensitivity15.cities.map((c) => [c.city.id, c]));
 
+    const relocatedDiffsByCityId = new Map<string, ReturnType<typeof computeRelocatedDiff>>();
+    const paranCountsByCityId = new Map<string, number>();
+    for (const entry of top3) {
+      relocatedDiffsByCityId.set(
+        entry.city.id,
+        entry.city.id === leadCity.city.id
+          ? leadDiff
+          : computeRelocatedDiff(birthInput, entry.city.lat, entry.city.lon),
+      );
+      paranCountsByCityId.set(
+        entry.city.id,
+        findParansForLatitude(entry.city.lat, parans, 1.25).length,
+      );
+    }
+
+    const aiDossierPayload = buildSafeDossierPayload({
+      focus: 'Overall',
+      subjectStyle: 'sample',
+      chartSignature: signature,
+      topCities: top3,
+      cautionCities: cautionPreview.slice(0, 2),
+      personalTransits,
+      relocatedDiffsByCityId,
+      paranCountsByCityId,
+      sensitivityResult: sensitivity15,
+    });
+
     const pairCityIds = chapterComparisons.flatMap((item) => [item.cityA.id, item.cityB.id]);
     const verificationIds = Array.from(
       new Set([
@@ -157,6 +186,7 @@ export function SampleReportPage(props: SampleReportPageProps) {
       chapterComparisons,
       sensitivitySummary: sensitivity15.summary,
       verificationRows,
+      aiDossierPayload,
     };
   }, [preset]);
 
@@ -540,6 +570,17 @@ export function SampleReportPage(props: SampleReportPageProps) {
               );
             })}
           </section>
+
+          {/* ==============================================================
+              INTERACTIVE AI 3-CITY RELOCATION DOSSIER PREVIEW
+              ============================================================== */}
+          <AiRelocationDossierPanel
+            payload={report.aiDossierPayload}
+            contextLabel={`Specimen Archive · ${preset.name} (Rodden ${preset.roddenRating ?? 'AA'})`}
+            headingId="sample-ai-dossier-title"
+            onSecondaryAction={() => handleEditorialRoute('/', props)}
+            secondaryActionLabel="Compose My Own 3-City Dossier Free"
+          />
 
           {/* ==============================================================
               CHAPTER III — CRUCIBLE ZONES & PERSONAL 2026–2027 TRANSIT EXCERPT
