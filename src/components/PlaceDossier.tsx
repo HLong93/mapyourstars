@@ -2736,6 +2736,41 @@ export const PlaceDossier = memo(function PlaceDossier({
                 {/* Guided Past City Proof Card (Right beneath Top 3 Sanctuaries in normal Destinies flow) */}
                 {!initialPastCityPrompt && renderPastCityProofCard()}
 
+                {/* Two Clear Next Steps After Top 3 Sanctuaries: Free Digest vs. 20-City Monograph Preview */}
+                <div
+                  className="no-print"
+                  aria-label="Choose your next step after top three cities"
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '6px 12px',
+                    fontSize: '12px',
+                    color: 'var(--ink-muted)',
+                    padding: '2px 2px 0',
+                  }}
+                >
+                  <span>Email your free 3-city digest below</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="inline-action"
+                      onClick={handleOpenChapterOne}
+                    >
+                      Read Chapter 1
+                    </button>
+                    <span aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      className="inline-action"
+                      onClick={onOpenUnlock}
+                    >
+                      20-city Monograph preview
+                    </button>
+                  </span>
+                </div>
+
                 {/* Compliant First-Party Email Summary Capture (Non-PII highlights only) */}
                 <EmailSummaryCard
                   focusDim={focusDim}

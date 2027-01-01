@@ -243,7 +243,11 @@ describe('HLO-762 P1 #1 — MonographReader top bar & end-of-chapter purchase ga
     expect(veilText).toContain('Commission Complete 30-Page Edition — $19');
     expect(veilText).toContain('Couples &amp; Shared Horizons — $29');
     expect(veilText).toContain('One-time payment · Never auto-renews');
-    expect(veilText).toContain('14-day refund · 100% upgrade credit');
+    expect(veilText).toContain('14-day satisfaction refund');
+    expect(veilText).toContain(
+      'Already purchased? Email hello@mapyourstars.com with your receipt before upgrading',
+    );
+    expect(veilText).not.toContain('100% upgrade credit');
   });
 
   it('gates each product independently when 200 plan lists only personal or only couples', () => {

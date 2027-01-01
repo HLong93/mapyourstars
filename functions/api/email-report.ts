@@ -348,5 +348,11 @@ export async function onRequestPost({ request, env }: EmailReportContext): Promi
     }
   }
 
+  if (!saved && !delivered) {
+    return Response.json(
+      { ok: false, delivered: false, saved: false, error: 'delivery_unavailable' },
+      { status: 503, headers: NO_STORE_HEADERS },
+    );
+  }
   return Response.json({ ok: true, delivered, saved }, { status: 200, headers: NO_STORE_HEADERS });
 }

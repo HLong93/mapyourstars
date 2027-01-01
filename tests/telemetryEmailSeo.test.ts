@@ -113,7 +113,7 @@ describe('POST /api/email-report Cloudflare Pages Function', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('succeeds cleanly with { ok: true, delivered: false, saved: false } when optional bindings are unset', async () => {
+  it('returns 503 delivery_unavailable when both DB and Resend bindings are unset', async () => {
     const res = await onRequestPost({
       request: makePostRequest(
         {
@@ -125,8 +125,13 @@ describe('POST /api/email-report Cloudflare Pages Function', () => {
       ),
       env: {},
     });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, delivered: false, saved: false });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      ok: false,
+      delivered: false,
+      saved: false,
+      error: 'delivery_unavailable',
+    });
   });
 
   it('lazily creates email_leads in D1, strips raw birth PII, and dispatches via Resend when bound', async () => {

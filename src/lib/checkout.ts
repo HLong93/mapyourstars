@@ -217,7 +217,7 @@ export function getPricingTiers(variant: PriceVariant = resolvePriceVariant()): 
       priceCents: personalPriceCents,
       priceDisplay: personalPriceDisplay,
       variantNote: personalVariantNote,
-      upgradeNote: '100% upgrade credit toward Couples or Circle',
+      upgradeNote: 'Already purchased? Email hello@mapyourstars.com with your receipt before upgrading',
       cadence: 'one-time · never renews',
       description:
         'Your permanent 30-page personalized interactive + printable PDF book engraved to exact VSOP87 coordinates.',
@@ -236,7 +236,7 @@ export function getPricingTiers(variant: PriceVariant = resolvePriceVariant()): 
       priceCents: 2900,
       priceDisplay: '$29',
       badge: 'Most Popular',
-      upgradeNote: '100% upgrade credit toward Circle 5-Pack',
+      upgradeNote: 'Already purchased? Email hello@mapyourstars.com with your receipt before upgrading',
       cadence: 'one-time · never renews',
       description:
         'Both complete 30-page personal monographs plus full 20 shared horizon cities and mutual crucible avoidance.',

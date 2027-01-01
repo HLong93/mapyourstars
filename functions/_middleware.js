@@ -2,6 +2,17 @@
 // after Pages has resolved a marked, public document. Never cache API output.
 export async function onRequest({ request, next }) {
   const url = new URL(request.url);
+  if (url.pathname === '/refund' || url.pathname === '/refund/') {
+    const location = `/terms/${url.search}#refunds`;
+    return new Response(null, {
+      status: 308,
+      headers: {
+        Location: location,
+        'Cache-Control': 'private, no-store',
+        'X-Robots-Tag': 'noindex, follow',
+      },
+    });
+  }
   if (/^\/(api|metrics|embed|widgets)(\/|$)/.test(url.pathname)) return next();
 
   const response = await next();
