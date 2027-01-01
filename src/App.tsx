@@ -50,6 +50,7 @@ import {
   computeTimeSensitivity,
   computeTimingHighlights,
   computeTransitLines,
+  findParansForLatitude,
   formatUtcOffset,
   haversineKm,
   localToUtc,
@@ -95,6 +96,7 @@ import {
 } from './components/BirthplaceSearch';
 import type { PosterEdition } from './components/PosterExportModal';
 import { buildSafeDefaultCardTitle } from './components/posterPrivacy';
+import { buildSafeDossierPayload } from './lib/aiDossier';
 import {
   isAudioEnabled,
   playCityLock,
@@ -141,6 +143,11 @@ const UnlockModal = lazy(() =>
   import('./components/UnlockModal').then((m) => ({ default: m.UnlockModal })),
 );
 const MonographReader = lazy(() => import('./components/MonographReader'));
+const AiRelocationDossierModal = lazy(() =>
+  import('./components/AiRelocationDossier').then((m) => ({
+    default: m.AiRelocationDossierModal,
+  })),
+);
 const BirthdayMapPanel = lazy(() => import('./components/BirthdayMapPanel'));
 const GroupTripModal = lazy(() => import('./components/GroupTripModal'));
 const HowToReadPage = lazy(() => import('./pages/HowToReadPage'));
@@ -464,6 +471,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   };
   const [showingSolarLinesOnGlobe, setShowingSolarLinesOnGlobe] = useState(false);
   const [groupTripModalOpen, setGroupTripModalOpen] = useState(false);
+  const [aiDossierOpen, setAiDossierOpen] = useState(false);
 
   const editPopoverRef = useRef<HTMLDivElement>(null);
   const lastTickRef = useRef<number>(0);
@@ -2262,6 +2270,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
                 activeRelocatedDiff={activeRelocatedDiff}
                 initialPastCityPrompt={initialPastCityPrompt}
                 onOpenMonograph={handleOpenMonograph}
+                onOpenAiDossier={() => setAiDossierOpen(true)}
                 onOpenBirthdayMap={() => setBirthdayPanelOpen((v) => !v)}
                 onOpenGroupTrip={() => setGroupTripModalOpen(true)}
               />
@@ -2604,6 +2613,59 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
             hasBirthdayAddon={hasBirthdayAddon}
             onRequestUnlock={handleRequestUnlock}
           />
+        </Suspense>
+      )}
+
+      {aiDossierOpen && (
+        <Suspense fallback={null}>
+          {(() => {
+            const top3Cities = (
+              filteredRankedCities.length > 0 ? filteredRankedCities : allRankedCities
+            ).slice(0, 3);
+            const relocatedDiffsByCityId = new Map<string, ReturnType<typeof computeRelocatedDiff>>();
+            const paranCountsByCityId = new Map<string, number>();
+            for (const entry of top3Cities) {
+              try {
+                relocatedDiffsByCityId.set(
+                  entry.city.id,
+                  computeRelocatedDiff(effectiveBirthInput, entry.city.lat, entry.city.lon),
+                );
+              } catch {
+                // Keep dossier resilient even if relocated diff cannot resolve
+              }
+              paranCountsByCityId.set(
+                entry.city.id,
+                findParansForLatitude(entry.city.lat, parans, 1.25).length,
+              );
+            }
+            const isPersonalSky = !activePresetId && hasPersonalBirthInput;
+            const dossierPayload = buildSafeDossierPayload({
+              focus: focusDim,
+              intent: selectedIntent,
+              subjectStyle: isPersonalSky ? 'personal' : 'sample',
+              chartSignature,
+              topCities: top3Cities,
+              cautionCities: isDemoUnlocked ? cautionCities.slice(0, 2) : cautionCities.slice(0, 1),
+              personalTransits,
+              relocatedDiffsByCityId,
+              paranCountsByCityId,
+              sensitivityResult,
+            });
+            return (
+              <AiRelocationDossierModal
+                open={aiDossierOpen}
+                onClose={() => setAiDossierOpen(false)}
+                payload={dossierPayload}
+                contextLabel={
+                  isPersonalSky
+                    ? 'Your Current Observatory Chart'
+                    : `Documented Archive · ${activeChartLabel}`
+                }
+                onChangeFocus={(nextFocus) => setFocusDim(nextFocus)}
+                onOpenFullMonograph={() => handleOpenMonograph(1)}
+              />
+            );
+          })()}
         </Suspense>
       )}
 

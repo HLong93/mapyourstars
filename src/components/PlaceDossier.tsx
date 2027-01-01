@@ -225,6 +225,7 @@ export interface PlaceDossierProps {
   personalTransits?: PersonalTransitWindow[];
   activeRelocatedDiff?: RelocatedDiffResult | null;
   onOpenMonograph?: (chapter?: number) => void;
+  onOpenAiDossier?: () => void;
   initialPastCityPrompt?: boolean;
   onOpenBirthdayMap?: () => void;
   onOpenGroupTrip?: () => void;
@@ -815,6 +816,7 @@ export const PlaceDossier = memo(function PlaceDossier({
   personalTransits,
   activeRelocatedDiff,
   onOpenMonograph,
+  onOpenAiDossier,
   initialPastCityPrompt = false,
   onOpenBirthdayMap,
   onOpenGroupTrip,
@@ -2688,6 +2690,48 @@ export const PlaceDossier = memo(function PlaceDossier({
                   </div>
                   <ChevronRight size={15} className="accent-icon" aria-hidden="true" />
                 </button>
+
+                {/* Instant "Aha Moment" — AI Personalized 3-City Relocation Dossier Preview */}
+                {onOpenAiDossier && displayedCities.length > 0 && (
+                  <section
+                    className="ai-dossier-studio-card no-print"
+                    aria-label="Personalized 3-city relocation dossier preview"
+                  >
+                    <div className="ai-dossier-studio-card__head">
+                      <span className="ai-dossier-studio-card__kicker">
+                        <Compass size={13} aria-hidden="true" />
+                        <span>3-City Relocation Dossier</span>
+                      </span>
+                      <span className="ai-dossier-studio-card__badge">Free preview · Zero PII</span>
+                    </div>
+                    <h3 className="ai-dossier-studio-card__title">
+                      Read how your top three cities fit together
+                    </h3>
+                    <p className="ai-dossier-studio-card__copy">
+                      Synthesize Career, Love, and Wealth narratives, warning-line boundaries, and
+                      a 12-month relocation timing window in a print-ready editorial layout.
+                    </p>
+                    <div className="ai-dossier-studio-card__cities">
+                      {displayedCities.slice(0, 3).map((item, idx) => (
+                        <span key={item.city.id} className="ai-dossier-studio-card__city-chip">
+                          #0{idx + 1} {item.city.name}
+                        </span>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn--brass btn--full"
+                      onClick={onOpenAiDossier}
+                    >
+                      <FileText size={13} aria-hidden="true" />
+                      <span>Preview 3-City Editorial Dossier</span>
+                    </button>
+                    <div className="ai-dossier-studio-card__meta">
+                      <span>Includes warning lines &amp; 12-month cadence</span>
+                      <span>Print / PDF ready</span>
+                    </div>
+                  </section>
+                )}
 
                 {/* Guided Past City Proof Card (Right beneath Top 3 Sanctuaries in normal Destinies flow) */}
                 {!initialPastCityPrompt && renderPastCityProofCard()}
