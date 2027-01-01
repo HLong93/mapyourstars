@@ -33,7 +33,7 @@ export default function CityGuidePage({ guide, theme }: SeoPageProps & { guide: 
       <nav className="mys-mono-nav" aria-label="Breadcrumb"><a href="/">MapYourStars</a><a href="/lines/">Planetary lines</a><span aria-current="page">{city.name}</span></nav>
       <header className="mys-mono-section">
         <h1>{headline}</h1>
-        <p className="mys-mono-lead">{city.country} · {city.lat.toFixed(4)}° N, {Math.abs(city.lon).toFixed(4)}° {city.lon < 0 ? 'W' : 'E'}</p>
+        <p className="mys-mono-lead">{city.country} · {Math.abs(city.lat).toFixed(4)}° {city.lat < 0 ? 'S' : 'N'}, {Math.abs(city.lon).toFixed(4)}° {city.lon < 0 ? 'W' : 'E'}</p>
         <a className="mys-mono-btn-primary" href={`/?city=${city.id}`}>View {city.name} on the 3D globe →</a>
         <p>The globe centers on {city.name} using your current chart or a sample. Its lines may differ from the example below.</p>
       </header>

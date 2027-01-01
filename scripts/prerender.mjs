@@ -362,11 +362,12 @@ async function main() {
   // Mark exact static paths for the Pages middleware; path patterns alone
   // cannot distinguish anonymous requests from query or session traffic.
   const documents = ROUTES_MANIFEST.map(route => new URL(route.canonical).pathname).concat(Object.keys(legal));
-  // Pages permits 100 rules. Echo a single line slug; middleware still requires
+  // Pages permits 100 rules. Echo a single line or city slug; middleware still requires
   // an exact pathname match, a successful HTML response and no private inputs.
   cacheRules.push('/lines/:slug/\n  X-Static-Document: /lines/:slug/\n');
+  cacheRules.push('/cities/:slug/\n  X-Static-Document: /cities/:slug/\n');
   for (const pathname of documents) {
-    if (/^\/lines\/[^/]+\/$/.test(pathname)) continue;
+    if (/^\/(?:lines|cities)\/[^/]+\/$/.test(pathname)) continue;
     cacheRules.push(`${pathname}\n  X-Static-Document: ${pathname}\n`);
   }
   const headersPath = path.join(DIST_DIR, '_headers');

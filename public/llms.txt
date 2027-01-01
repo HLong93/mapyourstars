@@ -40,6 +40,11 @@ Each guide compares three lines around 12:00 UTC on 1 January 2000 and links to 
 - [Tokyo](https://mapyourstars.com/cities/tokyo/)
 - [Los Angeles](https://mapyourstars.com/cities/los-angeles/)
 - [Paris](https://mapyourstars.com/cities/paris/)
+- [Miami](https://mapyourstars.com/cities/miami/)
+- [Singapore](https://mapyourstars.com/cities/singapore/)
+- [Sydney](https://mapyourstars.com/cities/sydney/)
+- [Barcelona](https://mapyourstars.com/cities/barcelona/)
+- [Dubai](https://mapyourstars.com/cities/dubai/)
 
 ## Reports and personal information
 
