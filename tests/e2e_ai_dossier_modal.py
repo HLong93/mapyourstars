@@ -20,6 +20,10 @@ AI_DIALOG_SELECTOR = '.ai-dossier-modal-backdrop[role="dialog"]'
 MONOGRAPH_DIALOG_SELECTOR = '.monograph-backdrop[role="dialog"]:not(.ai-dossier-modal-backdrop)'
 MODAL_DIALOG_SELECTOR = '[role="dialog"][aria-modal="true"]'
 ANY_DIALOG_SELECTOR = '[role="dialog"]'
+MOBILE_USER_AGENT = (
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) '
+    'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+)
 
 
 def snapshot_state(page: Page) -> dict[str, Any]:
@@ -35,6 +39,9 @@ def snapshot_state(page: Page) -> dict[str, Any]:
           const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
           const aiDialog = document.querySelector('.ai-dossier-modal-backdrop[role="dialog"]');
           const monoDialog = document.querySelector('.monograph-backdrop[role="dialog"]:not(.ai-dossier-modal-backdrop)');
+          const previewLauncher = Array.from(document.querySelectorAll('button')).find((btn) =>
+            (btn.innerText || btn.textContent || '').includes('Preview 3-City Editorial Dossier'),
+          ) || null;
           const modalDialogs = Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]'))
             .filter(isVisible)
             .map((el) => ({
@@ -60,12 +67,26 @@ def snapshot_state(page: Page) -> dict[str, Any]:
             (el) => !el.inert && el.getAttribute('aria-hidden') !== 'true',
           );
           const text = active ? (active.innerText || active.textContent || '').replace(/\\s+/g, ' ').trim() : '';
+          const isBody = Boolean(document.activeElement === document.body);
+          const isBrandHomeLink = Boolean(
+            active && active.matches('a.brand-mark[aria-label="MapYourStars home"]'),
+          );
+          const followsPreviewLauncher = Boolean(
+            previewLauncher &&
+            active &&
+            active !== previewLauncher &&
+            (previewLauncher.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING),
+          );
           return {
             activeTag: active ? active.tagName.toLowerCase() : null,
-            activeText: text.slice(0, 80),
+            activeTagName: active ? active.tagName : null,
+            isBody,
+            activeText: text.slice(0, 120),
             activeAriaLabel: active ? active.getAttribute('aria-label') : null,
             activeAriaPressed: active ? active.getAttribute('aria-pressed') : null,
             activeClass: active ? active.className : null,
+            isBrandHomeLink,
+            followsPreviewLauncher,
             inAiModal: Boolean(aiDialog && active && aiDialog.contains(active)),
             inMonographModal: Boolean(monoDialog && active && monoDialog.contains(active)),
             modalDialogCount: modalDialogs.length,
@@ -77,6 +98,22 @@ def snapshot_state(page: Page) -> dict[str, Any]:
             bodyOverflow: document.body.style.overflow || '',
           };
         }"""
+    )
+
+
+def is_exact_button_focus(snap: dict[str, Any], expected_text: str) -> bool:
+    return bool(
+        snap['activeTagName'] == 'BUTTON'
+        and snap['isBody'] is False
+        and expected_text in snap['activeText']
+        and snap['modalDialogCount'] == 0
+        and snap['backgroundRestored']
+    )
+
+
+def wait_two_raf(page: Page) -> None:
+    page.evaluate(
+        "() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
     )
 
 
@@ -99,10 +136,15 @@ def run_viewport_suite(
     height: int,
     diagnostic_mode: bool = False,
 ) -> dict[str, Any]:
-    context = browser.new_context(
-        viewport={'width': width, 'height': height},
-        has_touch=(width < 1024),
-    )
+    is_mobile = width < 1024
+    context_kwargs: dict[str, Any] = {
+        'viewport': {'width': width, 'height': height},
+        'has_touch': is_mobile,
+    }
+    if is_mobile:
+        context_kwargs['is_mobile'] = True
+        context_kwargs['user_agent'] = MOBILE_USER_AGENT
+    context = browser.new_context(**context_kwargs)
     page = context.new_page()
     page.set_default_timeout(20000)
     expect.set_options(timeout=20000)
@@ -144,6 +186,11 @@ def run_viewport_suite(
         'escape_restored_launcher': False,
         'background_restored_after_close': False,
         'explicit_switch_single_modal': False,
+        'keyboard_switch_return_focus_ok': False,
+        'keyboard_switch_next_tab_ok': False,
+        'click_switch_return_focus_ok': False,
+        'click_switch_next_tab_ok': False,
+        'direct_read_ch1_return_focus_ok': False,
         'print_media_ok': False,
         'embedded_sample_ok': False,
         'page_errors': page_errors,
@@ -318,16 +365,72 @@ def run_viewport_suite(
             and page.locator(AI_DIALOG_SELECTOR).count() == 0
             and dossier_still_open
         )
-        metrics['escape_restored_launcher'] = (
-            'Preview 3-City Editorial Dossier' in s_escape['activeText']
+        metrics['escape_restored_launcher'] = is_exact_button_focus(
+            s_escape,
+            'Preview 3-City Editorial Dossier',
         )
         metrics['background_restored_after_close'] = bool(
             s_escape['backgroundRestored'] and s_escape['bodyOverflow'] != 'hidden'
         )
 
-    # 7. Explicit switch: Preview 3-City -> Inspect full 30-page monograph -> single modal -> Escape
+    # 7. Cross-modal switch return-focus matrix (Path A keyboard + Path B click) & direct Read Chapter 1 Free
     if metrics['escape_closed_only_current']:
         launcher = page.get_by_role('button', name='Preview 3-City Editorial Dossier')
+
+        # 7a. Path A (Keyboard switch: Preview -> Shift+Tab on Close -> Enter on Inspect full 30-page monograph)
+        # Exercises the first (cold <Suspense>) MonographReader handoff as well.
+        launcher.scroll_into_view_if_needed()
+        launcher.click()
+        expect(page.locator(AI_DIALOG_SELECTOR)).to_be_visible(timeout=10000)
+        s_kbd_open = record('path_a_open_ai_dossier')
+        page.keyboard.press('Shift+Tab')
+        page.wait_for_timeout(60)
+        s_kbd_target = record('path_a_shift_tab_to_monograph_btn')
+        page.keyboard.press('Enter')
+        expect(page.locator(MONOGRAPH_DIALOG_SELECTOR)).to_be_visible(timeout=15000)
+        expect(page.locator(AI_DIALOG_SELECTOR)).to_have_count(0)
+        s_kbd_switch = record('path_a_after_keyboard_switch_to_monograph')
+
+        # Shift+Tab inside MonographReader must stay contained
+        page.keyboard.press('Shift+Tab')
+        page.wait_for_timeout(60)
+        s_mono_shift_tab = record('path_a_monograph_shift_tab_contained')
+
+        # Escape from MonographReader -> verify immediate, 2 rAF, and 300ms exact <button> return focus
+        page.keyboard.press('Escape')
+        expect(page.locator(MONOGRAPH_DIALOG_SELECTOR)).to_have_count(0)
+        s_kbd_esc_imm = record('path_a_monograph_escape_immediate')
+        wait_two_raf(page)
+        s_kbd_esc_2raf = record('path_a_monograph_escape_2raf')
+        page.wait_for_timeout(300)
+        s_kbd_esc_300ms = record('path_a_monograph_escape_300ms')
+
+        # Subsequent Tab must advance to a following page control, never resetting to brand home link
+        page.keyboard.press('Tab')
+        page.wait_for_timeout(60)
+        s_kbd_next_tab = record('path_a_after_escape_next_tab')
+
+        metrics['keyboard_switch_return_focus_ok'] = bool(
+            s_kbd_open['activeAriaLabel'] == 'Close relocation dossier preview'
+            and s_kbd_target['activeTagName'] == 'BUTTON'
+            and 'Inspect full 30-page monograph' in s_kbd_target['activeText']
+            and s_kbd_switch['modalDialogCount'] == 1
+            and s_kbd_switch['inMonographModal']
+            and s_kbd_switch['activeAriaLabel'] == 'Close monograph reader'
+            and s_mono_shift_tab['inMonographModal']
+            and is_exact_button_focus(s_kbd_esc_imm, 'Preview 3-City Editorial Dossier')
+            and is_exact_button_focus(s_kbd_esc_2raf, 'Preview 3-City Editorial Dossier')
+            and is_exact_button_focus(s_kbd_esc_300ms, 'Preview 3-City Editorial Dossier')
+        )
+        metrics['keyboard_switch_next_tab_ok'] = bool(
+            s_kbd_next_tab['isBody'] is False
+            and s_kbd_next_tab['isBrandHomeLink'] is False
+            and s_kbd_next_tab['activeAriaLabel'] != 'MapYourStars home'
+            and s_kbd_next_tab['followsPreviewLauncher']
+        )
+
+        # 7b. Path B (Click switch: Preview -> click Inspect full 30-page monograph -> Escape)
+        launcher.scroll_into_view_if_needed()
         launcher.click()
         expect(page.locator(AI_DIALOG_SELECTOR)).to_be_visible(timeout=10000)
         switch_btn = page.locator(
@@ -338,23 +441,70 @@ def run_viewport_suite(
         switch_btn.click()
         expect(page.locator(MONOGRAPH_DIALOG_SELECTOR)).to_be_visible(timeout=15000)
         expect(page.locator(AI_DIALOG_SELECTOR)).to_have_count(0)
-        s_switch = record('after_explicit_switch_to_monograph')
-        # Shift+Tab inside MonographReader must also stay contained
-        page.keyboard.press('Shift+Tab')
-        page.wait_for_timeout(80)
-        s_mono_shift_tab = record('monograph_shift_tab_contained')
+        s_click_switch = record('path_b_after_click_switch_to_monograph')
+
         page.keyboard.press('Escape')
         expect(page.locator(MONOGRAPH_DIALOG_SELECTOR)).to_have_count(0)
-        s_mono_esc = record('after_monograph_escape')
+        s_click_esc_imm = record('path_b_monograph_escape_immediate')
+        wait_two_raf(page)
+        s_click_esc_2raf = record('path_b_monograph_escape_2raf')
+        page.wait_for_timeout(300)
+        s_click_esc_300ms = record('path_b_monograph_escape_300ms')
+
+        page.keyboard.press('Tab')
+        page.wait_for_timeout(60)
+        s_click_next_tab = record('path_b_after_escape_next_tab')
+
+        metrics['click_switch_return_focus_ok'] = bool(
+            s_click_switch['modalDialogCount'] == 1
+            and s_click_switch['inMonographModal']
+            and s_click_switch['activeAriaLabel'] == 'Close monograph reader'
+            and is_exact_button_focus(s_click_esc_imm, 'Preview 3-City Editorial Dossier')
+            and is_exact_button_focus(s_click_esc_2raf, 'Preview 3-City Editorial Dossier')
+            and is_exact_button_focus(s_click_esc_300ms, 'Preview 3-City Editorial Dossier')
+        )
+        metrics['click_switch_next_tab_ok'] = bool(
+            s_click_next_tab['isBody'] is False
+            and s_click_next_tab['isBrandHomeLink'] is False
+            and s_click_next_tab['activeAriaLabel'] != 'MapYourStars home'
+            and s_click_next_tab['followsPreviewLauncher']
+        )
+
         metrics['explicit_switch_single_modal'] = bool(
-            s_switch['modalDialogCount'] == 1
-            and s_switch['inMonographModal']
-            and s_mono_shift_tab['inMonographModal']
-            and s_mono_esc['modalDialogCount'] == 0
-            and s_mono_esc['backgroundRestored']
+            metrics['keyboard_switch_return_focus_ok']
+            and metrics['keyboard_switch_next_tab_ok']
+            and metrics['click_switch_return_focus_ok']
+            and metrics['click_switch_next_tab_ok']
+        )
+
+        # 7c. Direct open of Read Chapter 1 Free -> Escape returns focus to Read Chapter 1 Free (no stale ref)
+        read_ch1_btn = page.get_by_role('button', name='Read Chapter 1 Free', exact=True)
+        expect(read_ch1_btn).to_be_visible(timeout=10000)
+        read_ch1_btn.scroll_into_view_if_needed()
+        read_ch1_btn.click()
+        expect(page.locator(MONOGRAPH_DIALOG_SELECTOR)).to_be_visible(timeout=15000)
+        s_direct_mono = record('direct_read_ch1_open_monograph')
+
+        page.keyboard.press('Escape')
+        expect(page.locator(MONOGRAPH_DIALOG_SELECTOR)).to_have_count(0)
+        s_direct_esc_imm = record('direct_read_ch1_escape_immediate')
+        wait_two_raf(page)
+        s_direct_esc_2raf = record('direct_read_ch1_escape_2raf')
+        page.wait_for_timeout(300)
+        s_direct_esc_300ms = record('direct_read_ch1_escape_300ms')
+
+        metrics['direct_read_ch1_return_focus_ok'] = bool(
+            s_direct_mono['modalDialogCount'] == 1
+            and s_direct_mono['inMonographModal']
+            and s_direct_mono['activeAriaLabel'] == 'Close monograph reader'
+            and is_exact_button_focus(s_direct_esc_imm, 'Read Chapter 1 Free')
+            and is_exact_button_focus(s_direct_esc_2raf, 'Read Chapter 1 Free')
+            and is_exact_button_focus(s_direct_esc_300ms, 'Read Chapter 1 Free')
+            and 'Preview 3-City Editorial Dossier' not in s_direct_esc_300ms['activeText']
         )
 
         # 8. Print media preservation inside AiRelocationDossierModal
+        launcher.scroll_into_view_if_needed()
         launcher.click()
         expect(page.locator(AI_DIALOG_SELECTOR)).to_be_visible(timeout=10000)
         page.emulate_media(media='print')
@@ -429,7 +579,12 @@ def run_viewport_suite(
         assert metrics['escape_closed_only_current'], f"{width}x{height} Escape did not close only current: {metrics}"
         assert metrics['escape_restored_launcher'], f"{width}x{height} Escape did not return focus to launcher: {metrics}"
         assert metrics['background_restored_after_close'], f"{width}x{height} background not restored after close: {metrics}"
+        assert metrics['keyboard_switch_return_focus_ok'], f"{width}x{height} keyboard switch return focus failed: {metrics}"
+        assert metrics['keyboard_switch_next_tab_ok'], f"{width}x{height} keyboard switch next Tab reset focus: {metrics}"
+        assert metrics['click_switch_return_focus_ok'], f"{width}x{height} click switch return focus failed: {metrics}"
+        assert metrics['click_switch_next_tab_ok'], f"{width}x{height} click switch next Tab reset focus: {metrics}"
         assert metrics['explicit_switch_single_modal'], f"{width}x{height} explicit monograph switch failed: {metrics}"
+        assert metrics['direct_read_ch1_return_focus_ok'], f"{width}x{height} direct Read Chapter 1 Free return focus failed: {metrics}"
         assert metrics['print_media_ok'], f"{width}x{height} print media broken: {metrics}"
         assert metrics['embedded_sample_ok'], f"{width}x{height} embedded /sample-report/ broken: {metrics}"
         assert not page_errors, f"{width}x{height} page errors: {page_errors}"
@@ -474,6 +629,11 @@ def main() -> int:
                     f"isolated={m['background_isolated_while_open']} "
                     f"restored={m['background_restored_after_close']} "
                     f"switch={m['explicit_switch_single_modal']} "
+                    f"kbd_ret={m['keyboard_switch_return_focus_ok']} "
+                    f"kbd_tab={m['keyboard_switch_next_tab_ok']} "
+                    f"clk_ret={m['click_switch_return_focus_ok']} "
+                    f"clk_tab={m['click_switch_next_tab_ok']} "
+                    f"ch1_ret={m['direct_read_ch1_return_focus_ok']} "
                     f"print={m['print_media_ok']} "
                     f"sample={m['embedded_sample_ok']}"
                 )
@@ -492,6 +652,8 @@ def main() -> int:
             or v['metrics']['max_active_dialogs'] > 1
             or v['metrics']['career_focus_steals'] > 0
             or not v['metrics']['escape_restored_launcher']
+            or not v['metrics']['explicit_switch_single_modal']
+            or not v['metrics']['direct_read_ch1_return_focus_ok']
             for v in results['viewports'].values()
         )
         return 1 if any_failed else 0

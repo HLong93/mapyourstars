@@ -97,6 +97,7 @@ import {
 import type { PosterEdition } from './components/PosterExportModal';
 import { buildSafeDefaultCardTitle } from './components/posterPrivacy';
 import { buildSafeDossierPayload } from './lib/aiDossier';
+import { captureModalReturnFocus } from './lib/useModalDialog';
 import {
   isAudioEnabled,
   playCityLock,
@@ -435,6 +436,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
     setHasBirthdayAddon(billing.grants.some(g => g.endsWith('_birthday')));
     if (route !== '/compare-cities' && tier && canReadBirth && !openedPurchase.current && (draft || billing.receiptStatus === 'confirmed')) {
       openedPurchase.current = true;
+      modalReturnFocusRef.current = null;
       setAiDossierOpen(false);
       setUnlockModalOpen(false);
       setPosterModalOpen(false);
@@ -464,6 +466,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
     forgetDraft();
     setRemember(false);
     setProfile(0);
+    modalReturnFocusRef.current = null;
     setMonographOpen(false);
     setActivePresetId(null);
     setBirthInput({birthDate:'', birthTime:'', tz:'UTC', city:'', country:''});
@@ -477,6 +480,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   const [showingSolarLinesOnGlobe, setShowingSolarLinesOnGlobe] = useState(false);
   const [groupTripModalOpen, setGroupTripModalOpen] = useState(false);
   const [aiDossierOpen, setAiDossierOpen] = useState(false);
+  const modalReturnFocusRef = useRef<HTMLElement | null>(null);
 
   const editPopoverRef = useRef<HTMLDivElement>(null);
   const lastTickRef = useRef<number>(0);
@@ -608,6 +612,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
           }
           setAtlasMode('studio');
           setArrivalMounted(false);
+          modalReturnFocusRef.current = null;
           setAiDossierOpen(false);
           setMonographOpen(false);
           setUnlockModalOpen(false);
@@ -1311,6 +1316,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   }, []);
 
   const handleOpenAiDossier = useCallback(() => {
+    modalReturnFocusRef.current = captureModalReturnFocus();
     closeAllModals();
     setAiDossierOpen(true);
   }, [closeAllModals]);
@@ -1324,27 +1330,42 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   }, []);
 
   const handleOpenGroupTrip = useCallback(() => {
+    modalReturnFocusRef.current = null;
     closeAllModals();
     setGroupTripModalOpen(true);
   }, [closeAllModals]);
 
-  const handleOpenMonograph = useCallback((chapter = 1) => {
-    if (billing.access.length && !canReadBirth) {
+  const openMonograph = useCallback(
+    (chapter = 1, preserveReturnFocus = false) => {
+      if (billing.access.length && !canReadBirth) {
+        modalReturnFocusRef.current = null;
+        closeAllModals();
+        setAtlasMode('arrival');
+        setImportedSyncNotice('Enter a valid date, time and birthplace to read your purchased edition.');
+        window.scrollTo({ top: 0 });
+        return;
+      }
+      if (!preserveReturnFocus) {
+        modalReturnFocusRef.current = captureModalReturnFocus();
+      }
       closeAllModals();
-      setAtlasMode('arrival');
-      setImportedSyncNotice('Enter a valid date, time and birthplace to read your purchased edition.');
-      window.scrollTo({top:0});
-      return;
-    }
-    closeAllModals();
-    setMonographInitialChapter(chapter);
-    setMonographOpen(true);
-    playLensSwitch();
-  }, [canReadBirth, billing.access.length, closeAllModals]);
+      setMonographInitialChapter(chapter);
+      setMonographOpen(true);
+      playLensSwitch();
+    },
+    [canReadBirth, billing.access.length, closeAllModals],
+  );
+
+  const handleOpenMonograph = useCallback(
+    (chapter = 1) => {
+      openMonograph(chapter, false);
+    },
+    [openMonograph],
+  );
 
   const handleOpenFullMonographFromAiDossier = useCallback(() => {
-    handleOpenMonograph(1);
-  }, [handleOpenMonograph]);
+    openMonograph(1, true);
+  }, [openMonograph]);
 
   const handleRequestUnlock = useCallback((tier?: DossierTierId) => {
     if (tier && billing.access.includes(tier)) {
@@ -1352,6 +1373,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
       return;
     }
     if (tier) setUnlockInitialTier(tier);
+    modalReturnFocusRef.current = null;
     closeAllModals();
     setUnlockModalOpen(true);
   }, [billing.access, handleOpenMonograph, closeAllModals]);
@@ -1368,6 +1390,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
         unlockedAtIso: new Date().toISOString(),
         source: 'preview',
       });
+      modalReturnFocusRef.current = null;
       closeAllModals();
       setMonographInitialChapter(0);
       setMonographOpen(true);
@@ -1768,6 +1791,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
 
   const handleOpenPoster = useCallback(
     (edition?: PosterEdition, cityId?: string | null) => {
+      modalReturnFocusRef.current = null;
       closeAllModals();
       setPosterInitialEdition(edition ?? 'nocturne');
       setPosterInitialCityId(cityId ?? activePlaceCity?.id ?? null);
@@ -1806,7 +1830,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
   const handleOpenUnlock = useCallback(() => {
     const tier = isTogetherTabActive ? (companions.length > 1 ? 'circle' : 'couples') : 'personal';
     if (billing.access.includes(tier)) handleOpenMonograph(1);
-    else { closeAllModals(); setUnlockInitialTier(tier); setUnlockModalOpen(true); }
+    else { modalReturnFocusRef.current = null; closeAllModals(); setUnlockInitialTier(tier); setUnlockModalOpen(true); }
   }, [billing.access, handleOpenMonograph, isTogetherTabActive, companions.length, closeAllModals]);
   const handleOpenSampleReport = useCallback(() => navigate('/sample-report'), [navigate]);
 
@@ -2630,6 +2654,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
               },
               onClear:clearDetails,
               onEdit:() => {
+                modalReturnFocusRef.current = null;
                 setMonographOpen(false);
                 setAtlasMode('studio');
                 if (capacity > 1 && readerCompanions.length) setGroupTripModalOpen(true);
@@ -2637,6 +2662,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
               },
             } : undefined}
             onClose={handleCloseMonograph}
+            returnFocusRef={modalReturnFocusRef}
             initialChapter={monographInitialChapter}
             chartLabel={readerProfile?.label || readerProfile?.birthInput.city || activeChartLabel}
             birthInput={effectiveBirthInput}
@@ -2706,6 +2732,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
                 }
                 onChangeFocus={setFocusDim}
                 onOpenFullMonograph={handleOpenFullMonographFromAiDossier}
+                returnFocusRef={modalReturnFocusRef}
               />
             );
           })()}

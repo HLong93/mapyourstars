@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
@@ -451,6 +451,7 @@ export interface AiRelocationDossierModalProps {
   contextLabel?: string;
   onChangeFocus?: (focus: DossierFocus) => void;
   onOpenFullMonograph?: () => void;
+  returnFocusRef?: MutableRefObject<HTMLElement | null>;
 }
 
 export function AiRelocationDossierModal({
@@ -460,6 +461,7 @@ export function AiRelocationDossierModal({
   contextLabel,
   onChangeFocus,
   onOpenFullMonograph,
+  returnFocusRef,
 }: AiRelocationDossierModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -471,6 +473,7 @@ export function AiRelocationDossierModal({
     initialFocusRef: closeBtnRef,
     onClose,
     skipFocusRestoreRef,
+    returnFocusRef,
   });
 
   if (!open) return null;

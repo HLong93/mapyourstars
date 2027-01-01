@@ -1,5 +1,5 @@
 import {EditionProfiles, type EditionProfilesProps} from './EditionProfiles';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { useModalDialog } from '../lib/useModalDialog';
 import {
   AlertTriangle,
@@ -84,6 +84,8 @@ export interface MonographReaderProps {
   onRequestUnlock: (tier?: 'personal' | 'couples' | 'circle') => void;
   /** Optional snapshot override for deterministic testing; defaults to live useBilling(). */
   billingSnapshot?: BillingSnapshot;
+  /** Optional shared ref for preserving originating page trigger across modal-to-modal handoffs. */
+  returnFocusRef?: MutableRefObject<HTMLElement | null>;
 }
 
 /* ============================================================================
@@ -1047,6 +1049,7 @@ export function MonographReader({
   hasBirthdayAddon = false,
   onRequestUnlock,
   billingSnapshot,
+  returnFocusRef,
 }: MonographReaderProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
@@ -1061,6 +1064,7 @@ export function MonographReader({
     initialFocusRef: closeBtnRef,
     onClose,
     skipFocusRestoreRef,
+    returnFocusRef,
   });
 
   // Scroll to requested chapter upon opening
@@ -1166,6 +1170,9 @@ export function MonographReader({
     if (tier === 'personal' && !showPersonalCta) return;
     if (tier === 'couples' && !showCouplesCta) return;
     skipFocusRestoreRef.current = true;
+    if (returnFocusRef) {
+      returnFocusRef.current = null;
+    }
     onRequestUnlock(tier);
   };
 
