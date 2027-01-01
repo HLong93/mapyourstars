@@ -6,7 +6,7 @@ import {
   validateAiDossierOutput,
   type AiRelocationDossier,
   type SanitizedAiDossierInput,
-} from '../../src/lib/aiDossier';
+} from '../_lib/ai-dossier-core';
 
 export interface AiDossierEnv {
   AI_API_KEY?: string;

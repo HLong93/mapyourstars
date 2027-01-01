@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -439,5 +441,31 @@ describe('Modal focus trap target calculation', () => {
     expect(computeNextFocusTarget([closeBtn, careerBtn], closeBtn, container, true)).toBe(careerBtn);
     // Empty focusables falls back to container
     expect(computeNextFocusTarget([], outsideBtn, container, false)).toBe(container);
+  });
+});
+
+describe('Cloudflare Pages Functions deployment artifact isolation', () => {
+  it('ensures no file under functions/ imports from src/ (absent from production deploy artifact)', () => {
+    const functionsRoot = resolve(__dirname, '..', 'functions');
+    const sourceFiles: string[] = [];
+
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(full);
+        } else if (/\.(ts|tsx|js|mjs|cjs)$/.test(entry.name)) {
+          sourceFiles.push(full);
+        }
+      }
+    };
+    walk(functionsRoot);
+    expect(sourceFiles.length).toBeGreaterThan(0);
+
+    const forbiddenSrcImport = /(?:from\s+['"][^'"]*\/src\/|import\(\s*['"][^'"]*\/src\/)/;
+    for (const file of sourceFiles) {
+      const content = readFileSync(file, 'utf8');
+      expect(content, `${file} must not import from src/`).not.toMatch(forbiddenSrcImport);
+    }
   });
 });
