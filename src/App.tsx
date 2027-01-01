@@ -152,6 +152,7 @@ const AiRelocationDossierModal = lazy(() =>
 const BirthdayMapPanel = lazy(() => import('./components/BirthdayMapPanel'));
 const GroupTripModal = lazy(() => import('./components/GroupTripModal'));
 const HowToReadPage = lazy(() => import('./pages/HowToReadPage'));
+const AnglesExplainedPage = lazy(() => import('./pages/AnglesExplainedPage'));
 const HelpPage = lazy(() => import('./pages/ReadingPages').then(m => ({ default: m.HelpPage })));
 const DigitalNomadsPage = lazy(() => import('./pages/ReadingPages').then(m => ({ default: m.DigitalNomadsPage })));
 const SampleReportPage = lazy(() => import('./pages/SampleReportPage'));
@@ -706,6 +707,11 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
       shouldEnterStudio = true;
     }
 
+    if (modeParam === 'ai-dossier') {
+      setAiDossierOpen(true);
+      shouldEnterStudio = true;
+    }
+
     if (tabParam === 'together') {
       setDossierTab('together');
       setDossierOpen(true);
@@ -730,7 +736,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
       const next = parseRoute(window.location.pathname);
       if (next) setRoute(next);
       const params = new URLSearchParams(window.location.search);
-      if (next === '/' && (params.has('planet') || params.has('city'))) {
+      if (next === '/' && (params.has('planet') || params.has('city') || params.has('mode'))) {
         applyQueryParams(window.location.search);
       }
     };
@@ -2411,6 +2417,9 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
                 onNavigate={(r) => navigate(r)}
                 theme={theme}
               />
+            )}
+            {route === '/astrocartography-angles-explained' && (
+              <AnglesExplainedPage theme={theme} />
             )}
             {route === '/sample-report' && (
               <SampleReportPage

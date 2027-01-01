@@ -800,7 +800,11 @@ export function HowToReadPage(props: SeoPageProps = {}) {
                 <a href="/" onClick={(e) => handleEditorialRoute('/', props, e)}>
                   Open the interactive atlas
                 </a>{' '}
-                and compare the angle labels on your own Venus lines.
+                and compare the angle labels on your own Venus lines, or read our dedicated{' '}
+                <a href="/astrocartography-angles-explained/">
+                  AC, DC, MC &amp; IC abbreviations guide
+                </a>{' '}
+                for real kilometer examples.
               </p>
             </div>
           </section>
@@ -1331,6 +1335,20 @@ export function HowToReadPage(props: SeoPageProps = {}) {
             </div>
 
             <div className="mys-mono-grid-2">
+              <div className="mys-mono-rule-item">
+                <h3>
+                  <a
+                    href="/astrocartography-angles-explained/"
+                    style={{ color: 'var(--ed-accent)', textDecoration: 'none' }}
+                  >
+                    Astrocartography Angles Explained (AC, DC, MC, IC) →
+                  </a>
+                </h3>
+                <p className="mys-mono-muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+                  Decode map abbreviations with real kilometer examples, meridian vs. horizon
+                  geometry, and an interactive sample-globe inspector.
+                </p>
+              </div>
               <div className="mys-mono-rule-item">
                 <h3>
                   <a href="/lines/" style={{ color: 'var(--ed-accent)', textDecoration: 'none' }}>

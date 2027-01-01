@@ -6,6 +6,7 @@
 
 - [Interactive atlas](https://mapyourstars.com/): Enter a birth date, local time and birthplace to calculate a chart in the browser.
 - [Reading guide](https://mapyourstars.com/how-to-read-astrocartography-map/): Check birth-time uncertainty before comparing locations.
+- [Angles explained (AC, DC, MC, IC)](https://mapyourstars.com/astrocartography-angles-explained/): Decode horizon (AC/DC) and meridian (MC/IC) abbreviations with real kilometer examples, geometry formulas and 3D globe links.
 - [Line library](https://mapyourstars.com/lines/): Look up the symbolism assigned to each line.
 - [Methodology](https://mapyourstars.com/methodology/): The distance component uses a raised cosine. For distance d in km from 0 to 350, its weight is (1 + cos(π × d / 350)) / 2. It is 1 on the line, 0.5 at 175 km and 0 at or beyond 350 km. This is one component, not a probability or a complete city score.
 - [Compare cities](https://mapyourstars.com/compare-cities/): Review example city pairs and differences between their readings.

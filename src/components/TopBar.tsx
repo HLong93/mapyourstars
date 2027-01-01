@@ -31,6 +31,7 @@ export type AppRoute =
   | '/couples-astrocartography'
   | '/best-places-to-live-astrology'
   | '/how-to-read-astrocartography-map'
+  | '/astrocartography-angles-explained'
   | '/sample-report'
   | '/vs-astro-com'
   | '/methodology'
@@ -94,6 +95,7 @@ function formatEditorialDate(isoDate: string): string {
 function isRouteActive(currentRoute: string, itemRoute: NavRoute): boolean {
   if (currentRoute === itemRoute) return true;
   if (itemRoute === '/lines' && currentRoute.startsWith('/lines/')) return true;
+  if (itemRoute === '/how-to-read-astrocartography-map' && currentRoute === '/astrocartography-angles-explained') return true;
   if (itemRoute === '/celebrities' && currentRoute.startsWith('/celebrities/')) return true;
   return false;
 }

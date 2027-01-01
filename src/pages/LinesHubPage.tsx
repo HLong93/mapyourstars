@@ -340,6 +340,14 @@ export function LinesHubPage(props: SeoPageProps = {}) {
 
           {/* Interactive Life-Focus & Body-Group Filter */}
           <section className="mys-mono-section">
+            <p style={{ marginTop: 0 }}>
+              <a
+                href="/astrocartography-angles-explained/"
+                style={{ color: 'var(--ed-accent)' }}
+              >
+                Decode AC, DC, MC, and IC abbreviations with real kilometer examples →
+              </a>
+            </p>
             <h2>Explore one angle at a time</h2>
             <AngleGuideLinks />
             <h2>City relocation guides</h2>
@@ -629,6 +637,7 @@ export function LinesHubPage(props: SeoPageProps = {}) {
         </span>
         <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
           <a href="/how-to-read-astrocartography-map/">Reading Guide</a>
+          <a href="/astrocartography-angles-explained/">Angles Explained</a>
           <a href="/celebrities/">Celebrities</a>
           <a href="/best-places-to-live-astrology/">Best Places</a>
           <a href="/sample-report/">Sample Report</a>
