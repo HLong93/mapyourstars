@@ -11,6 +11,7 @@ import {
 } from '../functions/api/ai-dossier';
 import {
   ALLOWED_DOSSIER_CITIES,
+  ALLOWED_DOSSIER_CLIMATES,
   ALLOWED_DOSSIER_COUNTRIES,
 } from '../functions/_lib/ai-dossier-atlas';
 import {
@@ -70,7 +71,7 @@ function makeSamplePayload(): SanitizedAiDossierInput {
         name: 'Lisbon',
         country: 'Portugal',
         vibe: 'Sunlit Atlantic craft',
-        climate: 'Mild Mediterranean',
+        climate: 'Mild coastal winters',
         costTier: 'moderate',
         terrain: 'coastal',
         walkableSafe: true,
@@ -87,7 +88,7 @@ function makeSamplePayload(): SanitizedAiDossierInput {
         name: 'Kyoto',
         country: 'Japan',
         vibe: 'Quiet craft sanctuary',
-        climate: 'Four temperate seasons',
+        climate: 'Four lyrical seasons',
         costTier: 'moderate',
         terrain: 'sanctuary',
         walkableSafe: true,
@@ -473,6 +474,7 @@ describe('Zero-PII AI Relocation Dossier sanitizer & engine bridge', () => {
         .trim()
         .toLowerCase();
     expect(ALL_CITIES.length).toBe(291);
+    const expectedClimates = new Set<string>();
     for (const city of ALL_CITIES) {
       expect(
         ALLOWED_DOSSIER_CITIES.has(fold(city.name)),
@@ -482,10 +484,104 @@ describe('Zero-PII AI Relocation Dossier sanitizer & engine bridge', () => {
         ALLOWED_DOSSIER_COUNTRIES.has(fold(city.country)),
         `missing country in atlas allowlist: ${city.country}`,
       ).toBe(true);
+      if (city.climate) {
+        const foldedClimate = fold(city.climate);
+        expectedClimates.add(foldedClimate);
+        expect(
+          ALLOWED_DOSSIER_CLIMATES.has(foldedClimate),
+          `missing climate in atlas allowlist: ${city.climate}`,
+        ).toBe(true);
+      }
     }
+    expect(expectedClimates.size).toBe(234);
+    expect(ALLOWED_DOSSIER_CLIMATES.size).toBe(expectedClimates.size);
+    expect(ALLOWED_DOSSIER_CLIMATES.has('mild coastal winters')).toBe(true);
+    expect(ALLOWED_DOSSIER_CLIMATES.has('mild jordan rivera')).toBe(false);
     expect(ALLOWED_DOSSIER_CITIES.has('montreal')).toBe(true);
     expect(ALLOWED_DOSSIER_CITIES.has('sao paulo')).toBe(true);
     expect(ALLOWED_DOSSIER_CITIES.has('jordan rivera')).toBe(false);
+  });
+
+  it('strips non-atlas climate strings including keyword-stuffed names while preserving valid atlas climates', async () => {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => {
+      return new Response(JSON.stringify({ choices: [] }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    for (let i = 0; i < 2; i++) {
+      const badClimate = i === 0 ? 'Mild Jordan Rivera' : 'Warm Secret Name';
+      const sample = makeSamplePayload();
+      const tainted = {
+        ...sample,
+        topCities: [
+          { ...sample.topCities[0], climate: badClimate },
+          sample.topCities[1],
+          sample.topCities[2],
+        ],
+      };
+
+      const sanitized = sanitizeAiDossierInput(tainted);
+      expect(sanitized).not.toBeNull();
+      expect(sanitized?.topCities[0].climate).toBeUndefined();
+      expect(sanitized?.topCities[1].climate).toBe('Four lyrical seasons');
+      expect(sanitized?.topCities[2].climate).toBe('Crisp four seasons');
+
+      const deterministic = buildDeterministicDossier(sanitized!);
+      expect(deterministic.cityChapters[0].wealthNarrative).not.toContain(badClimate);
+      expect(deterministic.cityChapters[0].wealthNarrative.toLowerCase()).not.toContain(
+        badClimate.replace(/^(?:mild|warm)\s+/i, '').toLowerCase(),
+      );
+
+      const userPrompt = buildAiDossierUserPrompt(sanitized!);
+      expect(userPrompt).not.toContain(badClimate);
+
+      fetchMock.mockClear();
+      const res = await onRequestPost({
+        request: makePostRequest(tainted, `198.51.102.${i}`),
+        env: { OPENAI_API_KEY: 'sk-mock-climate-audit' },
+      });
+      expect(res.status).toBe(200);
+      const bodyText = await res.text();
+      expect(bodyText.toLowerCase()).not.toContain(badClimate.toLowerCase());
+      expect(bodyText.toLowerCase()).not.toContain(
+        badClimate.replace(/^(?:mild|warm)\s+/i, '').toLowerCase(),
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const upstreamBody = String(fetchMock.mock.calls[0]?.[1]?.body ?? '');
+      expect(upstreamBody.toLowerCase()).not.toContain(badClimate.toLowerCase());
+      expect(upstreamBody.toLowerCase()).not.toContain(
+        badClimate.replace(/^(?:mild|warm)\s+/i, '').toLowerCase(),
+      );
+    }
+
+    // Valid atlas climates pass through cleanly
+    const clean = sanitizeAiDossierInput(makeSamplePayload());
+    expect(clean?.topCities.map((c) => c.climate)).toEqual([
+      'Mild coastal winters',
+      'Four lyrical seasons',
+      'Crisp four seasons',
+    ]);
+    const validDossier = buildDeterministicDossier(clean!);
+    expect(validDossier.cityChapters[0].wealthNarrative).toContain('mild coastal winters');
+    expect(validDossier.cityChapters[1].wealthNarrative).toContain('four lyrical seasons');
+    expect(validDossier.cityChapters[2].wealthNarrative).toContain('crisp four seasons');
+  });
+
+  it('preserves strict input-side PII checks for whole-hour times and generic labels', () => {
+    for (const token of ['7 am', '6 pm', 'street', 'born', 'mobile']) {
+      const sample = makeSamplePayload();
+      const tainted = {
+        ...sample,
+        signature: {
+          dominantPlanet: 'Jupiter' as const,
+          dominantAngle: 'ASC' as const,
+          primaryCorridor: 'Western Europe',
+          headline: `Walk a quiet ${token}`,
+        },
+      };
+      const clean = sanitizeAiDossierInput(tainted);
+      expect(clean?.signature, `input sanitizer must still reject ${token}`).toBeUndefined();
+    }
   });
 
   it('keeps the KV-Cache system prompt static with monographBridgeTeaser and anti-slop rules', () => {
@@ -643,6 +739,100 @@ describe('POST /api/ai-dossier Cloudflare Pages Function', () => {
     expect(json.fallbackUsed).toBe(false);
     expect(json.dossier.mode).toBe('live-ai');
     expect(json.dossier.title).toBe('Lisbon, Kyoto & Montreal: A Quiet Return to Yourself');
+  });
+
+  it('allows natural Kinfolk/Monocle travel prose in LLM output while strictly rejecting real PII and banned terms', async () => {
+    const sample = makeSamplePayload();
+    const editorialCandidate = buildDeterministicDossier(sample);
+    editorialCandidate.cityChapters[0].firstStepRitual =
+      'Wake early and walk a quiet side street at 7 am before the cafe rush.';
+    editorialCandidate.cityChapters[0].emotionalAtmosphere =
+      'Follow a tree-lined avenue at 6 pm for an apt rhythm born of Atlantic trade.';
+    editorialCandidate.cityChapters[0].careerNarrative =
+      'Career (82/100): Plan mobile workdays along the blvd with strong cell reception.';
+
+    const validated = validateAiDossierOutput(
+      editorialCandidate,
+      sample,
+      'Editorial AI Synthesis',
+      '2027-01-01T00:00:00.000Z',
+    );
+    expect(validated).not.toBeNull();
+    expect(validated?.mode).toBe('live-ai');
+    expect(validated?.cityChapters[0].firstStepRitual).toContain(
+      'walk a quiet side street at 7 am',
+    );
+    expect(validated?.cityChapters[0].emotionalAtmosphere).toContain(
+      'tree-lined avenue at 6 pm',
+    );
+    expect(validated?.cityChapters[0].emotionalAtmosphere).toContain(
+      'apt rhythm born of Atlantic trade',
+    );
+    expect(validated?.cityChapters[0].careerNarrative).toContain(
+      'mobile workdays along the blvd',
+    );
+    expect(validated?.cityChapters[0].careerNarrative).toContain('cell reception');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: JSON.stringify(editorialCandidate) } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }),
+    );
+
+    const liveRes = await onRequestPost({
+      request: makePostRequest(sample, '198.51.100.25'),
+      env: { OPENAI_API_KEY: 'sk-mock-editorial-prose' },
+    });
+    expect(liveRes.status).toBe(200);
+    const liveJson = (await liveRes.json()) as {
+      ok: boolean;
+      fallbackUsed: boolean;
+      dossier: ReturnType<typeof buildDeterministicDossier>;
+    };
+    expect(liveJson.ok).toBe(true);
+    expect(liveJson.fallbackUsed).toBe(false);
+    expect(liveJson.dossier.mode).toBe('live-ai');
+
+    // Real PII, precise/tz times, coordinates, SSN, URLs, handles, and explicit labels must still fail
+    for (const badNarrative of [
+      'Reach out at private@example.com for details',
+      'Call Jordan at 202-555-0199',
+      'Anchored to 1992-07-19 energy',
+      'Echoing July 19, 1992 skies',
+      'Born at 06:42 sharp',
+      'Marked at 6:42 PM',
+      'Timed at 7 am UTC',
+      'Centered on 38.7223, -9.1393',
+      'Latitude 40.3356°N holds focus',
+      'Record 123-45-6789 noted',
+      'See https://evil.test for maps',
+      'Follow @jordanrivera for tips',
+      'Your dob shapes this arc',
+      'Your birthdate anchors this city',
+      'Keep your passport ready',
+      'My name is Jordan',
+      'Call me Jordan anytime',
+      'Save this phone number',
+      'Psychic Fortune-Telling Guaranteed Results',
+      'Delve into Lisbon effortlessly',
+      'Lisbon seamlessly aligns your days',
+      'A rich tapestry of horizons',
+      'Vibrant Lisbon waits for you',
+      'Unlock the power of Venus',
+    ]) {
+      const tainted = buildDeterministicDossier(sample);
+      tainted.cityChapters[0].emotionalAtmosphere = badNarrative;
+      expect(
+        validateAiDossierOutput(tainted, sample, 'Editorial AI Synthesis'),
+        `should reject: ${badNarrative}`,
+      ).toBeNull();
+    }
   });
 
   it('rejects AI-slop words and PII leaks in upstream output and falls back cleanly', async () => {
