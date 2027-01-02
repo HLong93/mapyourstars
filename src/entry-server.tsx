@@ -2,6 +2,7 @@ import { renderToString } from 'react-dom/server';
 import { AngleGuideLinks } from './components/AngleGuideLinks';
 import { HomeLanguages } from './components/HomeLanguages';
 import { LocalizedHome } from './pages/LocalizedHome';
+import { LocalizedSubpage } from './pages/LocalizedSubpage';
 import {
   PLANET_COLORS,
   PLANET_ORDER,
@@ -406,6 +407,8 @@ function renderRouteComponent(meta: RouteMeta) {
   switch (meta.kind) {
     case 'home':
       return meta.lang && meta.lang !== 'en' ? <LocalizedHome lang={meta.lang} /> : <SsrHomeArrival />;
+    case 'localized-subpage':
+      return <LocalizedSubpage subpage={meta.localizedSubpage!} />;
     case 'lines-hub':
       return <LinesHubPage theme="nocturne" />;
     case 'city-guide':
@@ -456,7 +459,7 @@ export function renderRoute(urlPath: string): { html: string; meta: RouteMeta } 
   }
 
   const element =
-    meta.kind === 'home' ? (
+    meta.kind === 'home' || meta.kind === 'localized-subpage' ? (
       renderRouteComponent(meta)
     ) : (
       <div className="app-shell">

@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { onRequest as card } from '../functions/embed/line-glossary';
 import { onRequest as publisher } from '../functions/widgets/line-glossary';
 import { APP_ROUTES, parseRoute } from '../src/lib/appRoute';
-import { translatedHome } from '../src/seo/homeLocales';
+import { isLocalizedDocument } from '../src/seo/homeLocales';
 import { ROUTES_MANIFEST } from '../src/seo/routesManifest';
 
 describe('editorial navigation', () => {
   it('recognizes every English atlas route, including canonical slashes and map queries', () => {
-    const spaRoutes = ROUTES_MANIFEST.filter(route => !translatedHome(route.path));
+    const spaRoutes = ROUTES_MANIFEST.filter(route => !isLocalizedDocument(route.path));
     expect(APP_ROUTES).toEqual(new Set(spaRoutes.map(route => route.path)));
     for (const { path, canonical } of spaRoutes) {
       expect(parseRoute(path)).toBe(path);
@@ -20,6 +20,9 @@ describe('editorial navigation', () => {
     for (const href of [
       '/widgets/line-glossary/', '/embed/line-glossary/', '/privacy/', '/terms/?from=guide',
       '/es/', '/de/', '/fr/', '/ja/', '/pt/',
+      '/es/donde-vivir-astrologia/', '/pt/melhores-cidades-astrologia/',
+      '/es/astrocartografia-amor/', '/pt/astrocartografia-amor/',
+      '/es/comparar-ciudades/', '/pt/comparar-cidades/',
       '/lines/missing/', '/celebrities/missing', '/methodology/not-a-page/', '/assets/missing.js',
       '/missing', '//example.org/', 'https://example.org/lines/', '#angles', '/lines/?from=guide#angles', '',
     ]) expect(parseRoute(href), href).toBeNull();

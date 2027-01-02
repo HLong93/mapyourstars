@@ -1,7 +1,14 @@
 import type { Translation } from '../seo/homeLocales';
 import type { FaqEntry } from '../seo/routesManifest';
 
-interface HomeCopy {
+export interface HomeSubpageLink {
+  href: string;
+  badge: string;
+  title: string;
+  description: string;
+}
+
+export interface HomeCopy {
   title: string;
   description: string;
   headline: string;
@@ -9,6 +16,9 @@ interface HomeCopy {
   atlas: string;
   sample: string;
   english: string;
+  subpagesTitle?: string;
+  subpagesIntro?: string;
+  subpages?: HomeSubpageLink[];
   featuresTitle: string;
   features: { heading: string; body: string }[];
   stepsTitle: string;
@@ -27,42 +37,65 @@ interface HomeCopy {
 export const localizedHomes = {
   es: {
     title: 'Mapa de astrocartografía gratis en 3D | MapYourStars',
-    description: 'Crea tu mapa de astrocartografía gratis. Explora 48 líneas planetarias en un globo 3D y compara el ascendente, el medio cielo y las casas en distintas ciudades.',
-    headline: '¿Cómo se vería tu cielo desde otra ciudad?',
-    intro: 'Vuelve al instante en que naciste. Sigue tus líneas planetarias por el mundo y compara tu carta natal con la que verías desde Lisboa o Tokio.',
+    description: 'Calcula tu mapa de astrocartografía gratis en español. Explora 48 líneas planetarias en 3D, compara ciudades y lee tu dosier IA sin registro.',
+    headline: '¿Cómo se vería tu carta natal desde otra ciudad?',
+    intro: 'Vuelve al instante exacto en que naciste. Explora tus 48 líneas planetarias en el mundo y compara Ciudad de México, Madrid, Lisboa o Tokio directamente en tu navegador.',
     atlas: 'Abrir mi mapa 3D gratis',
-    sample: 'Ver un informe de muestra',
-    english: 'El atlas y los informes están en inglés.',
-    featuresTitle: 'Un instante, muchos horizontes',
+    sample: 'Ver informe de muestra',
+    english: 'Sin registro · Cálculo 100% en tu navegador · Comparador y lectura IA disponibles en español.',
+    subpagesTitle: 'Herramientas de astrocartografía en español',
+    subpagesIntro: 'Calcula al instante tus mejores ciudades para vivir, tus líneas de Venus para el amor o compara dos destinos cara a cara sin salir del español.',
+    subpages: [
+      {
+        href: '/es/donde-vivir-astrologia/',
+        badge: '291 CIUDADES · RANKING + IA',
+        title: '¿Dónde vivir según tu carta natal?',
+        description: 'Puntúa 291 destinos en Carrera, Amor, Finanzas, Paz y Nómada con tus 48 líneas planetarias y dosier editorial IA en español.',
+      },
+      {
+        href: '/es/astrocartografia-amor/',
+        badge: 'LÍNEA DE VENUS · LUNA · DSC',
+        title: 'Astrocartografía para el amor',
+        description: 'Identifica tus líneas de Venus, Luna y Descendente (DSC) para descubrir ciudades con mayor afinidad y calidez relacional.',
+      },
+      {
+        href: '/es/comparar-ciudades/',
+        badge: 'CARA A CARA · 48 LÍNEAS',
+        title: 'Comparar dos ciudades',
+        description: 'Compara Ciudad de México vs Madrid o Lisboa vs Tokio con tu misma carta natal, distancias en kilómetros y cuatro puntajes.',
+      },
+    ],
+    featuresTitle: 'Cuatro ángulos para leer tus líneas planetarias',
     features: [
-      { heading: 'Sigue una línea', body: 'El atlas traza 48 líneas para 12 cuerpos y puntos celestes. Elige Venus, por ejemplo, y busca dónde estaba saliendo o poniéndose cuando naciste.' },
-      { heading: 'Compara dos ciudades', body: 'Elige otro lugar sin cambiar la hora natal. Compara el signo y el grado del ascendente: aunque el signo se repita, el grado puede ser distinto.' },
-      { heading: 'Mira entre las líneas', body: 'Si tu destino queda lejos de una línea, abre la carta relocalizada. Localiza el medio cielo (MC) y después la casa 10. Con casas de signo entero no siempre coinciden.' },
+      { heading: 'MC · Medio Cielo', body: 'Marca dónde un astro culminaba en lo más alto al nacer. Una línea de Sol o Júpiter en el Medio Cielo (MC) se asocia con visibilidad profesional y vocación.' },
+      { heading: 'IC · Fondo del Cielo', body: 'En el extremo opuesto al MC, el Fondo del Cielo (IC) habla de raíces y descanso. Cerca de una línea de Luna o Venus en IC, imagina una semana común sintiéndote en casa.' },
+      { heading: 'ASC · Ascendente', body: 'Señala dónde el planeta salía por el horizonte este. A lo largo de una línea en el Ascendente (ASC) cambia el ritmo con que te presentas al entorno cada mañana.' },
+      { heading: 'DSC · Descendente', body: 'Indica dónde el planeta se ponía por el oeste. Una línea de Venus en el Descendente (DSC) suele explorarse para vínculos, alianzas y hospitalidad cotidiana.' },
     ],
-    stepsTitle: 'Cómo crear tu mapa',
+    stepsTitle: 'Cómo explorar tu mapa en tres pasos',
     steps: [
-      'Introduce tu fecha, hora local y lugar de nacimiento. El cálculo se hace en tu navegador.',
-      'Gira el globo o abre el mapa en 2D. Elige una ciudad que conozcas bien.',
-      'Busca una segunda ciudad y compara el ascendente, el MC y las casas de ambas cartas.',
+      'Ingresa tu fecha, hora local y lugar de nacimiento. El cálculo VSOP87 corre localmente en tu navegador sin crear cuenta.',
+      'Prueba aquí mismo el comparador rápido en español o abre el globo 3D con tus 48 líneas planetarias (12 cuerpos, incluidos Quirón y Nodo Norte).',
+      'Compara dos ciudades o genera tu lectura editorial IA gratuita en español antes de decidir si quieres el informe PDF de 20 ciudades.',
     ],
-    offerTitle: 'Tu informe mundial Personal',
-    offer: 'El mapa es gratuito. El informe completo cuesta $19 USD en un único pago, sin suscripción. El capítulo de cumpleaños es opcional y añade 7 USD. Los impuestos aplicables se indican al pagar.',
-    delivery: 'Consulta la muestra en inglés antes de elegir. Una vez confirmado el pago, abre el informe en el mismo navegador y guarda el PDF antes de borrar los datos.',
-    report: 'Ver la edición Personal en inglés',
-    disclaimer: 'La astrología se ofrece solo para el entretenimiento y la reflexión personal. No predice resultados ni sustituye el asesoramiento profesional.',
+    offerTitle: 'Globo 3D gratis e informe PDF opcional de 20 ciudades',
+    offer: 'El globo interactivo en 3D, las 48 líneas planetarias y el comparador de ciudades son gratuitos. El informe PDF completo de 20 ciudades (edición Personal) cuesta US$19 en pago único, sin suscripción. El capítulo de cumpleaños es opcional (+US$7); los impuestos aplicables se muestran al pagar.',
+    delivery: 'Revisa primero la muestra gratuita. Tras confirmar el pago único, abre tu informe de 20 ciudades en el mismo navegador y guarda el PDF antes de borrar los datos.',
+    report: 'Ver informe de muestra (US$19 pago único)',
+    disclaimer: 'Solo para reflexión simbólica y exploración cultural; no constituye asesoramiento médico, legal, financiero ni predicción del futuro.',
     faqTitle: 'Preguntas frecuentes',
     faqs: [
-      { question: '¿Qué muestra un mapa de astrocartografía?', answer: 'Señala los lugares donde, en el momento de tu nacimiento, cada astro estaba en el ascendente, el descendente, el medio cielo o el fondo del cielo.' },
-      { question: '¿Tengo que convertir la hora al huso del destino?', answer: 'No. Usa la hora local y el lugar de nacimiento originales. Cambiar la hora a la del destino a mano puede desplazar el cálculo.' },
-      { question: '¿Puedo calcular mi ascendente si no sé a qué hora nací?', answer: 'Sin una hora fiable, el ascendente y las casas son inciertos. No tomes una hora de ejemplo como un dato personal confirmado.' },
-      { question: '¿Cambia mi signo solar si me mudo?', answer: 'No. Al mantener el instante de nacimiento se conservan las posiciones zodiacales de los planetas. Lo que puede cambiar es la casa que ocupan.' },
-      { question: '¿En qué se diferencia el mapa de una carta relocalizada?', answer: 'El mapa permite seguir líneas planetarias por el mundo. La carta relocalizada muestra los ángulos y las casas de una ciudad concreta.' },
-      { question: '¿Qué significa que las casas sean de signo entero?', answer: 'El signo que contiene el ascendente ocupa toda la primera casa. A partir de ahí, cada signo siguiente corresponde a una casa completa.' },
-      { question: '¿La carta me dice si debo mudarme?', answer: 'No. Es una lectura astrológica para entretenerte y reflexionar. Valora por separado el trabajo, la vivienda y tu red de apoyo.' },
-      { question: '¿Hace falta pagar para explorar el mapa?', answer: 'No. El mapa interactivo es gratuito. Si quieres un informe digital, consulta la muestra en inglés antes de elegir una edición.' },
+      { question: '¿Qué muestra un mapa de astrocartografía?', answer: 'Muestra los lugares del mundo donde, en el instante de tu nacimiento, cada planeta se encontraba en el Ascendente (ASC), Descendente (DSC), Medio Cielo (MC) o Fondo del Cielo (IC).' },
+      { question: '¿Tengo que convertir mi hora de nacimiento al huso del destino?', answer: 'No. Usa siempre la hora local y el lugar donde naciste. Cambiar la hora a mano a la del destino desplaza el cálculo de las líneas planetarias.' },
+      { question: '¿Puedo calcular mi mapa si mi hora de nacimiento es aproximada?', answer: 'Una diferencia de 15 minutos puede mover las líneas unos 330 a 400 km. Prueba el inicio y el final de tu rango probable para distinguir qué ciudades se mantienen estables.' },
+      { question: '¿Cambia mi signo solar si me mudo a otro país?', answer: 'No. Tus planetas conservan exactamente el mismo signo y grado natal. Lo que cambia en una carta relocalizada son el Ascendente, el Medio Cielo (MC) y las casas.' },
+      { question: '¿En qué se diferencia la astrocartografía de una carta relocalizada?', answer: 'El mapa de astrocartografía traza 48 líneas planetarias sobre todo el planeta. La carta relocalizada analiza ángulos y casas de signo entero para una ciudad concreta, incluso lejos de una línea.' },
+      { question: '¿Se guarda mi fecha de nacimiento en algún servidor?', answer: 'No. Toda la astronomía corre localmente en tu navegador, sin registro. Si solicitas la lectura IA opcional en español, solo se envían nombres de ciudades y puntajes anónimos, cero datos personales.' },
+      { question: '¿La astrocartografía decide por mí si debo mudarme?', answer: 'No. Es una herramienta de reflexión simbólica y exploración cultural. Antes de mudarte, evalúa siempre costo de vida, empleo, visado, clima y tu red de apoyo.' },
+      { question: '¿Hace falta pagar para usar el globo 3D y comparar ciudades?', answer: 'No. El globo 3D, las 48 líneas planetarias y las comparaciones son gratuitas. Solo si deseas profundizar en 20 ciudades ordenadas puedes elegir el informe PDF opcional de US$19 en pago único.' },
     ],
-    privacy: 'Privacidad (en inglés)',
-    terms: 'Condiciones y reembolsos (en inglés)',
+    privacy: 'Privacidad',
+    terms: 'Condiciones y reembolsos',
   },
   de: {
     title: 'Kostenlose Astrokartografie: Ihre Weltkarte in 3D | MapYourStars',
@@ -184,43 +217,65 @@ export const localizedHomes = {
     terms: '利用規約・返金について（英語）',
   },
   pt: {
-    title: 'Astrocartografia grátis: o seu mapa em 3D | MapYourStars',
-    description: 'Explore 48 linhas planetárias no seu mapa de astrocartografia em 3D. Compare cidades para viajar ou morar, sem criar uma conta. O cálculo é feito no navegador.',
-    headline: 'E se o destino das férias virasse a sua casa?',
-    intro: 'Passar uma semana no Porto é uma coisa. Como seria morar lá o ano inteiro? No mapa de astrocartografia, compare o céu do Porto com o da sua cidade no instante em que você nasceu.',
+    title: 'Astrocartografia grátis: seu mapa astral em 3D | MapYourStars',
+    description: 'Calcule sua astrocartografia grátis em português do Brasil. Explore 48 linhas planetárias em 3D, compare cidades e gere seu dossiê IA sem cadastro.',
+    headline: 'E se o destino da sua viagem virasse a sua casa?',
+    intro: 'Passar férias fora é uma coisa; morar lá o ano inteiro é outra. Com seu mapa astral de astrocartografia em 3D, compare São Paulo, Lisboa ou Tóquio pelas suas 48 linhas planetárias direto no navegador.',
     atlas: 'Abrir meu mapa 3D grátis',
-    sample: 'Ver um exemplo de relatório',
-    english: 'Não é preciso criar uma conta. O cálculo é feito no seu navegador. O mapa e os relatórios estão em inglês.',
-    featuresTitle: 'Quatro linhas para pensar na próxima viagem ou mudança',
+    sample: 'Ver exemplo de relatório',
+    english: 'Sem cadastro · Cálculo 100% no seu navegador · Comparador e leitura IA disponíveis em português.',
+    subpagesTitle: 'Ferramentas de astrocartografia em português',
+    subpagesIntro: 'Explore agora as melhores cidades segundo seu mapa astral, descubra sua linha de Vênus no amor ou compare dois destinos lado a lado.',
+    subpages: [
+      {
+        href: '/pt/melhores-cidades-astrologia/',
+        badge: '291 CIDADES · RANKING + IA',
+        title: 'Melhores cidades para morar segundo o mapa astral',
+        description: 'Ranqueie 291 destinos em Carreira, Amor, Finanças, Paz e Nômade com suas 48 linhas planetárias e leitura IA em português.',
+      },
+      {
+        href: '/pt/astrocartografia-amor/',
+        badge: 'LINHA DE VÊNUS · LUA · DSC',
+        title: 'Astrocartografia do amor e linha de Vênus',
+        description: 'Veja onde passam sua linha de Vênus, Lua e Descendente (DSC) para mapear cidades de conexão, acolhimento e sintonia.',
+      },
+      {
+        href: '/pt/comparar-cidades/',
+        badge: 'LADO A LADO · 48 LINHAS',
+        title: 'Comparar duas cidades',
+        description: 'Compare São Paulo vs Lisboa ou Lisboa vs Tóquio no mesmo mapa astral, com distâncias em quilômetros e quatro eixos.',
+      },
+    ],
+    featuresTitle: 'Quatro ângulos para ler suas linhas planetárias',
     features: [
-      { heading: 'MC · Meio do Céu', body: 'Na linha do Sol no MC, o Sol atingia o ponto mais alto do seu percurso diário. Se você mudar de cidade a trabalho, pelo que gostaria de ser reconhecido na nova equipe?' },
-      { heading: 'IC · Fundo do Céu', body: 'Do lado oposto ao MC, o IC representa a vida em casa. Perto da linha da Lua no IC, imagine uma terça-feira depois do trabalho. O que faria você se sentir em casa ali?' },
-      { heading: 'ASC · Ascendente', body: 'Aqui o astro nascia no horizonte leste. Ao planejar uma viagem por conta própria perto da linha de Marte no ASC, pense no que gostaria de experimentar pela primeira vez.' },
-      { heading: 'DSC · Descendente', body: 'Aqui o astro se punha no horizonte oeste. A linha de Vênus no DSC convida a pensar nos encontros que fazem uma viagem valer a pena, de uma conversa no café a uma nova amizade.' },
+      { heading: 'MC · Meio do Céu', body: 'Na linha do Sol ou de Júpiter no Meio do Céu (MC), o astro atingia o ponto mais alto quando você nasceu — tradicionalmente ligada à carreira e visibilidade profissional.' },
+      { heading: 'IC · Fundo do Céu', body: 'No oposto do MC, o Fundo do Céu (IC) fala de lar, raízes e descanso. Perto da linha da Lua no IC, imagine uma terça-feira comum em que você finalmente relaxa.' },
+      { heading: 'ASC · Ascendente', body: 'Mostra onde o astro nascia no horizonte leste. Cidades perto de uma linha no Ascendente (ASC) costumam destacar como você chega, decide e se expressa no dia a dia.' },
+      { heading: 'DSC · Descendente', body: 'Indica onde o astro se punha no oeste. A linha de Vênus no Descendente (DSC) é a referência clássica para encontros, parcerias e leveza nas relações.' },
     ],
-    stepsTitle: 'Como comparar duas cidades',
+    stepsTitle: 'Como explorar seu mapa em três passos',
     steps: [
-      'Informe a data, a hora local e a cidade onde você nasceu. Não converta a hora para o fuso do destino.',
-      'Gire o globo e escolha um dos 12 corpos e pontos celestes. Localize as quatro linhas correspondentes entre as 48 do mapa.',
-      'Comece por uma cidade conhecida e procure o destino da viagem. Compare as linhas mais próximas e o ascendente no mapa de relocação de cada cidade.',
+      'Informe data, hora local e cidade onde você nasceu — sem converter para o fuso do destino. Tudo roda no seu navegador, sem cadastro.',
+      'Use o comparador rápido logo abaixo em português ou abra o globo 3D com 48 linhas planetárias (12 corpos, incluindo Quíron e Nodo Norte).',
+      'Compare cidades lado a lado ou gere sua análise IA grátis em português antes de decidir pelo relatório PDF completo de 20 cidades.',
     ],
-    offerTitle: 'Mapa gratuito e relatório opcional',
-    offer: 'A edição Personal custa US$ 19 em pagamento único, sem assinatura. O capítulo de aniversário é opcional e custa mais US$ 7. Os impostos aplicáveis aparecem na tela de pagamento.',
-    delivery: 'Confira o exemplo em inglês antes de comprar. Após a confirmação do pagamento, abra o relatório no mesmo navegador e salve o PDF antes de apagar os dados de navegação.',
-    report: 'Conhecer a edição Personal em inglês',
-    disclaimer: 'As interpretações astrológicas servem para entretenimento e reflexão pessoal. Não preveem resultados nem substituem a orientação de um profissional.',
+    offerTitle: 'Globo 3D grátis e relatório PDF opcional de 20 cidades',
+    offer: 'O globo 3D interativo, as 48 linhas planetárias e o comparador de cidades são grátis. O relatório PDF completo de 20 cidades (edição Personal) custa US$ 19 em pagamento único, sem assinatura. O capítulo de aniversário é opcional (+US$ 7) e impostos aplicáveis aparecem no checkout.',
+    delivery: 'Confira o exemplo gratuito antes de escolher. Após confirmar o pagamento único em dólar, abra o relatório no mesmo navegador e baixe o PDF antes de limpar os dados.',
+    report: 'Ver exemplo de relatório (US$ 19 único)',
+    disclaimer: 'Apenas para reflexão simbólica e autoconhecimento; não substitui aconselhamento médico, jurídico, financeiro nem faz previsões garantidas.',
     faqTitle: 'Perguntas frequentes',
     faqs: [
-      { question: 'O que é astrocartografia?', answer: 'É uma técnica astrológica que mostra onde cada astro nascia, se punha ou passava pelo meridiano superior ou inferior no momento do seu nascimento.' },
-      { question: 'Preciso fazer login para calcular o mapa?', answer: 'Não. O cálculo é feito no navegador do seu dispositivo. A data e a hora de nascimento não aparecem no endereço da página de cálculo.' },
-      { question: 'E se eu não souber a hora exata em que nasci?', answer: 'Alguns minutos já podem mudar a posição das linhas. Experimente os dois extremos do intervalo provável e confira quais linhas continuam perto da cidade.' },
-      { question: 'Uso a hora do destino ou a da cidade onde nasci?', answer: 'Use a hora local registrada na cidade onde você nasceu. O momento do nascimento é o mesmo para todos os destinos.' },
-      { question: 'E se nenhuma linha passar pela cidade?', answer: 'Veja a distância até as linhas mais próximas. Depois abra o mapa de relocação para consultar os ângulos e as casas naquela cidade.' },
-      { question: 'Meu signo muda se eu me mudar de país?', answer: 'Não. Os planetas mantêm as posições no zodíaco. Os ângulos e as casas podem mudar porque o horizonte é outro.' },
-      { question: 'O mapa indica a melhor cidade para morar?', answer: 'Não há garantia de que um lugar seja ideal. Antes de decidir, leve em conta também o custo de vida, o trabalho e a sua rede de apoio.' },
-      { question: 'Dá para usar o globo sem comprar o relatório?', answer: 'Sim. A exploração do globo é gratuita. O relatório digital é opcional e há um exemplo em inglês para consultar antes da compra.' },
+      { question: 'O que é astrocartografia no mapa astral?', answer: 'É a técnica que projeta no mapa-múndi onde cada planeta estava nascendo (ASC), se pondo (DSC), no ponto mais alto (MC) ou no ponto mais baixo (IC) no instante em que você nasceu.' },
+      { question: 'Preciso fazer cadastro ou enviar meu e-mail para calcular?', answer: 'Não. O cálculo astronômico roda 100% no seu navegador, no celular ou no computador, sem criar conta e sem colocar sua data de nascimento na URL.' },
+      { question: 'E se eu só souber a hora aproximada do meu nascimento?', answer: 'Uma diferença de 15 minutos pode deslocar as linhas em cerca de 330 a 400 km. Teste o horário mais cedo e o mais tarde do intervalo provável para ver quais cidades permanecem estáveis.' },
+      { question: 'Devo converter meu horário de nascimento para o fuso da cidade de destino?', answer: 'Não. Use sempre o horário local registrado na cidade onde você nasceu; o instante astronômico é o mesmo para qualquer destino do planeta.' },
+      { question: 'O que fazer se nenhuma linha passar exatamente pela cidade escolhida?', answer: 'Confira a distância até as linhas mais próximas (o orbe atua até 350 km) e consulte o mapa de relocação para ver o Ascendente e as casas naquela cidade.' },
+      { question: 'Meu signo solar muda se eu morar no exterior?', answer: 'Não. Todos os planetas mantêm exatamente o mesmo signo e grau do seu mapa astral natal. O que muda na relocação são os ângulos (ASC/MC) e a distribuição das casas.' },
+      { question: 'A astrocartografia garante sucesso ou diz onde devo morar?', answer: 'Não. Trata-se de uma ferramenta de reflexão simbólica e autoconhecimento. Antes de mudar de país ou cidade, avalie visto, custo de vida, trabalho e sua rede de apoio.' },
+      { question: 'Dá para usar o globo 3D e comparar cidades sem pagar nada?', answer: 'Sim. O globo 3D, as 48 linhas planetárias e o comparador de cidades são gratuitos. O relatório PDF de 20 cidades (US$ 19 em pagamento único) é totalmente opcional.' },
     ],
-    privacy: 'Privacidade (em inglês)',
-    terms: 'Termos e reembolsos (em inglês)',
+    privacy: 'Privacidade',
+    terms: 'Termos e reembolsos',
   },
 } satisfies Record<Translation, HomeCopy>;

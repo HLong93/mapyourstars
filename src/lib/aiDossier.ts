@@ -7,6 +7,7 @@ import type {
   TimeSensitivityResult,
 } from '../engine/types';
 import type {
+  AiDossierLocale,
   DossierFocus,
   DossierIntent,
   SafeCityDossierInput,
@@ -18,13 +19,20 @@ import type {
 
 export {
   BANNED_DOSSIER_TERMS,
+  SYSTEM_PROMPT_BY_LOCALE,
+  WATCH_OUT_PREFIX_BY_LOCALE,
   buildAiDossierSystemPrompt,
   buildAiDossierUserPrompt,
   buildDeterministicDossier,
   coerceToNarrativeString,
+  getProviderDisplayLabel,
+  hasEnglishLeakage,
+  hasLocaleSafetyViolation,
+  normalizeAiLocale,
   sanitizeAiDossierInput,
   validateAiDossierOutput,
   type AiCityChapter,
+  type AiDossierLocale,
   type AiMonographBridgeTeaser,
   type AiRelocationDossier,
   type AiTimingQuarter,
@@ -45,6 +53,7 @@ export {
  * (vibe/headline) are never included in the transmitted payload.
  */
 export function buildSafeDossierPayload(params: {
+  locale?: AiDossierLocale;
   focus: DossierFocus;
   intent?: DossierIntent | null;
   subjectStyle?: 'personal' | 'sample';
@@ -131,6 +140,7 @@ export function buildSafeDossierPayload(params: {
     }));
 
   return {
+    ...(params.locale ? { locale: params.locale } : {}),
     focus: params.focus,
     intent: params.intent ?? undefined,
     subjectStyle: params.subjectStyle ?? 'personal',

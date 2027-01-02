@@ -2,6 +2,8 @@ import {
   buildAiDossierSystemPrompt,
   buildAiDossierUserPrompt,
   buildDeterministicDossier,
+  getProviderDisplayLabel,
+  normalizeAiLocale,
   sanitizeAiDossierInput,
   validateAiDossierOutput,
   type AiRelocationDossier,
@@ -390,8 +392,10 @@ async function synthesizeWithProvider(
   const models = provider.fallbackModel
     ? [provider.model, provider.fallbackModel]
     : [provider.model];
-  const systemPrompt = buildAiDossierSystemPrompt();
+  const locale = normalizeAiLocale(input.locale);
+  const systemPrompt = buildAiDossierSystemPrompt(locale);
   const userPrompt = buildAiDossierUserPrompt(input);
+  const displayLabel = getProviderDisplayLabel(locale);
   const maxTokens = resolveDossierMaxTokens(input.topCities.length);
   const totalBudgetMs = models.length > 1 ? UPSTREAM_TIMEOUT_MS : SINGLE_MODEL_TIMEOUT_MS;
   const deadline = Date.now() + totalBudgetMs;
@@ -434,7 +438,7 @@ async function synthesizeWithProvider(
 
       const payload: unknown = await response.json();
       const parsed = extractUpstreamCandidate(payload);
-      const validated = validateAiDossierOutput(parsed, input, provider.displayLabel);
+      const validated = validateAiDossierOutput(parsed, input, displayLabel);
       if (validated) {
         return {
           dossier: validated,
@@ -523,9 +527,12 @@ export async function onRequestPost({ request, env }: AiDossierContext): Promise
     dossier = buildDeterministicDossier(sanitized);
   }
 
+  const locale = normalizeAiLocale(sanitized.locale);
+
   return Response.json(
     {
       ok: true,
+      locale,
       zeroPiiEnforced: true,
       fallbackUsed,
       ...(modelUsed ? { modelUsed, fallbackModelUsed } : {}),

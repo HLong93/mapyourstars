@@ -1,6 +1,7 @@
 import { HomeLanguages, useLanguageHint } from '../components/HomeLanguages';
+import { LocalizedAtlasWorkbench } from '../components/LocalizedAtlasWorkbench';
 import { localizedHomes } from '../data/localizedHomes';
-import type { Translation } from '../seo/homeLocales';
+import { htmlLangFor, type Translation } from '../seo/homeLocales';
 
 function BrandEmblem() {
   return (
@@ -86,8 +87,11 @@ function FeatureGlyph({ index, count }: { index: number; count: number }) {
 export function LocalizedHome({ lang }: { lang: Translation }) {
   const copy = localizedHomes[lang];
   const { hint } = useLanguageHint(lang);
+  const htmlLang = htmlLangFor(lang);
+  const isWave1 = lang === 'es' || lang === 'pt';
+
   return (
-    <div className="localized-home" lang={lang}>
+    <div className="localized-home" lang={htmlLang}>
       <header className="localized-header">
         <a className="localized-brand" href="/" hrefLang="en" referrerPolicy="no-referrer">
           <BrandEmblem />
@@ -109,6 +113,23 @@ export function LocalizedHome({ lang }: { lang: Translation }) {
           </div>
           <AtlasIllustration />
         </div>
+
+        {isWave1 && 'subpages' in copy && copy.subpages && (
+          <section className="localized-section" aria-labelledby="localized-subpages-heading">
+            <h2 id="localized-subpages-heading">{copy.subpagesTitle}</h2>
+            <p>{copy.subpagesIntro}</p>
+            <div className="localized-subpages-grid">
+              {copy.subpages.map((item) => (
+                <a className="localized-subpage-card" key={item.href} href={item.href} hrefLang={htmlLang}>
+                  <span className="localized-kicker">{item.badge}</span>
+                  <h3>{item.title}</h3>
+                  <p>{item.description}</p>
+                </a>
+              ))}
+            </div>
+            <LocalizedAtlasWorkbench lang={lang} mode="quick-home" defaultShowDossier={false} />
+          </section>
+        )}
 
         <section className="localized-section">
           <h2>{copy.featuresTitle}</h2>

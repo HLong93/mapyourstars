@@ -1,3 +1,4 @@
+import { htmlLangFor } from './homeLocales';
 import { getRouteMeta, socialMeta } from './routesManifest';
 
 export function updatePageMeta(route: string) {
@@ -5,7 +6,7 @@ export function updatePageMeta(route: string) {
   if (!meta) return;
   const head = document.head;
   document.title = meta.title;
-  document.documentElement.lang = meta.lang ?? 'en';
+  document.documentElement.lang = meta.htmlLang ?? htmlLangFor(meta.lang);
   head.querySelectorAll('link[rel="alternate"][hreflang]').forEach(link => link.remove());
   for (const { hreflang, href } of meta.alternates ?? []) {
     const link = document.createElement('link');
@@ -15,12 +16,22 @@ export function updatePageMeta(route: string) {
     head.appendChild(link);
   }
   head.querySelector('link[rel="canonical"]')?.setAttribute('href', meta.canonical);
+  const social = socialMeta(meta);
+  if (!('og:locale:alternate' in social)) {
+    head.querySelectorAll('meta[property="og:locale:alternate"]').forEach(el => el.remove());
+  }
   for (const [name, value] of Object.entries({
     description: meta.description,
-    ...socialMeta(meta),
+    ...social,
   })) {
     const key = name.startsWith('og:') ? 'property' : 'name';
-    head.querySelector(`meta[${key}="${name}"]`)?.setAttribute('content', value);
+    let el = head.querySelector(`meta[${key}="${name}"]`);
+    if (!el) {
+      el = document.createElement('meta');
+      el.setAttribute(key, name);
+      head.appendChild(el);
+    }
+    el.setAttribute('content', value);
   }
   head.querySelectorAll('script[type="application/ld+json"]').forEach(el => el.remove());
   for (const data of meta.jsonLd) {

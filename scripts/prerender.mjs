@@ -48,7 +48,7 @@ function stripExternalGoogleFonts(html) {
 }
 
 function injectHeadMeta(templateHtml, meta, canonicalHref, tags, versionId) {
-  let out = templateHtml.replace(/<html lang="[^"]+"/, `<html lang="${escapeAttr(meta.lang ?? 'en')}"`);
+  let out = templateHtml.replace(/<html lang="[^"]+"/, `<html lang="${escapeAttr(meta.htmlLang ?? meta.lang ?? 'en')}"`);
   out = injectSiteVersionAttr(out, versionId);
 
   // HLO-548: Zero external Google Fonts on /de/ (strict German ePrivacy / LG Muenchen compliance)
@@ -360,12 +360,14 @@ async function main() {
   // a successful HTML response and no private inputs.
   cacheRules.push('/\n  X-Static-Document: /\n');
   cacheRules.push('/:slug/\n  X-Static-Document: /:slug/\n');
+  cacheRules.push('/es/:slug/\n  X-Static-Document: /es/:slug/\n');
+  cacheRules.push('/pt/:slug/\n  X-Static-Document: /pt/:slug/\n');
   cacheRules.push('/lines/:slug/\n  X-Static-Document: /lines/:slug/\n');
   cacheRules.push('/cities/:slug/\n  X-Static-Document: /cities/:slug/\n');
   cacheRules.push('/celebrities/:slug/\n  X-Static-Document: /celebrities/:slug/\n');
   cacheRules.push('/compare-cities/:slug/\n  X-Static-Document: /compare-cities/:slug/\n');
   for (const pathname of documents) {
-    if (pathname === '/' || /^\/(?:(?:lines|cities|celebrities|compare-cities)\/)?[^/]+\/$/.test(pathname)) continue;
+    if (pathname === '/' || /^\/(?:(?:lines|cities|celebrities|compare-cities|es|pt)\/)?[^/]+\/$/.test(pathname)) continue;
     cacheRules.push(`${pathname}\n  X-Static-Document: ${pathname}\n`);
   }
   const headersPath = path.join(DIST_DIR, '_headers');
@@ -376,6 +378,16 @@ async function main() {
     const head = html.split('</head>')[0];
     const card = Object.fromEntries([...head.matchAll(/<meta (?:property|name)="((?:og|twitter):[^"]+)" content="([^"]*)"/g)]
       .map(([, key, value]) => [key, value]));
+    const routeMeta = ROUTES_MANIFEST.find(r => new URL(r.canonical).pathname === pathname);
+    const expectedOgLocale = routeMeta ? socialMeta(routeMeta)['og:locale'] : 'en_US';
+    const expectedHtmlLang = routeMeta ? (routeMeta.htmlLang ?? routeMeta.lang ?? 'en') : 'en';
+    const htmlLangAttr = html.match(/<html\b[^>]*\blang="([^"]+)"/i)?.[1];
+    if (htmlLangAttr !== expectedHtmlLang) {
+      errors.push(`${pathname}: expected <html lang="${expectedHtmlLang}">, got "${htmlLangAttr}"`);
+    }
+    if (card['og:locale'] !== expectedOgLocale) {
+      errors.push(`${pathname}: expected og:locale="${expectedOgLocale}", got "${card['og:locale']}"`);
+    }
     if (card['og:url'] !== SITE_ORIGIN + pathname || !card['og:title'] || !card['og:description'] ||
         card['twitter:card'] !== 'summary_large_image' || !card['og:image:alt'] ||
         !['title', 'description', 'image', 'image:alt'].every(key => card[`og:${key}`] === card[`twitter:${key}`])) {
