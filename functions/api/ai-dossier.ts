@@ -26,12 +26,13 @@ export interface AiDossierContext {
 
 const MAX_BODY_BYTES = 16384;
 // Cloudflare Pages Functions fetch() I/O does not count toward CPU time.
-// Calibrated from live Workers AI telemetry (HLO-1241 / HLO-1323):
-// single-model ceiling 17s; dual-model failover 14.5s primary + up to 10.5s backup (<= 25s total).
-export const UPSTREAM_TIMEOUT_MS = 25_000;
-export const SINGLE_MODEL_TIMEOUT_MS = 17_000;
-export const PRIMARY_ATTEMPT_TIMEOUT_MS = 14_500;
-export const FALLBACK_ATTEMPT_TIMEOUT_MS = 10_500;
+// Calibrated from live Workers AI telemetry (HLO-1241 / HLO-1386):
+// Llama 3.3 70B completes structured JSON in 13-19s; single-model ceiling 22s;
+// dual-model failover 21s primary + 14s backup (<= 35s total).
+export const UPSTREAM_TIMEOUT_MS = 35_000;
+export const SINGLE_MODEL_TIMEOUT_MS = 22_000;
+export const PRIMARY_ATTEMPT_TIMEOUT_MS = 21_000;
+export const FALLBACK_ATTEMPT_TIMEOUT_MS = 14_000;
 export const MIN_FALLBACK_TIMEOUT_MS = 2_500;
 
 export const WORKERS_AI_LLAMA_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
@@ -377,7 +378,9 @@ interface ProviderSynthesisResult {
 }
 
 export function resolveDossierMaxTokens(cityCount: number): number {
-  return cityCount <= 1 ? 1150 : 1450;
+  if (cityCount <= 1) return 950;
+  if (cityCount === 2) return 1150;
+  return 1350;
 }
 
 async function synthesizeWithProvider(
