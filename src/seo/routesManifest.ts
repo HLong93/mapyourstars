@@ -945,6 +945,52 @@ const HOME_ROUTE: RouteMeta = {
       name: SITE_NAME,
       url: pageUrl('/'),
     },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      '@id': `${SITE_ORIGIN}/#organization`,
+      name: SITE_NAME,
+      url: pageUrl('/'),
+      description:
+        'Interactive 3D astrocartography globe & planetary-line city comparison atlas (for reflection only).',
+      sameAs: [
+        'https://www.youtube.com/@jamiehubuilds',
+        'https://bsky.app/profile/jamiehubuilds.bsky.social',
+        'https://x.com/jamiehubuilds',
+        'https://dev.to/jamiehubuilds',
+        'https://www.pinterest.com/jamiehubuilds/',
+        'https://github.com/HLong93',
+        'https://hlongstudio.hashnode.dev/',
+      ],
+      founder: {
+        '@type': 'Person',
+        '@id': `${SITE_ORIGIN}/#founder`,
+        name: 'Jamie Hu',
+        alternateName: '@jamiehubuilds',
+        sameAs: [
+          'https://www.youtube.com/@jamiehubuilds',
+          'https://bsky.app/profile/jamiehubuilds.bsky.social',
+          'https://x.com/jamiehubuilds',
+          'https://dev.to/jamiehubuilds',
+          'https://www.pinterest.com/jamiehubuilds/',
+          'https://github.com/HLong93',
+        ],
+      },
+      parentOrganization: {
+        '@type': 'Organization',
+        name: 'HLong Studio',
+        alternateName: '@jamiehubuilds',
+        sameAs: [
+          'https://www.youtube.com/@jamiehubuilds',
+          'https://bsky.app/profile/jamiehubuilds.bsky.social',
+          'https://x.com/jamiehubuilds',
+          'https://dev.to/jamiehubuilds',
+          'https://www.pinterest.com/jamiehubuilds/',
+          'https://github.com/HLong93',
+          'https://hlongstudio.hashnode.dev/',
+        ],
+      },
+    },
   ],
 };
 

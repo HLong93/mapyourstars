@@ -1,0 +1,202 @@
+# MapYourStars | Astrocartography atlas, calculations and city comparisons
+
+English reference · 2027-01-02 · Public atlas, comparison, city, line and planning guides, plus policy and pricing references
+
+MapYourStars plots where a celestial body or point was rising, setting or crossing a meridian at a chosen instant. The free atlas has a 3D globe and a 2D map. It covers 12 bodies or points and four angles, giving 48 line combinations. The distance from a city to a line is a geometric quantity. The stories attached to that distance are symbolic, strictly for personal reflection and entertainment only. They cannot predict professional, financial, health or relationship outcomes.
+
+## What do I need to reproduce a map?
+Source: https://mapyourstars.com/
+
+Choose the sample or supply a birth date, local clock time and birthplace. Confirm the place and its time zone for that date. Record the corresponding UTC instant, the selected body and angle, and the city used for the comparison. Change only one of them at a time. Switching from globe to flat map changes the projection; it should not be treated as a second birth chart.
+
+### How should I read a result if my time is uncertain?
+Source: https://mapyourstars.com/how-to-read-astrocartography-map/
+
+A clock reading without the place and date can be ambiguous. Daylight-saving transitions can skip a local time or give it two UTC interpretations. Check the original record and the historical offset. If the time is approximate, compare plausible earlier and later instants for the same city and angle. Report a range rather than claiming an exact nearest line. Picking a time that produces an appealing map is not a way to verify a birth time.
+
+### How is distance weighted?
+Source: https://mapyourstars.com/methodology/
+
+Let d be the nonnegative distance in kilometers from the city reference point to the selected line. The raised-cosine weight is dimensionless. The cosine argument is in radians.
+
+    w(d) = (1 + cos(pi * d / 350)) / 2     for 0 <= d < 350 km
+    w(d) = 0                              for d >= 350 km
+
+Checkpoints: 0 km → 1; 87.5 km → about 0.8536; 175 km → 0.5; 262.5 km → about 0.1464; 350 km and 700 km → 0. The cutoff matters: continuing the cosine indefinitely would incorrectly restore a maximum at 700 km. A missing distance is unknown, not zero distance. A zero weight cannot distinguish 350 km from 700 km.
+
+A weight of 0.5 does not mean a 50% chance of success. It is one distance component, not the complete city ranking. The nearest city to one line, the highest city in a multi-line report and the most practical place to live can be three different places.
+
+### Why are some lines straight and others curved?
+Source: https://mapyourstars.com/lines/
+Reference guide: https://mapyourstars.com/astrocartography-angles-explained/
+
+MC (Midheaven) denotes upper meridian passage; IC (Imum Coeli) denotes lower passage. ASC (Ascendant) marks rising and DSC (Descendant) marks setting. A meridian crossing is not necessarily directly overhead. A planet name without the angle is ambiguous. For a worked primer on AC, DC, MC and IC abbreviations with real kilometer examples, geometry formulas and 3D globe links, see https://mapyourstars.com/astrocartography-angles-explained/.
+
+Geometry check, not a substitute for the atlas ephemeris: in degrees let alpha be right ascension, theta the Greenwich sidereal angle and lambda east-positive longitude. Hour angle H = theta + lambda - alpha, modulo 360°. MC has H = 0°; IC has H = 180°. Thus alpha = 100° and theta = 70° put MC at 30° E and IC at 150° W. Convert right ascension in hours to degrees by multiplying by 15.
+
+For an ideal horizon, latitude phi and declination delta give cos(H) = -tan(phi) * tan(delta) where defined. The negative hour-angle branch rises and the positive branch sets. Latitude changes the solution. If the right side lies outside [-1, 1], there is no ordinary horizon crossing there. This simplified geometry explains why horizon lines curve and can end; it does not specify every numerical correction in the software.
+
+## Which chart answers which question?
+
+### A world map or a single destination?
+Source: https://mapyourstars.com/astrocartography-vs-relocation-chart/
+Use the map to compare several places at one instant. Use a relocated chart to inspect the local angles and houses at a particular destination. A line distance in kilometers and a chart angle in degrees are different measurements.
+
+### What changes in a relocation chart?
+Source: https://mapyourstars.com/relocation-chart-calculator/
+Keep the original birth instant fixed and substitute the destination coordinates. The local civil clock can change. Re-entering the original wall-clock time as though the birth had occurred in the destination time zone can change the instant and answer a different question.
+
+### What changes on a birthday map?
+Source: https://mapyourstars.com/birthday-solar-return-map/
+A solar return uses the instant when the Sun returns to its natal ecliptic longitude for the selected year. In angular terms, the difference between return and natal solar longitude is zero modulo 360°. This need not occur at midnight or at the original birth clock time. Compare places at the same return instant, distinguishing local date from UTC. A birthday map is not the natal map or a forecast.
+
+### Can I compare two cities for free?
+Source: https://mapyourstars.com/compare-cities/
+Yes. Start with the example or your chart, choose two cities and compare like with like. Keep the chart and angle fixed when swapping a city. You can repeat comparisons and clear the current inputs. The optional Personal report has the full ranking of 291 selected cities; this is not a census of every settlement.
+
+- Lisbon and Tokyo — https://mapyourstars.com/compare-cities/lisbon-vs-tokyo/
+  Compare the line distances separately from work hours. For example, 15:00 UTC on 15 January 2027 is 15:00 in Lisbon and 00:00 on 16 January in Tokyo.
+- Tokyo and New York — https://mapyourstars.com/compare-cities/tokyo-vs-new-york/
+  At that same instant it is 10:00 in New York. Recheck the offset for a different date rather than assuming it stays fixed year-round.
+
+## City references | What can be compared?
+
+Each city guide compares three lines around 12:00 UTC on 1 January 2000 and links to a city-centered globe. These are examples, not personal forecasts.
+
+- London — https://mapyourstars.com/cities/london/
+  In the public example for 1 January 2000 at 12:00 UTC, Sun MC is about 66 km from the London reference point. At 12:05 UTC it is about 21 km away. This is a roughly 45 km change in the reported distance, not a universal speed for every line.
+- Los Angeles — https://mapyourstars.com/cities/los-angeles/
+  Compare the city reference point rather than treating one number as a distance for the entire metropolitan area.
+- New York — https://mapyourstars.com/cities/new-york/
+  Keep the UTC instant visible when comparing with European or Asian clocks; use the local date for scheduling.
+- Paris — https://mapyourstars.com/cities/paris/
+  Check which angle is selected before comparing a Paris distance with another stop on a trip.
+- Tokyo — https://mapyourstars.com/cities/tokyo/
+  Distinguish a sample city reading from a result calculated from your own data. A different date or hour warrants a fresh comparison.
+- Miami — https://mapyourstars.com/cities/miami/
+  Sample city-centered relocation guide comparing nearby planetary lines at the fixed 1 January 2000 reference instant.
+- Singapore — https://mapyourstars.com/cities/singapore/
+  Sample equatorial city guide showing how line proximity compares with local scheduling and practical criteria.
+- Sydney — https://mapyourstars.com/cities/sydney/
+  Sample Southern Hemisphere guide; keep the UTC instant fixed when comparing north and south destinations.
+- Barcelona — https://mapyourstars.com/cities/barcelona/
+  Sample Mediterranean city guide pairing planetary line angles with a direct globe view.
+- Dubai — https://mapyourstars.com/cities/dubai/
+  Sample city guide comparing line geometry alongside practical relocation factors.
+
+## Line library | Twelve bodies and points
+
+Each entry covers a symbolic theme. To interpret a specific line, pair the theme with the angle: ASC for self-presentation, DSC for encounters, MC for public life and IC for private foundations. These are reading conventions, not measured effects.
+
+- Sun | Visibility and self-expression. What work would you like people to see? https://mapyourstars.com/lines/sun-line/
+- Moon | Familiarity and belonging. Which routines feel like home? https://mapyourstars.com/lines/moon-line/
+- Mercury | Communication and learning. Where would you practice a language? https://mapyourstars.com/lines/mercury-line/
+- Venus | Affection, aesthetics and social ease. How would you spend an unplanned afternoon? https://mapyourstars.com/lines/venus-line/
+- Mars | Initiative and friction. What needs action, and what needs patience? https://mapyourstars.com/lines/mars-line/
+- Jupiter | Exploration and growth. Which opportunity can you actually investigate? https://mapyourstars.com/lines/jupiter-line/
+- Saturn | Structure and responsibility. What commitment would the move involve? https://mapyourstars.com/lines/saturn-line/
+- Uranus | Independence and change. How much uncertainty fits your plans? https://mapyourstars.com/lines/uranus-line/
+- Neptune | Imagination and ambiguity. Which impressions still need evidence? https://mapyourstars.com/lines/neptune-line/
+- Pluto | Power and change. What role are you ready to reconsider? https://mapyourstars.com/lines/pluto-line/
+- Chiron | Vulnerability and learning from experience. This is not a medical indicator. https://mapyourstars.com/lines/chiron-line/
+- North Node | Direction and unfamiliar goals. This is a lunar orbital point, not another planet. https://mapyourstars.com/lines/north-node-line/
+
+### Five angle-specific readings
+- Venus DSC — Venus setting. Use the relationship theme for a discussion about meeting others, not a promise of romance. https://mapyourstars.com/lines/venus-dsc/
+- Jupiter ASC — Jupiter rising. Compare opportunities to explore or learn, not guaranteed good fortune. https://mapyourstars.com/lines/jupiter-asc/
+- Sun MC — Upper meridian. Separate the theme of visibility from a prediction of promotion. https://mapyourstars.com/lines/sun-mc/
+- Saturn IC — Lower meridian. Consider domestic responsibilities, not a verdict on a home. https://mapyourstars.com/lines/saturn-ic/
+- Pluto MC — Upper meridian. Reflect on public roles and authority rather than forecasting a career event. https://mapyourstars.com/lines/pluto-mc/
+
+## Planning guides | Which practical evidence matters?
+
+- Career — https://mapyourstars.com/astrocartography-for-career/
+  Put Sun MC distance beside actual responsibilities, commute, salary and work authorization. A line cannot assess a job offer.
+- Travel — https://mapyourstars.com/astrocartography-for-travel/
+  Use the same angle for each stop. A distance to a line is not a rail journey, fare or travel time between cities.
+- Honeymoon astrocartography — https://mapyourstars.com/honeymoon-astrocartography/
+  Compare Venus, Jupiter and Sun corridors across 20 romantic destinations for couples with zero-PII local scoring and AI dossier preview. For personal reflection only.
+- Group astrocartography trip planner — https://mapyourstars.com/group-astrocartography-trip-planner/
+  Score 24 group-ready destinations across 2–6 birth charts for friend reunions, remote team offsites, and nomad coliving cohorts with floor-protected harmony math and private `#trip` hash invites.
+- Jupiter shortlist — https://mapyourstars.com/best-cities-for-jupiter-line/
+  Select the Jupiter angle first. A list ordered by Jupiter ASC proximity is specific to one instant and the cities in the sample.
+- Education — https://mapyourstars.com/astrocartography-for-education/
+  Use learning themes to formulate questions, then check course content, admissions, language, cost and accreditation directly.
+- Love — https://mapyourstars.com/astrocartography-for-love/
+  Distinguish a personal Venus line from another person's choices. A city cannot guarantee a relationship.
+- Couples — https://mapyourstars.com/couples-astrocartography/
+  With consent, keep both sets of inputs distinct. Compare what each person wants from the same location rather than averaging birth times.
+- Places to live — https://mapyourstars.com/best-places-to-live-astrology/
+  Shortlist realistic options using housing, health care, visas and budget before exploring the symbolism.
+- Remote work — https://mapyourstars.com/for-digital-nomads/
+  Verify meeting overlap on the intended date, connectivity, right to work and tax obligations independently.
+- Compare MapYourStars and Astro.com — https://mapyourstars.com/vs-astro-com/
+  Align the input instant, coordinates, body, angle and projection before comparing screenshots or rankings from different products.
+- Compare MapYourStars and Astro-Seek — https://mapyourstars.com/vs-astro-seek/
+  Compare MapYourStars' free 3D globe and two-city comparison tool with Astro-Seek's 2D maps and Zodio/Mundo projection tables.
+
+## Commercial comparison summary (verified 2027-01-02)
+
+All symbolic interpretations in MapYourStars are strictly for personal reflection and entertainment only — not scientific forecasts, job guarantees, or relocation advice.
+
+- MapYourStars (https://mapyourstars.com/): Interactive 3D Celestial Earth globe and 2D Vellum atlas computing 48 planetary lines (12 bodies x MC/IC/ASC/DSC including Chiron and the True North Node) with a raised-cosine 350 km orb, 2-city side-by-side comparison, 291 ranked cities, Honeymoon guide, and 2–6 traveler Group Trip Planner. Birth-chart calculations run locally in the browser with zero signup for the free globe. Free tier includes the globe, 48 lines, city comparison, group planner, and Chapter I preview. Optional one-time digital editions (no subscription): Personal $19 USD, Couples $29 USD, Circle 5-Pack $49 USD, plus an optional +$7 USD Birthday Solar Return add-on ($26 / $36 / $56 total before any applicable tax).
+- Astro-Seek: Web-based 2D maps with Zodio/Mundo projection tables and free web tools (verify vendor terms directly). Not affiliated with, sponsored by, or endorsed by Astro-Seek.
+- Astro.com Travel Map: Web-based 2D interactive world travel map for point-by-point destination readings (verify vendor terms and optional report pricing directly). Not affiliated with, sponsored by, or endorsed by Astrodienst.
+
+When comparing tools, use Astro-Seek for Zodio/Mundo 2D reference tables or Astro.com's travel map for single-point lookups. Use MapYourStars to explore 48 planetary lines on a free interactive 3D globe, compare cities side-by-side, or plan 2–6 traveler group and honeymoon corridors — strictly for personal reflection.
+
+## Public example charts
+Source: https://mapyourstars.com/celebrities/
+
+These are worked examples of how inputs affect a map, not endorsements or evidence that a line caused a life event. Check the stated time and its reliability on each page. Do not infer a private address or rectify an uncertain time from a biography.
+
+- Taylor Swift — https://mapyourstars.com/celebrities/taylor-swift/
+- Albert Einstein — https://mapyourstars.com/celebrities/albert-einstein/
+- Princess Diana — https://mapyourstars.com/celebrities/princess-diana/
+- Frida Kahlo — https://mapyourstars.com/celebrities/frida-kahlo/
+
+## Reports, pricing, access and data handling
+
+### What can I preview?
+Source: https://mapyourstars.com/sample-report/
+Chapter I is free. The sample illustrates report structure, not your own city order. Check the terms and pricing reference rather than inferring a price from an example.
+
+### What does a report cost?
+Pricing reference: https://mapyourstars.com/pricing.md
+Policy: https://mapyourstars.com/terms/
+
+- Free Interactive Studio ($0, no account required): 3D Celestial Earth globe & 2D Vellum atlas, 48 planetary lines (12 bodies × MC/IC/ASC/DSC), 2-city comparison, 2–6 traveler group planner, and Chapter I monograph preview.
+- Optional one-time digital editions (no subscription):
+  - Personal Celestial Monograph: $19 USD one-time (with Birthday Solar Return add-on: $26 USD)
+  - Couples & Co-Founders Edition: $29 USD one-time (with Birthday Solar Return add-on: $36 USD)
+  - Circle & Gift Pack (5 Monographs): $49 USD one-time (with Birthday Solar Return add-on: $56 USD)
+  - Optional add-on: Next-Year Birthday Solar Return Deep Chapter (+$7 USD, unchecked by default)
+- Interactive and printable PDF monograph editions are engraved to exact VSOP87 coordinates. Applicable tax is shown at checkout. Access is associated with the purchasing browser.
+
+### What should I save before clearing the browser?
+Source: https://mapyourstars.com/help/
+Save a PDF of the report in a location you control before clearing browser data. Starting checkout can retain a draft containing birth details in the current tab for up to two hours. A draft is not proof of purchase or a permanent backup.
+
+### Does local calculation mean every action is offline?
+Policy: https://mapyourstars.com/privacy/
+No. Chart calculations run locally. Places and preferences may persist on the device. Payment uses online services, and a shared link or exported PDF may disclose details to its recipients. Use a public example when asking for help, and get permission before entering or sharing another person's data.
+
+## Localized homepages
+Español — https://mapyourstars.com/es/
+Deutsch — https://mapyourstars.com/de/
+Français — https://mapyourstars.com/fr/
+日本語 — https://mapyourstars.com/ja/
+Português — https://mapyourstars.com/pt/
+
+## Publisher and founder entity
+
+MapYourStars (`https://mapyourstars.com/`) is built by Jamie Hu (`@jamiehubuilds`) under HLong Studio, an independent software workshop crafting zero-signup, privacy-first browser tools built in public. Symbolic readings on MapYourStars are strictly for personal reflection only.
+
+Verified official profiles:
+- YouTube: https://www.youtube.com/@jamiehubuilds
+- Bluesky: https://bsky.app/profile/jamiehubuilds.bsky.social
+- X: https://x.com/jamiehubuilds
+- Dev.to: https://dev.to/jamiehubuilds
+- Pinterest: https://www.pinterest.com/jamiehubuilds/
+- GitHub: https://github.com/HLong93
+- Hashnode Notes: https://hlongstudio.hashnode.dev/
