@@ -33,6 +33,7 @@ export type AppRoute =
   | '/how-to-read-astrocartography-map'
   | '/astrocartography-angles-explained'
   | '/honeymoon-astrocartography'
+  | '/group-astrocartography-trip-planner'
   | '/sample-report'
   | '/vs-astro-com'
   | '/vs-astro-seek'
@@ -100,7 +101,8 @@ function isRouteActive(currentRoute: string, itemRoute: NavRoute): boolean {
   if (
     itemRoute === '/how-to-read-astrocartography-map' &&
     (currentRoute === '/astrocartography-angles-explained' ||
-      currentRoute === '/honeymoon-astrocartography')
+      currentRoute === '/honeymoon-astrocartography' ||
+      currentRoute === '/group-astrocartography-trip-planner')
   ) return true;
   if (itemRoute === '/celebrities' && currentRoute.startsWith('/celebrities/')) return true;
   return false;

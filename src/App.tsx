@@ -158,6 +158,9 @@ const AnglesExplainedPage = lazy(() => import('./pages/AnglesExplainedPage'));
 const HoneymoonAstrocartographyPage = lazy(
   () => import('./pages/HoneymoonAstrocartographyPage'),
 );
+const GroupTripPlannerPage = lazy(
+  () => import('./pages/GroupTripPlannerPage'),
+);
 const HelpPage = lazy(() => import('./pages/ReadingPages').then(m => ({ default: m.HelpPage })));
 const DigitalNomadsPage = lazy(() => import('./pages/ReadingPages').then(m => ({ default: m.DigitalNomadsPage })));
 const SampleReportPage = lazy(() => import('./pages/SampleReportPage'));
@@ -2514,6 +2517,9 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
             )}
             {route === '/honeymoon-astrocartography' && (
               <HoneymoonAstrocartographyPage theme={theme} />
+            )}
+            {route === '/group-astrocartography-trip-planner' && (
+              <GroupTripPlannerPage theme={theme} />
             )}
             {route === '/sample-report' && (
               <SampleReportPage

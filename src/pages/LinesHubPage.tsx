@@ -614,6 +614,20 @@ export function LinesHubPage(props: SeoPageProps = {}) {
                   Diana, and Frida Kahlo.
                 </p>
               </div>
+              <div className="mys-mono-rule-item">
+                <h3>
+                  <a
+                    href="/group-astrocartography-trip-planner/"
+                    style={{ color: 'var(--ed-ink)', textDecoration: 'none' }}
+                  >
+                    Group Astrocartography Trip Planner →
+                  </a>
+                </h3>
+                <p className="mys-mono-muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+                  Score 24 destinations across 2 to 6 travelers for friend reunions, remote team
+                  offsites, and nomad coliving cohorts.
+                </p>
+              </div>
             </div>
           </section>
 
@@ -645,6 +659,7 @@ export function LinesHubPage(props: SeoPageProps = {}) {
           <a href="/how-to-read-astrocartography-map/">Reading Guide</a>
           <a href="/astrocartography-angles-explained/">Angles Explained</a>
           <a href="/honeymoon-astrocartography/">Honeymoon Guide</a>
+          <a href="/group-astrocartography-trip-planner/">Group Trip Planner</a>
           <a href="/celebrities/">Celebrities</a>
           <a href="/best-places-to-live-astrology/">Best Places</a>
           <a href="/sample-report/">Sample Report</a>

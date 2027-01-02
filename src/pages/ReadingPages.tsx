@@ -208,6 +208,7 @@ export function DigitalNomadsPage({ theme }: SeoPageProps) {
         <p className="mys-mono-lead">Where could you live for six months? Compare a workday in Lisbon, Chiang Mai, Tokyo and Mexico City, then see how the same birth chart reads in each place.</p>
         <div className="reading-hero-actions no-print">
           <a className="mys-mono-btn-primary" href="/?intent=fresh-start">Open the free 3D atlas</a>
+          <a className="mys-mono-btn-ghost" href="/group-astrocartography-trip-planner/">Plan a group or coliving trip (2–6)</a>
           <a className="mys-mono-btn-ghost" href="/sample-report/">Read a sample relocation report</a>
         </div>
       </header>

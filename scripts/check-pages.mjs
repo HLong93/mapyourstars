@@ -7,7 +7,7 @@ const base = `http://127.0.0.1:${port}`;
 const cdn = 'Cloudflare-CDN-Cache-Control';
 const sitemap = readFileSync('dist/sitemap.xml', 'utf8');
 const paths = [...sitemap.matchAll(/<loc>https:\/\/mapyourstars\.com(\/[^<]*)<\/loc>/g)].map(m => m[1]);
-assert.equal(new Set(paths).size, 61);
+assert.equal(new Set(paths).size, 62);
 paths.push('/privacy/', '/terms/');
 
 async function check(path, status, options) {
@@ -41,7 +41,7 @@ for (const path of paths) {
   }
   noStore(await check(path + '?test=private', 200, { method: 'HEAD' }));
 }
-console.log('61 canonical documents + 2 legal pages, redirects, links, query bypass and social tags OK');
+console.log('62 canonical documents + 2 legal pages, redirects, links, query bypass and social tags OK');
 
 for (const path of [
   '/seo-check-154', '/lines/not-a-planet/', '/celebrities/missing/', '/unknown/deep/path',

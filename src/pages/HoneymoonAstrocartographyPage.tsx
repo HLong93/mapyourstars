@@ -1834,6 +1834,7 @@ export function HoneymoonAstrocartographyPage({ theme = 'nocturne' }: SeoPagePro
         <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
           <a href="/lines/">Lines</a>
           <a href="/couples-astrocartography/">Couples</a>
+          <a href="/group-astrocartography-trip-planner/">Group Trips</a>
           <a href="/astrocartography-for-love/">Love Map</a>
           <a href="/sample-report/">Sample Report</a>
           <a href="/methodology/">Methodology</a>

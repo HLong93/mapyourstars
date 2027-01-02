@@ -225,6 +225,7 @@ const TOOL_CONFIGS: Record<ToolSlug, ToolCopyConfig> = {
       },
     ],
     relatedLinks: [
+      { label: 'Group Astrocartography Trip Planner (2–6)', href: '/group-astrocartography-trip-planner/' },
       { label: 'Honeymoon Astrocartography Guide', href: '/honeymoon-astrocartography/' },
       { label: 'Astrocartography for Love', href: '/astrocartography-for-love/' },
       { label: 'Venus Line Guide', href: planetToRoute('Venus') },

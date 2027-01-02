@@ -31,6 +31,7 @@ For the chart time, the atlas uses celestial coordinates and Greenwich apparent 
 - [Map or relocation chart](https://mapyourstars.com/astrocartography-vs-relocation-chart/): Shortlist places with Moon IC or examine one city.
 - [Travel planning](https://mapyourstars.com/astrocartography-for-travel/): Compare three stops on Venus ASC in itinerary order.
 - [Honeymoon astrocartography](https://mapyourstars.com/honeymoon-astrocartography/): Compare Venus, Jupiter and Sun corridors across 20 romantic destinations for couples with zero-PII local scoring and AI dossier preview.
+- [Group astrocartography trip planner](https://mapyourstars.com/group-astrocartography-trip-planner/): Score 24 group-ready destinations across 2–6 birth charts for friend reunions, remote team offsites, and nomad coliving cohorts with floor-protected harmony math and private #trip hash invites.
 - [Cities near Jupiter ASC](https://mapyourstars.com/best-cities-for-jupiter-line/): Five nearest cities at a fixed sample instant.
 - [Studying abroad](https://mapyourstars.com/astrocartography-for-education/): Check course fit and housing alongside Mercury MC distances.
 
