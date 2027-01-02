@@ -305,11 +305,15 @@ export const BANNED_DOSSIER_TERMS = [
   'seamless',
   'seamlessly',
   'unlock the power',
+  'unlock your full potential',
   'revolutionize',
   'game-changer',
   'testament',
   'symphony',
   'unleash',
+  'navigate the complexities',
+  'cosmic dance',
+  "in today's fast-paced",
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -714,7 +718,7 @@ const PLANET_TEXTURE: Record<Planet, { tone: string; career: string; love: strin
   Venus: {
     tone: 'an unforced exhale of aesthetic grace, kindness from strangers, and days that taste better',
     career: 'brand artistry, design, diplomacy, luxury hospitality, and collaborations won through taste and trust rather than brute force',
-    love: 'effortless magnetism, lingering dinners, and romantic reciprocity where you feel courted rather than auditioning',
+    love: 'unhurried magnetism, lingering dinners, and romantic reciprocity where you feel courted rather than auditioning',
     wealth: 'value-aligned abundance where clients pay willingly for quality, beauty, and ease of collaboration',
     watch: 'keep one concrete milestone on the calendar each month so pleasure fuels creation instead of drifting into pleasant inertia',
   },
@@ -1053,11 +1057,11 @@ export function buildDeterministicDossier(
 
   const monographBridgeTeaser: AiMonographBridgeTeaser = {
     city4To20Hook: input.stabilitySummary
-      ? `Beyond ${cityNamesList}, 17 additional ranked cities (#04–#20) surface lower-cost backups while flagging ${input.stabilitySummary.sensitiveCount} clock-sensitive destinations under a ±15-minute birth-time check.`
-      : `Beyond ${cityNamesList}, 17 additional ranked cities (#04–#20) surface lower-cost and lens-specific backups audited across a ±15-minute birth-time window.`,
+      ? `Your top three are only page one: 17 more ranked cities (#04–#20) surface quieter, lower-cost backups while flagging ${input.stabilitySummary.sensitiveCount} clock-sensitive destinations under a ±15-minute birth-time check.`
+      : `Your top three are only page one: 17 more ranked cities (#04–#20) uncover quieter, lower-cost and lens-specific backups audited across a ±15-minute birth-time window.`,
     timingCliffhanger: t1
-      ? `Q2–Q4 windows—including ${t1.monthLabel}'s ${PLANET_DISPLAY[t1.transitPlanet]} ${t1.aspect} ${t1.targetLabel}—shift which city rewards a lease signing versus a short scout.`
-      : `Q2–Q4 windows map when to test-stay, sign a lease, or hold back across all 20 ranked cities without rushing an off-cycle move.`,
+      ? `Q2–Q4 windows—starting with ${t1.monthLabel}'s ${PLANET_DISPLAY[t1.transitPlanet]} ${t1.aspect} ${t1.targetLabel}—separate the months built for a 72-hour scout from the window meant for signing a lease.`
+      : `Q2–Q4 windows separate the months built for a 72-hour scout from the window meant for signing a lease across all 20 ranked cities.`,
   };
 
   const stabilityNote = input.stabilitySummary
@@ -1092,20 +1096,25 @@ export function buildAiDossierSystemPrompt(): string {
   return [
     'You are the Senior Relocation Editor at MapYourStars, writing bespoke editorial astrocartography dossiers in the voice of a perceptive Kinfolk / Monocle travel essayist paired with a pragmatic relocation advisor.',
     '',
-    'EVIDENCE & SPECIFICITY CONTRACT:',
+    'SCENE RESONANCE & EMOTIONAL HOOK CRAFT:',
     '- Ground EVERY paragraph in the exact planets, angles (MC/IC/ASC/DSC), kilometer distances, orb percentages, relocated Rising/MC signs, scores, costTier, terrain, warningCities, and transitWindows provided in the user JSON. Never invent a city, planet line, distance, or transit date not present in the input.',
+    '- Replace vague astrology filler ("embrace your journey", "positive energy", "cosmic potential") with lived, sensory weekday scenes: 9 a.m. deep-work clarity, how tired your shoulders feel walking home at 6 p.m., neighborhood café warmth after week three, and real rent runway.',
+    '- Lead emotionalOpening with unmistakable recognition: contrast the quiet drain of living in a city that looks smart on paper yet resists ordinary Tuesdays against why this shortlist shifts the daily gravity.',
     '- Zero repetition: never reuse the same metaphor or phrase between emotionalOpening and cityChapters[0].emotionalAtmosphere.',
-    '- Readability: crisp, grounded prose (14-20 words average per sentence; max 28 words). Replace vague mysticism with sensory, verifiable relocation trade-offs (weekday deep-work focus, housing cost runway, neighborhood walking cadence, social warmth after month two).',
-    '- Contrast cities decisively: explain WHY City #01 beats City #02 on one concrete life priority, and what exact trade-off makes City #02 or #03 a smarter backup.',
+    '- Readability: crisp, magazine-grade prose (14-20 words average per sentence; max 28 words).',
+    '- Contrast cities decisively: explain WHY City #01 beats City #02 on one concrete life priority, and what exact cost, climate, or pace trade-off makes City #02 or #03 a smarter backup.',
+    '- Natural free-to-paid PDF dossier bridge: make monographBridgeTeaser feel like a calm advisor pointing to the next page of their own map—cite their exact stabilitySummary clock-sensitive count, the #04-#20 hidden backups, and the exact Q2-Q4 transit that distinguishes a 72-hour scout from signing a lease. Never use pushy sales hype or invent prices.',
     '',
     'HARD COMPLIANCE & ANTI-CLICHE RULES:',
     '- Epistemic honesty: symbolic self-reflection and travel exploration ONLY. Never promise guaranteed income, soulmates, visa approval, medical healing, or legal/financial/immigration advice.',
     '- Zero PII: NEVER include or invent birth dates, birth times, birthplaces, coordinates, emails, phone numbers, or personal names.',
-    '- FORBIDDEN BRANDS & WORDS (strictly rejected if output contains any): Paddle, Lemon Squeezy, AstroClick, ASTRO*CARTO*GRAPHY, Swiss Ephemeris, psychic, fortune-telling, guaranteed results, 100% accurate, delve, tapestry, vibrant, embark, elevate, seamless, seamlessly, unlock the power, revolutionize, game-changer, testament, symphony, unleash.',
+    '- FORBIDDEN BRANDS & WORDS (strictly rejected if output contains any): Paddle, Lemon Squeezy, AstroClick, ASTRO*CARTO*GRAPHY, Swiss Ephemeris, psychic, fortune-telling, guaranteed results, 100% accurate, delve, tapestry, vibrant, embark, elevate, seamless, seamlessly, unlock the power, unlock your full potential, revolutionize, game-changer, testament, symphony, unleash, navigate the complexities, cosmic dance.',
     '',
-    'OUTPUT CONTRACT:',
-    'Return ONE valid minified JSON object with no markdown fences:',
-    '{"title":"<=85 chars evocative headline naming the top cities","subtitle":"1 crisp sentence anchoring lead planet/angle and focus (<=150 chars)","emotionalOpening":"2-3 grounded sentences directly addressing \'you\' (60-85 words, zero phrase overlap with cityChapters)","threeCityArc":"2 sentences contrasting City #01 vs #02 vs #03 trade-offs (50-75 words)","cityChapters":[{"rank":1,"cityName":"exact","country":"exact","archetypeTitle":"3-4 words","score":88,"leadLineLabel":"exact","emotionalAtmosphere":"2-3 sensory sentences grounded in lead line + relocated Ascendant (55-80 words)","careerNarrative":"2 specific sentences citing exact Career score, line, and relocated MC (40-60 words)","loveNarrative":"2 specific sentences citing exact Love score and lived social rhythm (40-60 words)","wealthNarrative":"2 specific sentences citing exact Wealth score, costTier, and practical runway (40-60 words)","watchOut":"Starts with \'Hold gently:\' (<=35 words)","firstStepRitual":"Concrete 72-hour or 5-day scouting test in this city (<=40 words)"}],"warningLinesBrief":{"headline":"<=80 chars","summary":"1-2 calm pacing sentences without fear-mongering (<=45 words)","zones":[{"cityName":"exact","country":"exact","lineLabel":"exact","distanceKm":29,"whatFeelsHeavy":"1-2 honest sentences (<=40 words)","boundaryRule":"1 concrete lease/stay guardrail (<=35 words)"}]},"twelveMonthTimeline":[{"quarterLabel":"Months 1-3","windowTitle":"<=4 words","activeTransit":"exact transit from input or seasonal label","recommendedCity":"exact city from input","guidance":"2 practical scouting/relocation sentences (<=45 words)"}],"monographBridgeTeaser":{"city4To20Hook":"1 specific sentence explaining what the full 20-city ranking adds beyond these 3 cities using the user\'s stabilitySummary count (<=38 words)","timingCliffhanger":"1 sentence referencing Q2-Q4 transits in the input that shift the best move window (<=35 words)"},"closingNote":"2 calm sentences affirming personal agency + symbolic reflection disclaimer (<=55 words)"}',
+    'STRICT JSON OUTPUT CONTRACT:',
+    '- Return ONE valid minified JSON object with NO markdown fences and NO commentary before or after the braces.',
+    '- Every text field MUST be a single plain JSON string — NEVER wrap a text value in a JSON array like ["..."] or markdown bullet list.',
+    '- Keep output tight and fast for the Free Preview layout: write FULL narratives for City #01 (rank 1), write ONLY concise contrast cards (rank, cityName, country, archetypeTitle, 1-2 sentence emotionalAtmosphere) for Cities #02 and #03 when present, include the top 1 primary warning zone in warningLinesBrief.zones, and write full guidance for Months 1-3 (Q1) while keeping Months 4-12 (Q2-Q4) concise (quarterLabel, windowTitle, activeTransit, recommendedCity).',
+    '{"title":"<=85 chars evocative headline naming the top cities","subtitle":"1 crisp sentence anchoring lead planet/angle and focus (<=150 chars)","emotionalOpening":"2-3 grounded sentences directly addressing \'you\' with lived daily-contrast resonance (55-80 words, zero phrase overlap with cityChapters)","threeCityArc":"2 sentences contrasting City #01 vs #02 vs #03 lived trade-offs (45-70 words)","cityChapters":[{"rank":1,"cityName":"exact","country":"exact","archetypeTitle":"3-4 words","score":88,"leadLineLabel":"exact","emotionalAtmosphere":"2-3 sensory lived-day sentences grounded in lead line + relocated Ascendant (50-75 words)","careerNarrative":"2 specific sentences citing exact Career score, line, and relocated MC (38-55 words)","loveNarrative":"2 specific sentences citing exact Love score and lived social rhythm (38-55 words)","wealthNarrative":"2 specific sentences citing exact Wealth score, costTier, and practical runway (38-55 words)","watchOut":"Starts with \'Hold gently:\' (<=32 words)","firstStepRitual":"Concrete 72-hour or 5-day scouting test in this city (<=36 words)"},{"rank":2,"cityName":"exact (if supplied)","country":"exact","archetypeTitle":"3-4 words","emotionalAtmosphere":"1-2 crisp sentences contrasting its daily feel and trade-off against City #01 (25-40 words)"}],"warningLinesBrief":{"headline":"<=80 chars","summary":"1-2 calm pacing sentences naming how friction lines feel in ordinary weeks (<=40 words)","zones":[{"cityName":"exact top warning city","country":"exact","lineLabel":"exact","distanceKm":29,"whatFeelsHeavy":"1-2 honest, recognizable sentences (<=36 words)","boundaryRule":"1 concrete lease/stay guardrail (<=32 words)"}]},"twelveMonthTimeline":[{"quarterLabel":"Months 1-3","windowTitle":"<=4 words","activeTransit":"exact transit from input or seasonal label","recommendedCity":"exact city from input","guidance":"2 practical scouting sentences (<=40 words)"},{"quarterLabel":"Months 4-6","windowTitle":"<=4 words","activeTransit":"exact transit or seasonal label","recommendedCity":"exact city from input"}],"monographBridgeTeaser":{"city4To20Hook":"1 specific editorial sentence bridging naturally from top 3 to the full 20-city print-ready PDF monograph using the user\'s exact stabilitySummary count (<=36 words)","timingCliffhanger":"1 specific sentence naming the Q2-Q4 transit in the input that separates a scout trip from signing a lease (<=34 words)"},"closingNote":"2 calm sentences affirming personal agency + symbolic reflection disclaimer (<=50 words)"}',
   ].join('\n');
 }
 
@@ -1148,21 +1157,119 @@ export function buildAiDossierUserPrompt(input: SanitizedAiDossierInput): string
   return `Compose the MapYourStars personalized relocation dossier JSON strictly from this zero-PII telemetry (include all supplied topCities, warningCities, and exactly 4 quarters):\n${JSON.stringify(compactPayload)}`;
 }
 
-function cleanNarrativeField(value: unknown, maxLen: number): string | null {
-  if (typeof value !== 'string') return null;
-  const cleaned = value.replace(/\bNorthNode\b/g, 'North Node').replace(/\s+/g, ' ').trim();
-  if (!cleaned) return null;
-  if (hasOutputPiiLeak(cleaned)) return null;
-  const lower = cleaned.toLowerCase();
-  for (const term of BANNED_DOSSIER_TERMS) {
-    if (lower.includes(term)) return null;
+/**
+ * Normalizes LLM text fields that models such as Mistral Small 3.1 24B occasionally
+ * emit as single- or multi-element arrays (e.g. ["..."] or ["Sentence 1.", "Sentence 2."])
+ * or wrapped text objects into one clean flat string.
+ */
+export function coerceToNarrativeString(value: unknown, depth = 0): string | null {
+  if (depth > 3 || value === null || value === undefined) return null;
+  if (typeof value === 'string') {
+    const unfenced = value
+      .replace(/^```(?:json|markdown|md|text)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    return unfenced || null;
   }
-  return cleaned.slice(0, maxLen);
+  if (Array.isArray(value)) {
+    const parts: string[] = [];
+    for (const item of value) {
+      const text = coerceToNarrativeString(item, depth + 1);
+      if (text) parts.push(text);
+    }
+    return parts.length > 0 ? parts.join(' ') : null;
+  }
+  if (isRecord(value)) {
+    for (const key of ['text', 'content', 'value', 'body'] as const) {
+      if (key in value) {
+        const text = coerceToNarrativeString(value[key], depth + 1);
+        if (text) return text;
+      }
+    }
+  }
+  return null;
+}
+
+type FieldInspection =
+  | { status: 'ok'; value: string }
+  | { status: 'missing' }
+  | { status: 'rejected' };
+
+function inspectNarrativeField(value: unknown, maxLen: number): FieldInspection {
+  const coerced = coerceToNarrativeString(value);
+  if (!coerced) return { status: 'missing' };
+  const cleaned = coerced.replace(/\bNorthNode\b/g, 'North Node').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return { status: 'missing' };
+  if (hasOutputPiiLeak(cleaned)) return { status: 'rejected' };
+  const lower = cleaned.toLowerCase().replace(/[\u2018\u2019]/g, "'");
+  for (const term of BANNED_DOSSIER_TERMS) {
+    if (lower.includes(term)) return { status: 'rejected' };
+  }
+  return { status: 'ok', value: cleaned.slice(0, maxLen) };
+}
+
+function unwrapCandidateObject(candidate: unknown): Record<string, unknown> | null {
+  if (isRecord(candidate)) return candidate;
+  if (Array.isArray(candidate) && candidate.length === 1 && isRecord(candidate[0])) {
+    return candidate[0];
+  }
+  return null;
+}
+
+function normalizeRecordList(rawList: unknown): unknown[] {
+  if (Array.isArray(rawList)) {
+    const flat: unknown[] = [];
+    for (const item of rawList) {
+      if (Array.isArray(item) && item.length === 1 && isRecord(item[0])) {
+        flat.push(item[0]);
+      } else {
+        flat.push(item);
+      }
+    }
+    return flat;
+  }
+  if (isRecord(rawList)) {
+    return Object.values(rawList);
+  }
+  return [];
+}
+
+function findMatchingRecordByCity(
+  list: unknown[],
+  cityName: string,
+  positionalIndex: number,
+  usedIndices: Set<number>,
+  allCityKeys: ReadonlySet<string>,
+): Record<string, unknown> | null {
+  const targetKey = foldPlaceKey(cityName);
+  for (let idx = 0; idx < list.length; idx++) {
+    if (usedIndices.has(idx)) continue;
+    const item = list[idx];
+    if (!isRecord(item)) continue;
+    const rawName = coerceToNarrativeString(item.cityName ?? item.name);
+    if (rawName && foldPlaceKey(rawName) === targetKey) {
+      usedIndices.add(idx);
+      return item;
+    }
+  }
+  const positional = list[positionalIndex];
+  if (!usedIndices.has(positionalIndex) && isRecord(positional)) {
+    const rawPosName = coerceToNarrativeString(positional.cityName ?? positional.name);
+    const posKey = rawPosName ? foldPlaceKey(rawPosName) : '';
+    const belongsToOtherCity = Boolean(posKey && posKey !== targetKey && allCityKeys.has(posKey));
+    if (!belongsToOtherCity) {
+      usedIndices.add(positionalIndex);
+      return positional;
+    }
+  }
+  return null;
 }
 
 /**
  * Validates and normalizes an LLM JSON candidate against our strict editorial,
- * privacy, anti-slop, and compliance contract. Falls back field-safely or rejects to fallback.
+ * privacy, anti-slop, and compliance contract. Coerces Mistral-style string arrays
+ * cleanly, falls back missing fields safely to deterministic prose, and rejects
+ * immediately if ANY field leaks PII or banned AI-slop terms.
  */
 export function validateAiDossierOutput(
   candidate: unknown,
@@ -1170,92 +1277,154 @@ export function validateAiDossierOutput(
   modelLabel: string,
   nowIso = new Date().toISOString(),
 ): AiRelocationDossier | null {
-  if (!isRecord(candidate)) return null;
+  const root = unwrapCandidateObject(candidate);
+  if (!root) return null;
   const fallback = buildDeterministicDossier(input, nowIso);
 
-  const title = cleanNarrativeField(candidate.title, 140);
-  const subtitle = cleanNarrativeField(candidate.subtitle, 240);
-  const emotionalOpening = cleanNarrativeField(candidate.emotionalOpening, 600);
-  const threeCityArc = cleanNarrativeField(candidate.threeCityArc, 500);
-  const closingNote = cleanNarrativeField(candidate.closingNote, 480);
+  const titleCheck = inspectNarrativeField(root.title, 140);
+  const subtitleCheck = inspectNarrativeField(root.subtitle, 240);
+  const openingCheck = inspectNarrativeField(root.emotionalOpening, 600);
+  const arcCheck = inspectNarrativeField(root.threeCityArc, 500);
+  const closingCheck = inspectNarrativeField(root.closingNote, 480);
 
-  if (!title || !subtitle || !emotionalOpening || !threeCityArc || !closingNote) {
+  if (
+    titleCheck.status === 'rejected' ||
+    subtitleCheck.status === 'rejected' ||
+    openingCheck.status === 'rejected' ||
+    arcCheck.status === 'rejected' ||
+    closingCheck.status === 'rejected'
+  ) {
     return null;
   }
 
-  if (!Array.isArray(candidate.cityChapters) || candidate.cityChapters.length < input.topCities.length) {
+  // Require a genuine live emotionalOpening so empty or truncated JSON fails over cleanly.
+  if (openingCheck.status !== 'ok') {
     return null;
   }
 
+  const title = titleCheck.status === 'ok' ? titleCheck.value : fallback.title;
+  const subtitle = subtitleCheck.status === 'ok' ? subtitleCheck.value : fallback.subtitle;
+  const emotionalOpening = openingCheck.value;
+  const threeCityArc = arcCheck.status === 'ok' ? arcCheck.value : fallback.threeCityArc;
+  const closingNote = closingCheck.status === 'ok' ? closingCheck.value : fallback.closingNote;
+
+  const rawChapters = normalizeRecordList(root.cityChapters);
+  const usedChapterIndices = new Set<number>();
+  const topCityKeys = new Set(input.topCities.map((c) => foldPlaceKey(c.name)));
   const cityChapters: AiCityChapter[] = [];
+  let liveChapterCount = 0;
+
   for (let i = 0; i < input.topCities.length; i++) {
-    const rawCh = candidate.cityChapters[i];
     const srcCity = input.topCities[i];
     const fbCh = fallback.cityChapters[i];
-    if (!isRecord(rawCh)) return null;
+    const rawCh = findMatchingRecordByCity(
+      rawChapters,
+      srcCity.name,
+      i,
+      usedChapterIndices,
+      topCityKeys,
+    );
+    if (!rawCh) {
+      cityChapters.push(fbCh);
+      continue;
+    }
 
-    const archetypeTitle = cleanNarrativeField(rawCh.archetypeTitle, 80) ?? fbCh.archetypeTitle;
-    const emotionalAtmosphere = cleanNarrativeField(rawCh.emotionalAtmosphere, 520);
-    const careerNarrative = cleanNarrativeField(rawCh.careerNarrative, 460);
-    const loveNarrative = cleanNarrativeField(rawCh.loveNarrative, 460);
-    const wealthNarrative = cleanNarrativeField(rawCh.wealthNarrative, 460);
-    const watchOut = cleanNarrativeField(rawCh.watchOut, 320);
-    const firstStepRitual = cleanNarrativeField(rawCh.firstStepRitual, 320);
+    const archetypeCheck = inspectNarrativeField(rawCh.archetypeTitle, 80);
+    const atmosphereCheck = inspectNarrativeField(rawCh.emotionalAtmosphere, 520);
+    const careerCheck = inspectNarrativeField(rawCh.careerNarrative, 460);
+    const loveCheck = inspectNarrativeField(rawCh.loveNarrative, 460);
+    const wealthCheck = inspectNarrativeField(rawCh.wealthNarrative, 460);
+    const watchCheck = inspectNarrativeField(rawCh.watchOut, 320);
+    const ritualCheck = inspectNarrativeField(rawCh.firstStepRitual, 320);
 
     if (
-      !emotionalAtmosphere ||
-      !careerNarrative ||
-      !loveNarrative ||
-      !wealthNarrative ||
-      !watchOut ||
-      !firstStepRitual
+      archetypeCheck.status === 'rejected' ||
+      atmosphereCheck.status === 'rejected' ||
+      careerCheck.status === 'rejected' ||
+      loveCheck.status === 'rejected' ||
+      wealthCheck.status === 'rejected' ||
+      watchCheck.status === 'rejected' ||
+      ritualCheck.status === 'rejected'
     ) {
       return null;
+    }
+
+    if (atmosphereCheck.status === 'ok') {
+      liveChapterCount += 1;
     }
 
     cityChapters.push({
       rank: i + 1,
       cityName: srcCity.name,
       country: srcCity.country,
-      archetypeTitle,
+      archetypeTitle: archetypeCheck.status === 'ok' ? archetypeCheck.value : fbCh.archetypeTitle,
       score: srcCity.overallScore,
       leadLineLabel: fbCh.leadLineLabel,
-      emotionalAtmosphere,
-      careerNarrative,
-      loveNarrative,
-      wealthNarrative,
-      watchOut,
-      firstStepRitual,
+      emotionalAtmosphere:
+        atmosphereCheck.status === 'ok' ? atmosphereCheck.value : fbCh.emotionalAtmosphere,
+      careerNarrative: careerCheck.status === 'ok' ? careerCheck.value : fbCh.careerNarrative,
+      loveNarrative: loveCheck.status === 'ok' ? loveCheck.value : fbCh.loveNarrative,
+      wealthNarrative: wealthCheck.status === 'ok' ? wealthCheck.value : fbCh.wealthNarrative,
+      watchOut: watchCheck.status === 'ok' ? watchCheck.value : fbCh.watchOut,
+      firstStepRitual: ritualCheck.status === 'ok' ? ritualCheck.value : fbCh.firstStepRitual,
     });
   }
 
-  const rawWarn = isRecord(candidate.warningLinesBrief) ? candidate.warningLinesBrief : null;
-  const warnHeadline = rawWarn
-    ? cleanNarrativeField(rawWarn.headline, 120) ?? fallback.warningLinesBrief.headline
-    : fallback.warningLinesBrief.headline;
-  const warnSummary = rawWarn
-    ? cleanNarrativeField(rawWarn.summary, 380) ?? fallback.warningLinesBrief.summary
-    : fallback.warningLinesBrief.summary;
+  // Require at least one live city narrative so a shell object never masquerades as live-ai.
+  if (liveChapterCount === 0) {
+    return null;
+  }
+
+  const rawWarn = unwrapCandidateObject(root.warningLinesBrief);
+  const warnHeadlineCheck = rawWarn
+    ? inspectNarrativeField(rawWarn.headline, 120)
+    : ({ status: 'missing' } as const);
+  const warnSummaryCheck = rawWarn
+    ? inspectNarrativeField(rawWarn.summary, 380)
+    : ({ status: 'missing' } as const);
+
+  if (warnHeadlineCheck.status === 'rejected' || warnSummaryCheck.status === 'rejected') {
+    return null;
+  }
+
+  const warnHeadline =
+    warnHeadlineCheck.status === 'ok'
+      ? warnHeadlineCheck.value
+      : fallback.warningLinesBrief.headline;
+  const warnSummary =
+    warnSummaryCheck.status === 'ok' ? warnSummaryCheck.value : fallback.warningLinesBrief.summary;
 
   const warningZones: AiWarningZone[] = [];
-  if (rawWarn && Array.isArray(rawWarn.zones) && input.warningCities.length > 0) {
+  const rawWarnZones = rawWarn ? normalizeRecordList(rawWarn.zones) : [];
+  if (rawWarnZones.length > 0 && input.warningCities.length > 0) {
+    const usedWarnIndices = new Set<number>();
+    const warnCityKeys = new Set(input.warningCities.map((w) => foldPlaceKey(w.name)));
     for (let i = 0; i < input.warningCities.length; i++) {
-      const rawZ = rawWarn.zones[i];
       const srcW = input.warningCities[i];
       const fbZ = fallback.warningLinesBrief.zones[i];
-      if (!isRecord(rawZ)) {
+      const rawZ = findMatchingRecordByCity(
+        rawWarnZones,
+        srcW.name,
+        i,
+        usedWarnIndices,
+        warnCityKeys,
+      );
+      if (!rawZ) {
         warningZones.push(fbZ);
         continue;
       }
-      const whatFeelsHeavy = cleanNarrativeField(rawZ.whatFeelsHeavy, 360) ?? fbZ.whatFeelsHeavy;
-      const boundaryRule = cleanNarrativeField(rawZ.boundaryRule, 320) ?? fbZ.boundaryRule;
+      const heavyCheck = inspectNarrativeField(rawZ.whatFeelsHeavy, 360);
+      const boundaryCheck = inspectNarrativeField(rawZ.boundaryRule, 320);
+      if (heavyCheck.status === 'rejected' || boundaryCheck.status === 'rejected') {
+        return null;
+      }
       warningZones.push({
         cityName: srcW.name,
         country: srcW.country,
         lineLabel: `${PLANET_DISPLAY[srcW.planet]} ${srcW.angle}`,
         distanceKm: srcW.distanceKm,
-        whatFeelsHeavy,
-        boundaryRule,
+        whatFeelsHeavy: heavyCheck.status === 'ok' ? heavyCheck.value : fbZ.whatFeelsHeavy,
+        boundaryRule: boundaryCheck.status === 'ok' ? boundaryCheck.value : fbZ.boundaryRule,
       });
     }
   } else {
@@ -1263,42 +1432,53 @@ export function validateAiDossierOutput(
   }
 
   const twelveMonthTimeline: AiTimingQuarter[] = [];
-  if (Array.isArray(candidate.twelveMonthTimeline) && candidate.twelveMonthTimeline.length >= 4) {
-    for (let i = 0; i < 4; i++) {
-      const rawQ = candidate.twelveMonthTimeline[i];
-      const fbQ = fallback.twelveMonthTimeline[i];
-      if (!isRecord(rawQ)) {
-        twelveMonthTimeline.push(fbQ);
-        continue;
-      }
-      const windowTitle = cleanNarrativeField(rawQ.windowTitle, 64) ?? fbQ.windowTitle;
-      const activeTransit = cleanNarrativeField(rawQ.activeTransit, 96) ?? fbQ.activeTransit;
-      const recommendedCity = cleanNarrativeField(rawQ.recommendedCity, 64) ?? fbQ.recommendedCity;
-      const guidance = cleanNarrativeField(rawQ.guidance, 360) ?? fbQ.guidance;
-      twelveMonthTimeline.push({
-        quarterLabel: fbQ.quarterLabel,
-        windowTitle,
-        activeTransit,
-        recommendedCity,
-        guidance,
-      });
+  const rawQuarters = normalizeRecordList(root.twelveMonthTimeline);
+  for (let i = 0; i < 4; i++) {
+    const rawQ = rawQuarters[i];
+    const fbQ = fallback.twelveMonthTimeline[i];
+    if (!isRecord(rawQ)) {
+      twelveMonthTimeline.push(fbQ);
+      continue;
     }
-  } else {
-    twelveMonthTimeline.push(...fallback.twelveMonthTimeline);
+    const windowCheck = inspectNarrativeField(rawQ.windowTitle, 64);
+    const transitCheck = inspectNarrativeField(rawQ.activeTransit, 96);
+    const recCityCheck = inspectNarrativeField(rawQ.recommendedCity, 64);
+    const guidanceCheck = inspectNarrativeField(rawQ.guidance, 360);
+    if (
+      windowCheck.status === 'rejected' ||
+      transitCheck.status === 'rejected' ||
+      recCityCheck.status === 'rejected' ||
+      guidanceCheck.status === 'rejected'
+    ) {
+      return null;
+    }
+    twelveMonthTimeline.push({
+      quarterLabel: fbQ.quarterLabel,
+      windowTitle: windowCheck.status === 'ok' ? windowCheck.value : fbQ.windowTitle,
+      activeTransit: transitCheck.status === 'ok' ? transitCheck.value : fbQ.activeTransit,
+      recommendedCity: recCityCheck.status === 'ok' ? recCityCheck.value : fbQ.recommendedCity,
+      guidance: guidanceCheck.status === 'ok' ? guidanceCheck.value : fbQ.guidance,
+    });
   }
 
-  const rawTeaser = isRecord(candidate.monographBridgeTeaser)
-    ? candidate.monographBridgeTeaser
-    : null;
+  const rawTeaser = unwrapCandidateObject(root.monographBridgeTeaser);
+  const hookCheck = rawTeaser
+    ? inspectNarrativeField(rawTeaser.city4To20Hook, 260)
+    : ({ status: 'missing' } as const);
+  const cliffCheck = rawTeaser
+    ? inspectNarrativeField(rawTeaser.timingCliffhanger, 240)
+    : ({ status: 'missing' } as const);
+  if (hookCheck.status === 'rejected' || cliffCheck.status === 'rejected') {
+    return null;
+  }
+
   const monographBridgeTeaser: AiMonographBridgeTeaser = {
-    city4To20Hook: rawTeaser
-      ? cleanNarrativeField(rawTeaser.city4To20Hook, 260) ??
-        fallback.monographBridgeTeaser.city4To20Hook
-      : fallback.monographBridgeTeaser.city4To20Hook,
-    timingCliffhanger: rawTeaser
-      ? cleanNarrativeField(rawTeaser.timingCliffhanger, 240) ??
-        fallback.monographBridgeTeaser.timingCliffhanger
-      : fallback.monographBridgeTeaser.timingCliffhanger,
+    city4To20Hook:
+      hookCheck.status === 'ok' ? hookCheck.value : fallback.monographBridgeTeaser.city4To20Hook,
+    timingCliffhanger:
+      cliffCheck.status === 'ok'
+        ? cliffCheck.value
+        : fallback.monographBridgeTeaser.timingCliffhanger,
   };
 
   return {

@@ -21,6 +21,7 @@ export {
   buildAiDossierSystemPrompt,
   buildAiDossierUserPrompt,
   buildDeterministicDossier,
+  coerceToNarrativeString,
   sanitizeAiDossierInput,
   validateAiDossierOutput,
   type AiCityChapter,
