@@ -23,7 +23,7 @@ export interface AiDossierContext {
 }
 
 const MAX_BODY_BYTES = 16384;
-const UPSTREAM_TIMEOUT_MS = 14000;
+export const UPSTREAM_TIMEOUT_MS = 11_500;
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store',
@@ -49,6 +49,31 @@ function isRateLimited(request: Request): boolean {
   }
   rateMap.set(ip, { until: now + 60_000, count: 1 });
   return false;
+}
+
+function isSameOriginAllowed(request: Request): boolean {
+  const expectedOrigin = new URL(request.url).origin;
+  const origin = request.headers.get('origin');
+  if (origin) {
+    return origin === expectedOrigin;
+  }
+  const referer = request.headers.get('referer');
+  if (referer) {
+    try {
+      return new URL(referer).origin === expectedOrigin;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+function isJsonContentType(request: Request): boolean {
+  const mediaType = (request.headers.get('content-type') ?? '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  return mediaType === 'application/json';
 }
 
 async function readJsonBody(request: Request): Promise<unknown> {
@@ -155,8 +180,8 @@ async function synthesizeWithProvider(
     },
     body: JSON.stringify({
       model: provider.model,
-      temperature: 0.72,
-      max_tokens: 2200,
+      temperature: 0.65,
+      max_tokens: 1950,
       response_format: { type: 'json_object' },
       messages: [
         { role: 'system', content: buildAiDossierSystemPrompt() },
@@ -185,11 +210,17 @@ export function onRequest(): Response {
 }
 
 export async function onRequestPost({ request, env }: AiDossierContext): Promise<Response> {
-  const origin = request.headers.get('origin');
-  if (origin && origin !== new URL(request.url).origin) {
+  if (!isSameOriginAllowed(request)) {
     return Response.json(
       { ok: false, error: 'invalid_origin' },
       { status: 403, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  if (!isJsonContentType(request)) {
+    return Response.json(
+      { ok: false, error: 'unsupported_media_type' },
+      { status: 415, headers: NO_STORE_HEADERS },
     );
   }
 

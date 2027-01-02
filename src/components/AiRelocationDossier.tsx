@@ -4,8 +4,8 @@ import {
   CalendarClock,
   Check,
   Compass,
-  FileText,
-  Printer,
+  Copy,
+  Lock,
   RotateCcw,
   ShieldCheck,
   X,
@@ -26,6 +26,11 @@ const DOSSIER_FOCUS_OPTIONS: readonly { id: DossierFocus; label: string }[] = [
   { id: 'Wealth', label: 'Wealth & Rhythm' },
 ] as const;
 
+function firstSentence(text: string): string {
+  const match = text.match(/^[^.!?]+[.!?]/);
+  return match ? match[0].trim() : text;
+}
+
 export interface AiRelocationDossierPanelProps {
   /** Strictly non-PII astrological telemetry built via buildSafeDossierPayload */
   payload: SanitizedAiDossierInput;
@@ -33,9 +38,14 @@ export interface AiRelocationDossierPanelProps {
   contextLabel?: string;
   /** Allow switching the dossier lens interactively */
   onChangeFocus?: (focus: DossierFocus) => void;
-  /** Optional action to open full monograph / explore studio */
+  /** Primary action to open the full 20-city monograph / studio */
   onSecondaryAction?: () => void;
   secondaryActionLabel?: string;
+  /** Optional free-tier exit control inside the conversion bridge */
+  onFreeExit?: () => void;
+  freeExitLabel?: string;
+  /** Controls whether the conversion bridge displays live $19 pricing or price-neutral SSR copy */
+  pricingMode?: 'monograph-bridge' | 'price-neutral';
   /** Optional heading level tag context */
   headingId?: string;
 }
@@ -46,8 +56,15 @@ export function AiRelocationDossierPanel({
   onChangeFocus,
   onSecondaryAction,
   secondaryActionLabel,
+  onFreeExit,
+  freeExitLabel = 'Keep comparing cities on the free 3D globe',
+  pricingMode = 'monograph-bridge',
   headingId = 'ai-relocation-dossier-heading',
 }: AiRelocationDossierPanelProps) {
+  const isPriceNeutral = pricingMode === 'price-neutral';
+  const resolvedSecondaryLabel =
+    secondaryActionLabel ??
+    (isPriceNeutral ? 'Compose My Own Personal Monograph' : 'Review Personal Monograph — $19 once');
   const [localFocus, setLocalFocus] = useState<DossierFocus>(payload.focus);
   const effectiveFocus = onChangeFocus ? payload.focus : localFocus;
 
@@ -69,8 +86,7 @@ export function AiRelocationDossierPanel({
   const [liveKey, setLiveKey] = useState<string>('');
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'fallback' | 'error'>('idle');
   const [statusNote, setStatusNote] = useState<string | null>(null);
-  const [activeCityIdx, setActiveCityIdx] = useState<number>(0);
-  const [expandAllCities, setExpandAllCities] = useState<boolean>(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   const payloadKey = useMemo(
     () =>
@@ -85,7 +101,7 @@ export function AiRelocationDossierPanel({
   const dossier = liveDossier && liveKey === payloadKey ? liveDossier : deterministicDossier;
 
   useEffect(() => {
-    setActiveCityIdx(0);
+    setCopyState('idle');
     if (liveKey && liveKey !== payloadKey) {
       setStatus('idle');
       setStatusNote(null);
@@ -148,10 +164,42 @@ export function AiRelocationDossierPanel({
     }
   };
 
-  const safeCityIdx = Math.min(activeCityIdx, Math.max(0, dossier.cityChapters.length - 1));
-  const visibleChapters = expandAllCities
-    ? dossier.cityChapters
-    : dossier.cityChapters.slice(safeCityIdx, safeCityIdx + 1);
+  const leadChapter = dossier.cityChapters[0];
+  const runnerChapters = dossier.cityChapters.slice(1);
+  const primaryWarning = dossier.warningLinesBrief.zones[0];
+  const additionalWarningsCount = Math.max(0, dossier.warningLinesBrief.zones.length - 1);
+  const q1Quarter = dossier.twelveMonthTimeline[0];
+  const lockedQuarters = dossier.twelveMonthTimeline.slice(1);
+
+  const handleCopyLeadSummary = async () => {
+    if (!leadChapter) return;
+    const summaryText = [
+      `MapYourStars Free Horizon #01 Summary — ${leadChapter.cityName}, ${leadChapter.country}`,
+      `Score: ${leadChapter.score}/100 | ${leadChapter.leadLineLabel}`,
+      leadChapter.emotionalAtmosphere,
+      leadChapter.watchOut,
+      `First-step ritual: ${leadChapter.firstStepRitual}`,
+      'Note: Symbolic cultural self-reflection and travel exploration only. Generated zero-PII at mapyourstars.com.',
+    ].join('\n');
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(summaryText);
+        setCopyState('copied');
+        setStatusNote(`Copied your ${leadChapter.cityName} (#01) plain-text summary.`);
+        return;
+      }
+      setCopyState('failed');
+      setStatusNote('Clipboard access is unavailable in this browser.');
+    } catch {
+      setCopyState('failed');
+      setStatusNote('Could not copy automatically. Select the #01 summary text directly.');
+    }
+  };
+
+  const stabilityLine = effectivePayload.stabilitySummary
+    ? `${effectivePayload.stabilitySummary.sensitiveCount} clock-sensitive destinations flagged alongside ${effectivePayload.stabilitySummary.highCount} high-stability anchors (average spread ${effectivePayload.stabilitySummary.averageSpread} pts across 291 cities).`
+    : 'Audit every shortlisted city under a ±15-minute birth-time shift before signing a lease.';
 
   return (
     <section className="ai-dossier-sheet" aria-labelledby={headingId}>
@@ -213,17 +261,20 @@ export function AiRelocationDossierPanel({
                     : 'Compose live AI reading'}
               </span>
             </button>
-            <button
-              type="button"
-              className="monograph-btn monograph-btn--paper-outline"
-              onClick={() => {
-                setExpandAllCities(true);
-                window.setTimeout(() => window.print(), 60);
-              }}
-            >
-              <Printer size={13} aria-hidden="true" />
-              <span>Print / Save PDF</span>
-            </button>
+            {leadChapter && (
+              <button
+                type="button"
+                className="monograph-btn monograph-btn--paper-outline"
+                onClick={handleCopyLeadSummary}
+              >
+                {copyState === 'copied' ? (
+                  <Check size={13} aria-hidden="true" />
+                ) : (
+                  <Copy size={13} aria-hidden="true" />
+                )}
+                <span>{copyState === 'copied' ? 'Copied #01 summary' : 'Copy #01 city summary'}</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -232,10 +283,10 @@ export function AiRelocationDossierPanel({
             role="status"
             aria-live="polite"
             className={`ai-dossier-sheet__status ${
-              status === 'error' ? 'ai-dossier-sheet__status--warn' : ''
+              status === 'error' || copyState === 'failed' ? 'ai-dossier-sheet__status--warn' : ''
             }`}
           >
-            {status === 'ready' && <Check size={13} aria-hidden="true" />}
+            {(status === 'ready' || copyState === 'copied') && <Check size={13} aria-hidden="true" />}
             <span>{statusNote}</span>
           </p>
         )}
@@ -247,198 +298,275 @@ export function AiRelocationDossierPanel({
         <p className="ai-dossier-letter__arc">{dossier.threeCityArc}</p>
       </div>
 
-      {/* Three-City Interactive Folio Navigation */}
+      {/* Horizon #01 Full Aha Chapter + #02/#03 Contrast Preview Strip */}
       <div className="ai-dossier-cities">
-        <div className="ai-dossier-cities__bar no-print">
-          <div className="ai-dossier-cities__tabs" role="tablist" aria-label="Three-city dossier chapters">
-            {dossier.cityChapters.map((chapter, idx) => {
-              const selected = !expandAllCities && idx === safeCityIdx;
-              return (
-                <button
-                  key={`${chapter.cityName}-${chapter.rank}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected || expandAllCities}
-                  className={`ai-dossier-city-tab ${
-                    selected || expandAllCities ? 'ai-dossier-city-tab--active' : ''
-                  }`}
-                  onClick={() => {
-                    setExpandAllCities(false);
-                    setActiveCityIdx(idx);
-                  }}
-                >
-                  <span className="ai-dossier-city-tab__rank">0{chapter.rank}</span>
-                  <span className="ai-dossier-city-tab__name">{chapter.cityName}</span>
-                  <span className="ai-dossier-city-tab__score">{chapter.score}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {dossier.cityChapters.length > 1 && (
-            <button
-              type="button"
-              className="ai-dossier-expand-toggle"
-              aria-pressed={expandAllCities}
-              onClick={() => setExpandAllCities((prev) => !prev)}
+        {leadChapter && (
+          <div className="ai-dossier-chapters">
+            <div
+              role="region"
+              className="ai-dossier-chapter"
+              aria-label={`City ${leadChapter.rank}: ${leadChapter.cityName}`}
             >
-              <FileText size={13} aria-hidden="true" />
-              <span>{expandAllCities ? 'Focus one city' : 'Expand all 3 cities'}</span>
-            </button>
-          )}
-        </div>
-
-        {/* Rendered City Chapter Spreads (screen shows selected or expanded; print renders all) */}
-        <div className="ai-dossier-chapters">
-          {dossier.cityChapters.map((chapter, idx) => {
-            const isVisibleOnScreen = expandAllCities || idx === safeCityIdx;
-            return (
-              <div
-                key={`${chapter.cityName}-chapter-${chapter.rank}`}
-                role="region"
-                className={`ai-dossier-chapter ${
-                  isVisibleOnScreen ? '' : 'ai-dossier-chapter--print-only'
-                }`}
-                aria-label={`City ${chapter.rank}: ${chapter.cityName}`}
-              >
-                <div className="ai-dossier-chapter__head">
-                  <div>
-                    <div className="ai-dossier-chapter__meta">
-                      <span>Horizon 0{chapter.rank}</span>
-                      <span>·</span>
-                      <span>{chapter.archetypeTitle}</span>
-                      <span>·</span>
-                      <span className="ai-dossier-mono">{chapter.leadLineLabel}</span>
-                    </div>
-                    <h3 className="ai-dossier-chapter__city">
-                      {chapter.cityName}, <span>{chapter.country}</span>
-                    </h3>
+              <div className="ai-dossier-chapter__head">
+                <div>
+                  <div className="ai-dossier-chapter__meta">
+                    <span>Horizon 0{leadChapter.rank} · Full free preview</span>
+                    <span>·</span>
+                    <span>{leadChapter.archetypeTitle}</span>
+                    <span>·</span>
+                    <span className="ai-dossier-mono">{leadChapter.leadLineLabel}</span>
                   </div>
-                  <div className="ai-dossier-chapter__score">
-                    <span className="ai-dossier-chapter__score-num">{chapter.score}</span>
-                    <span className="ai-dossier-chapter__score-label">Resonance</span>
-                  </div>
+                  <h3 className="ai-dossier-chapter__city">
+                    {leadChapter.cityName}, <span>{leadChapter.country}</span>
+                  </h3>
                 </div>
-
-                <p className="ai-dossier-chapter__atmosphere">{chapter.emotionalAtmosphere}</p>
-
-                {/* Career / Love / Wealth Editorial Triptych */}
-                <div className="ai-dossier-triptych">
-                  <div className="ai-dossier-triptych__col">
-                    <h4>Career &amp; public calling</h4>
-                    <p>{chapter.careerNarrative}</p>
-                  </div>
-                  <div className="ai-dossier-triptych__col">
-                    <h4>Love &amp; belonging</h4>
-                    <p>{chapter.loveNarrative}</p>
-                  </div>
-                  <div className="ai-dossier-triptych__col">
-                    <h4>Wealth &amp; daily rhythm</h4>
-                    <p>{chapter.wealthNarrative}</p>
-                  </div>
-                </div>
-
-                <div className="ai-dossier-chapter__footnotes">
-                  <div className="ai-dossier-note ai-dossier-note--gentle">
-                    <strong>Shadow pacing</strong>
-                    <span>{chapter.watchOut}</span>
-                  </div>
-                  <div className="ai-dossier-note ai-dossier-note--ritual">
-                    <strong>First-step scout ritual</strong>
-                    <span>{chapter.firstStepRitual}</span>
-                  </div>
+                <div className="ai-dossier-chapter__score">
+                  <span className="ai-dossier-chapter__score-num">{leadChapter.score}</span>
+                  <span className="ai-dossier-chapter__score-label">Resonance</span>
                 </div>
               </div>
-            );
-          })}
-        </div>
-        {/* Keep visibleChapters referenced for strict noUnusedLocals compliance */}
-        <span className="sr-only">
-          Showing {visibleChapters.length} of {dossier.cityChapters.length} relocation chapters
-        </span>
+
+              <p className="ai-dossier-chapter__atmosphere">{leadChapter.emotionalAtmosphere}</p>
+
+              {/* Career / Love / Wealth Editorial Triptych */}
+              <div className="ai-dossier-triptych">
+                <div className="ai-dossier-triptych__col">
+                  <h4>Career &amp; public calling</h4>
+                  <p>{leadChapter.careerNarrative}</p>
+                </div>
+                <div className="ai-dossier-triptych__col">
+                  <h4>Love &amp; belonging</h4>
+                  <p>{leadChapter.loveNarrative}</p>
+                </div>
+                <div className="ai-dossier-triptych__col">
+                  <h4>Wealth &amp; daily rhythm</h4>
+                  <p>{leadChapter.wealthNarrative}</p>
+                </div>
+              </div>
+
+              <div className="ai-dossier-chapter__footnotes">
+                <div className="ai-dossier-note ai-dossier-note--gentle">
+                  <strong>Shadow pacing</strong>
+                  <span>{leadChapter.watchOut}</span>
+                </div>
+                <div className="ai-dossier-note ai-dossier-note--ritual">
+                  <strong>First-step scout ritual</strong>
+                  <span>{leadChapter.firstStepRitual}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {runnerChapters.length > 0 && (
+          <div className="ai-dossier-runners" aria-label="Contrast preview for runner-up cities">
+            {runnerChapters.map((chapter) => (
+              <div key={`${chapter.cityName}-preview-${chapter.rank}`} className="ai-dossier-runner-card">
+                <div className="ai-dossier-runner-card__head">
+                  <div>
+                    <div className="ai-dossier-runner-card__meta">
+                      <span className="ai-dossier-mono">Horizon 0{chapter.rank}</span>
+                      <span>·</span>
+                      <span>{chapter.archetypeTitle}</span>
+                    </div>
+                    <h4 className="ai-dossier-runner-card__city">
+                      {chapter.cityName}, <span>{chapter.country}</span>
+                    </h4>
+                  </div>
+                  <span className="ai-dossier-city-tab__score ai-dossier-mono">{chapter.score}</span>
+                </div>
+                <div className="ai-dossier-runner-card__line ai-dossier-mono">{chapter.leadLineLabel}</div>
+                <p className="ai-dossier-runner-card__excerpt">
+                  {firstSentence(chapter.emotionalAtmosphere)}
+                </p>
+                <p className="ai-dossier-runner-card__note">
+                  <Lock size={12} aria-hidden="true" />
+                  <span>Full Career, Love, Wealth &amp; scout plan in 20-City Monograph</span>
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Warning Lines & Crucible Guardrails */}
-      <section className="ai-dossier-warnings" aria-label="Warning lines and pacing boundaries">
-        <div className="ai-dossier-section-head">
-          <AlertTriangle size={15} className="ai-dossier-icon--caution" aria-hidden="true" />
-          <h3>{dossier.warningLinesBrief.headline}</h3>
-        </div>
-        <p className="ai-dossier-section-intro">{dossier.warningLinesBrief.summary}</p>
+      {/* Single High-Pressure Warning Line Hook */}
+      {primaryWarning && (
+        <section className="ai-dossier-warnings" aria-label="Warning line and pacing boundary">
+          <div className="ai-dossier-section-head">
+            <AlertTriangle size={15} className="ai-dossier-icon--caution" aria-hidden="true" />
+            <h3>{dossier.warningLinesBrief.headline}</h3>
+          </div>
+          <p className="ai-dossier-section-intro">{dossier.warningLinesBrief.summary}</p>
 
-        <div className="ai-dossier-warning-list">
-          {dossier.warningLinesBrief.zones.map((zone) => (
-            <div key={`${zone.cityName}-${zone.lineLabel}`} className="ai-dossier-warning-row">
+          <div className="ai-dossier-warning-list">
+            <div
+              key={`${primaryWarning.cityName}-${primaryWarning.lineLabel}`}
+              className="ai-dossier-warning-row"
+            >
               <div className="ai-dossier-warning-row__head">
                 <strong>
-                  {zone.cityName}, {zone.country}
+                  {primaryWarning.cityName}, {primaryWarning.country}
                 </strong>
                 <span className="ai-dossier-mono ai-dossier-warning-row__line">
-                  {zone.lineLabel}
-                  {zone.lineLabel !== 'Birth-time sensitivity buffer'
-                    ? zone.distanceKm === 0
+                  {primaryWarning.lineLabel}
+                  {primaryWarning.lineLabel !== 'Birth-time sensitivity buffer'
+                    ? primaryWarning.distanceKm === 0
                       ? ' · 0 km (exact)'
-                      : ` · ${zone.distanceKm} km`
+                      : ` · ${primaryWarning.distanceKm} km`
                     : ''}
                 </span>
               </div>
-              <p className="ai-dossier-warning-row__heavy">{zone.whatFeelsHeavy}</p>
+              <p className="ai-dossier-warning-row__heavy">{primaryWarning.whatFeelsHeavy}</p>
               <p className="ai-dossier-warning-row__rule">
-                <strong>Boundary rule:</strong> {zone.boundaryRule}
+                <strong>Boundary rule:</strong> {primaryWarning.boundaryRule}
               </p>
             </div>
-          ))}
-        </div>
-      </section>
+          </div>
 
-      {/* 12-Month Relocation Timing Window */}
-      <section className="ai-dossier-timeline" aria-label="12-month relocation timing window">
-        <div className="ai-dossier-section-head">
-          <CalendarClock size={15} className="ai-dossier-icon--bronze" aria-hidden="true" />
-          <h3>12-month relocation timing cadence</h3>
-        </div>
-        <div className="ai-dossier-quarters">
-          {dossier.twelveMonthTimeline.map((q) => (
-            <div key={q.quarterLabel} className="ai-dossier-quarter">
-              <div className="ai-dossier-quarter__top">
-                <span className="ai-dossier-mono ai-dossier-quarter__label">{q.quarterLabel}</span>
-                <span className="ai-dossier-quarter__city">{q.recommendedCity}</span>
-              </div>
-              <h4 className="ai-dossier-quarter__title">{q.windowTitle}</h4>
-              <div className="ai-dossier-quarter__transit">{q.activeTransit}</div>
-              <p className="ai-dossier-quarter__guidance">{q.guidance}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Closing Reflection + Zero-PII Transparency Proof */}
-      <footer className="ai-dossier-sheet__footer">
-        <p className="ai-dossier-sheet__closing">{dossier.closingNote}</p>
-
-        <div className="ai-dossier-sheet__foot-bar no-print">
-          <details className="ai-dossier-privacy-details">
-            <summary>Inspect exact zero-PII telemetry sent for synthesis</summary>
-            <p className="ai-dossier-privacy-details__note">
-              Your birth date, birth time, birthplace, coordinates, and personal name stay strictly
-              in your browser and are never transmitted or stored. Only the anonymized city and line
-              highlights below are used when you click &ldquo;Compose live AI reading&rdquo;:
+          {additionalWarningsCount > 0 && (
+            <p className="ai-dossier-section-more">
+              <Lock size={12} aria-hidden="true" />
+              <span>
+                {additionalWarningsCount} additional high-friction{' '}
+                {additionalWarningsCount === 1 ? 'zone is' : 'zones are'} mapped in your full
+                20-City Monograph.
+              </span>
             </p>
-            <pre className="ai-dossier-privacy-details__json">
-              {JSON.stringify(effectivePayload, null, 2)}
-            </pre>
-          </details>
-
-          {onSecondaryAction && secondaryActionLabel && (
-            <button
-              type="button"
-              className="monograph-btn monograph-btn--gold"
-              onClick={onSecondaryAction}
-            >
-              <span>{secondaryActionLabel}</span>
-            </button>
           )}
-        </div>
+        </section>
+      )}
+
+      {/* Q1 Timing Window + Q2–Q4 Cliffhanger Preview */}
+      {q1Quarter && (
+        <section className="ai-dossier-timeline" aria-label="Relocation timing preview">
+          <div className="ai-dossier-section-head">
+            <CalendarClock size={15} className="ai-dossier-icon--bronze" aria-hidden="true" />
+            <h3>12-month relocation timing preview</h3>
+          </div>
+
+          <div className="ai-dossier-timing-grid">
+            <div className="ai-dossier-quarter">
+              <div className="ai-dossier-quarter__top">
+                <span className="ai-dossier-mono ai-dossier-quarter__label">
+                  {q1Quarter.quarterLabel}
+                </span>
+                <span className="ai-dossier-quarter__city">{q1Quarter.recommendedCity}</span>
+              </div>
+              <h4 className="ai-dossier-quarter__title">{q1Quarter.windowTitle}</h4>
+              <div className="ai-dossier-quarter__transit">{q1Quarter.activeTransit}</div>
+              <p className="ai-dossier-quarter__guidance">{q1Quarter.guidance}</p>
+            </div>
+
+            {lockedQuarters.length > 0 && (
+              <div className="ai-dossier-quarter ai-dossier-quarter--locked">
+                <div className="ai-dossier-quarter__top">
+                  <span className="ai-dossier-mono ai-dossier-quarter__label">
+                    Months 4–12 · Q2–Q4
+                  </span>
+                  <span className="ai-dossier-quarter__lock-pill">
+                    <Lock size={11} aria-hidden="true" />
+                    <span>Full edition</span>
+                  </span>
+                </div>
+                <p className="ai-dossier-quarter__guidance">
+                  {dossier.monographBridgeTeaser.timingCliffhanger}
+                </p>
+                <ul className="ai-dossier-quarter__list">
+                  {lockedQuarters.map((q) => (
+                    <li key={q.quarterLabel}>
+                      <span className="ai-dossier-mono">{q.quarterLabel}</span>
+                      <span>
+                        {q.windowTitle} · {q.recommendedCity}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Zero-PII Inspector + Closing Reflection + $19 Conversion Bridge */}
+      <footer className="ai-dossier-sheet__footer">
+        <details className="ai-dossier-privacy-details no-print">
+          <summary>Inspect exact zero-PII telemetry sent for synthesis</summary>
+          <p className="ai-dossier-privacy-details__note">
+            Your birth date, birth time, birthplace, coordinates, and personal name stay strictly
+            in your browser and are never transmitted or stored. Only the anonymized city and line
+            highlights below are used when you click &ldquo;Compose live AI reading&rdquo;:
+          </p>
+          <pre className="ai-dossier-privacy-details__json">
+            {JSON.stringify(effectivePayload, null, 2)}
+          </pre>
+        </details>
+
+        <section
+          className="ai-dossier-bridge no-print"
+          aria-labelledby={`${headingId}-bridge-title`}
+        >
+          <div className="ai-dossier-bridge__kicker">
+            <Lock size={13} aria-hidden="true" />
+            <span>Free 3D globe &amp; 48 planetary lines · Optional one-time PDF edition</span>
+          </div>
+          <h3 id={`${headingId}-bridge-title`} className="ai-dossier-bridge__title">
+            Beyond Your Top 3: Unlock Your Full 20-City Print-Ready PDF Monograph
+          </h3>
+
+          <ul className="ai-dossier-bridge__gaps">
+            <li>
+              <strong>17 more ranked cities (#04–#20):</strong>{' '}
+              {dossier.monographBridgeTeaser.city4To20Hook}
+            </li>
+            <li>
+              <strong>±15-minute birth-time stability audit:</strong> {stabilityLine}
+            </li>
+            <li>
+              <strong>Full 12-Month Transit Calendar (Q1–Q4) &amp; A4 Print-to-PDF Edition:</strong>{' '}
+              {dossier.monographBridgeTeaser.timingCliffhanger}
+            </li>
+          </ul>
+
+          <ul className="ai-dossier-bridge__trust">
+            <li>
+              <a href="/sample-report/#personal">Inspect a full sample city chapter</a>
+            </li>
+            <li>
+              Once payment is confirmed, open your 20-city monograph right here and print to PDF.
+            </li>
+            <li>
+              {isPriceNeutral
+                ? 'Optional one-time Personal digital edition — no subscription. View live edition pricing inside your personal atlas.'
+                : 'One-time $19 USD before tax (Couples $29 / Circle $49; optional +$7 Birthday Edition unchecked by default). No subscription.'}
+            </li>
+            <li>Your birth date, time, and coordinates stay strictly in this browser.</li>
+          </ul>
+
+          {(onFreeExit || onSecondaryAction) && (
+            <div className="ai-dossier-bridge__actions">
+              {onFreeExit && (
+                <button
+                  type="button"
+                  className="monograph-btn monograph-btn--paper-outline ai-dossier-bridge__btn"
+                  onClick={onFreeExit}
+                >
+                  <span>{freeExitLabel}</span>
+                </button>
+              )}
+              {onSecondaryAction && resolvedSecondaryLabel && (
+                <button
+                  type="button"
+                  className="monograph-btn monograph-btn--gold ai-dossier-bridge__btn"
+                  onClick={onSecondaryAction}
+                >
+                  <span>{resolvedSecondaryLabel}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+
+        <p className="ai-dossier-sheet__closing">{dossier.closingNote}</p>
       </footer>
     </section>
   );
@@ -517,6 +645,8 @@ export function AiRelocationDossierModal({
             contextLabel={contextLabel}
             onChangeFocus={onChangeFocus}
             headingId="studio-ai-dossier-heading"
+            onFreeExit={onClose}
+            freeExitLabel="Keep comparing cities on the free 3D globe"
             onSecondaryAction={
               onOpenFullMonograph
                 ? () => {
@@ -527,7 +657,7 @@ export function AiRelocationDossierModal({
                 : undefined
             }
             secondaryActionLabel={
-              onOpenFullMonograph ? 'Inspect full 30-page monograph' : undefined
+              onOpenFullMonograph ? 'Review Personal Monograph — $19 once' : undefined
             }
           />
         </div>

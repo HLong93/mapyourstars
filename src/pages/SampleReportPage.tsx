@@ -578,8 +578,11 @@ export function SampleReportPage(props: SampleReportPageProps) {
             payload={report.aiDossierPayload}
             contextLabel={`Specimen Archive · ${preset.name} (Rodden ${preset.roddenRating ?? 'AA'})`}
             headingId="sample-ai-dossier-title"
+            pricingMode="price-neutral"
+            onFreeExit={() => handleEditorialRoute('/', props)}
+            freeExitLabel="Keep comparing cities on the free 3D globe"
             onSecondaryAction={() => handleEditorialRoute('/', props)}
-            secondaryActionLabel="Compose My Own 3-City Dossier Free"
+            secondaryActionLabel="Compose My Own Personal Monograph"
           />
           <p className="no-print" style={{ margin: '12px 0 24px', fontSize: '0.92rem', opacity: 0.88 }}>
             New to AC, DC, MC, and IC labels in the comparison?{' '}

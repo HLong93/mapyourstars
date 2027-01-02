@@ -238,7 +238,7 @@ def run_viewport_suite(
                     close_mono.first.click(force=True)
                     page.wait_for_timeout(150)
     else:
-        metrics['backward_wrap_ok'] = 'Inspect full 30-page monograph' in s_shift_tab['activeText']
+        metrics['backward_wrap_ok'] = 'Review Personal Monograph — $19 once' in s_shift_tab['activeText']
         # Forward Tab from last focusable must wrap dynamically back to Close
         page.keyboard.press('Tab')
         page.wait_for_timeout(80)
@@ -257,7 +257,7 @@ def run_viewport_suite(
         page.keyboard.press('Enter')
         page.wait_for_timeout(80)
         wrapped_to_close = False
-        for step_idx in range(4):
+        for step_idx in range(8):
             page.keyboard.press('Tab')
             page.wait_for_timeout(40)
             snap_dyn = record(f'tab_with_expanded_details_{step_idx + 1}')
@@ -377,7 +377,7 @@ def run_viewport_suite(
     if metrics['escape_closed_only_current']:
         launcher = page.get_by_role('button', name='Preview 3-City Editorial Dossier')
 
-        # 7a. Path A (Keyboard switch: Preview -> Shift+Tab on Close -> Enter on Inspect full 30-page monograph)
+        # 7a. Path A (Keyboard switch: Preview -> Shift+Tab on Close -> Enter on Review Personal Monograph — $19 once)
         # Exercises the first (cold <Suspense>) MonographReader handoff as well.
         launcher.scroll_into_view_if_needed()
         launcher.click()
@@ -413,7 +413,7 @@ def run_viewport_suite(
         metrics['keyboard_switch_return_focus_ok'] = bool(
             s_kbd_open['activeAriaLabel'] == 'Close relocation dossier preview'
             and s_kbd_target['activeTagName'] == 'BUTTON'
-            and 'Inspect full 30-page monograph' in s_kbd_target['activeText']
+            and 'Review Personal Monograph — $19 once' in s_kbd_target['activeText']
             and s_kbd_switch['modalDialogCount'] == 1
             and s_kbd_switch['inMonographModal']
             and s_kbd_switch['activeAriaLabel'] == 'Close monograph reader'
@@ -429,13 +429,13 @@ def run_viewport_suite(
             and s_kbd_next_tab['followsPreviewLauncher']
         )
 
-        # 7b. Path B (Click switch: Preview -> click Inspect full 30-page monograph -> Escape)
+        # 7b. Path B (Click switch: Preview -> click Review Personal Monograph — $19 once -> Escape)
         launcher.scroll_into_view_if_needed()
         launcher.click()
         expect(page.locator(AI_DIALOG_SELECTOR)).to_be_visible(timeout=10000)
         switch_btn = page.locator(
             f'{AI_DIALOG_SELECTOR} button',
-            has_text='Inspect full 30-page monograph',
+            has_text='Review Personal Monograph — $19 once',
         )
         switch_btn.scroll_into_view_if_needed()
         switch_btn.click()
@@ -503,10 +503,14 @@ def run_viewport_suite(
             and 'Preview 3-City Editorial Dossier' not in s_direct_esc_300ms['activeText']
         )
 
-        # 8. Print media preservation inside AiRelocationDossierModal
+        # 8. Print media preservation inside AiRelocationDossierModal (free Horizon #01 only — no 3-city PDF cannibalization)
         launcher.scroll_into_view_if_needed()
         launcher.click()
         expect(page.locator(AI_DIALOG_SELECTOR)).to_be_visible(timeout=10000)
+        has_print_btn = page.locator(
+            f'{AI_DIALOG_SELECTOR} button',
+            has_text='Print / Save PDF',
+        ).count()
         page.emulate_media(media='print')
         print_state = page.evaluate(
             """() => {
@@ -525,12 +529,13 @@ def run_viewport_suite(
         page.emulate_media(media='screen')
         page.keyboard.press('Escape')
         expect(page.locator(AI_DIALOG_SELECTOR)).to_have_count(0)
-        record('print_media_check', {'print_state': print_state})
+        record('print_media_check', {'print_state': print_state, 'has_print_btn': has_print_btn})
         metrics['print_media_ok'] = bool(
-            print_state['modalVisible']
+            has_print_btn == 0
+            and print_state['modalVisible']
             and print_state['toolbarHidden']
             and print_state['studioHidden']
-            and print_state['visibleChapters'] == 3
+            and print_state['visibleChapters'] == 1
         )
 
     # 9. Embedded sample preservation on /sample-report/
