@@ -1007,6 +1007,319 @@ a:focus-visible {
   color: var(--brass);
 }
 
+/* HLO-1352: Fuzzy birth-time quick-start pills + sensitivity band micro-copy */
+.arrival-time-brackets {
+  margin-top: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.arrival-time-brackets__label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  letter-spacing: 0.01em;
+}
+
+.arrival-time-brackets__pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.arrival-time-pill {
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: nowrap;
+  max-width: 100%;
+  transition:
+    border-color 140ms var(--ease-luxury),
+    background-color 140ms var(--ease-luxury),
+    color 140ms var(--ease-luxury);
+}
+
+.arrival-time-pill:hover {
+  border-color: var(--border-brass-strong);
+  color: var(--ink-primary);
+}
+
+.arrival-time-pill--active {
+  border-color: var(--brass);
+  background: var(--bg-active);
+  color: var(--brass-bright, var(--brass));
+  font-weight: 600;
+}
+
+.arrival-time-hint {
+  margin: 2px 0 0;
+  padding: 6px 8px;
+  border-left: 2px solid var(--brass);
+  background: var(--tone-medium-bg);
+  color: var(--ink-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+}
+
+.birth-signature__delta {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-brass);
+  background: var(--tone-medium-bg);
+  color: var(--brass-bright, var(--brass));
+  font-size: 10px;
+  line-height: 1.3;
+  flex-shrink: 0;
+}
+
+.dossier-sensitivity-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-brass);
+  background: var(--tone-medium-bg);
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.dossier-sensitivity-banner svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--brass);
+}
+
+/* HLO-1352: Relocation Decision Verdict & Stability Audit */
+.verdict-card {
+  margin-top: 14px;
+  padding: 13px 13px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  max-width: 100%;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.verdict-card--stable {
+  border-color: var(--tone-stable);
+  background: linear-gradient(180deg, var(--tone-stable-bg) 0%, var(--bg-surface) 100%);
+}
+
+.verdict-card--medium {
+  border-color: var(--border-brass-hairline);
+  background: linear-gradient(180deg, var(--tone-medium-bg) 0%, var(--bg-surface) 100%);
+}
+
+.verdict-card--sensitive {
+  border-color: var(--tone-sensitive-border);
+  background: linear-gradient(180deg, var(--tone-sensitive-bg) 0%, var(--bg-surface) 100%);
+}
+
+.verdict-card__eyebrow {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.verdict-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.verdict-badge,
+.stability-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  max-width: 100%;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.verdict-badge--stable {
+  background: var(--tone-stable-bg);
+  border: 1px solid var(--tone-stable);
+  color: var(--tone-stable);
+}
+
+.verdict-badge--medium {
+  background: var(--tone-medium-bg);
+  border: 1px solid var(--border-brass-strong);
+  color: var(--brass-bright, var(--brass));
+}
+
+.verdict-badge--sensitive {
+  background: var(--tone-sensitive-bg);
+  border: 1px solid var(--tone-sensitive-border);
+  color: var(--tone-sensitive);
+}
+
+.stability-badge--high-stability {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-secondary);
+}
+
+.stability-badge--time-sensitive {
+  background: var(--tone-medium-bg);
+  border: 1px solid var(--border-brass);
+  color: var(--ink-primary);
+}
+
+.verdict-card__summary {
+  margin: 0;
+  font-size: 12.8px;
+  line-height: 1.48;
+  color: var(--ink-primary);
+}
+
+.verdict-playbook {
+  padding: 9px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-input);
+  border: 1px solid var(--border-hairline);
+}
+
+.verdict-playbook__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  margin-bottom: 4px;
+}
+
+.verdict-playbook__line {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--brass);
+}
+
+.verdict-playbook__action {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}
+
+.verdict-card__stability-note {
+  margin: 0;
+  font-size: 11.2px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+.verdict-signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.verdict-signals__chip {
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  color: var(--ink-muted);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+/* HLO-1352: Natural Monograph Conversion Bridge */
+.verdict-bridge-card {
+  margin-top: 10px;
+  padding: 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-brass-hairline);
+  border-top: 1px solid var(--border-brass-hairline);
+  background: var(--lead-card-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.verdict-bridge-card__eyebrow {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+
+.verdict-bridge-card__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--ink-primary);
+}
+
+.verdict-bridge-card__list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-secondary);
+}
+
+.verdict-bridge-card__guarantee {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+@media (max-width: 480px) {
+  .arrival-time-pill {
+    font-size: 10.5px;
+    padding: 4px 7px;
+  }
+
+  .birth-signature__delta {
+    margin-left: 4px;
+    padding: 1px 5px;
+    font-size: 9.5px;
+  }
+}
+
 .arrival-tz-notice {
   padding: 9px 12px;
   background: var(--tone-medium-bg);

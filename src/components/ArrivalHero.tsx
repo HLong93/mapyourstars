@@ -9,7 +9,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { BirthInput, DeltaMinutes, TimezoneResolution } from '../engine/types';
-import { formatUtcOffset } from '../engine';
+import { APPROXIMATE_TIME_BRACKETS, formatUtcOffset } from '../engine';
 import { CELEBRITY_PRESETS, PRESET_DISCLAIMER } from '../data/celebrityPresets';
 import { getCheckoutConfig, getPricingTiers } from '../lib/checkout';
 import { BirthplaceSearch, prefetchBirthplacesIndex, type SelectedBirthplace } from './BirthplaceSearch';
@@ -33,6 +33,7 @@ interface ArrivalHeroProps {
   preferEarlierDst: boolean;
   onChangePreferEarlierDst: (preferEarlier: boolean) => void;
   deltaMinutes: DeltaMinutes;
+  onChangeDeltaMinutes?: (delta: DeltaMinutes) => void;
   onToggleUnsureTime: () => void;
   onEnterStudio: () => void;
   onNavigate: (route: AppRoute) => void;
@@ -96,6 +97,7 @@ export function ArrivalHero({
   preferEarlierDst,
   onChangePreferEarlierDst,
   deltaMinutes,
+  onChangeDeltaMinutes,
   onToggleUnsureTime,
   onEnterStudio,
   onNavigate,
@@ -203,7 +205,7 @@ export function ArrivalHero({
     if (!hasTime) {
       setMissingField('time');
       setGentlePrompt(
-        'Add your birth time (or tap ±15m if approximate) — or explore a documented sky below.',
+        'Pick a rough window below (such as Midday ~12:00) or enter your exact birth time — or explore a documented sky below.',
       );
       setTimeFocused(true);
       window.setTimeout(() => timeInputRef.current?.focus(), 0);
@@ -402,7 +404,7 @@ export function ArrivalHero({
                       title="Toggle ±15 minute birth-time uncertainty bands"
                     >
                       <Clock size={11} aria-hidden="true" />
-                      <span>±15m</span>
+                      <span>{deltaMinutes === 30 ? '±30m' : '±15m'}</span>
                     </button>
                   </div>
                   <input
@@ -432,6 +434,52 @@ export function ArrivalHero({
                       });
                     }}
                   />
+                  <div
+                    className="arrival-time-brackets"
+                    role="group"
+                    aria-label="Not sure of exact minute? Choose an approximate time window"
+                  >
+                    <span className="arrival-time-brackets__label">
+                      Not sure of exact minute?
+                    </span>
+                    <div className="arrival-time-brackets__pills">
+                      {APPROXIMATE_TIME_BRACKETS.map((bracket) => {
+                        const active =
+                          deltaMinutes === 30 && birthInput.birthTime === bracket.time;
+                        return (
+                          <button
+                            key={bracket.id}
+                            type="button"
+                            className={`arrival-time-pill ${
+                              active ? 'arrival-time-pill--active' : ''
+                            }`}
+                            aria-pressed={active}
+                            onClick={() => {
+                              setMissingField(null);
+                              setGentlePrompt(null);
+                              onChangeBirthInput({
+                                ...birthInput,
+                                birthTime: bracket.time,
+                              });
+                              if (onChangeDeltaMinutes) {
+                                onChangeDeltaMinutes(30);
+                              } else if (!isUnsureTime) {
+                                onToggleUnsureTime();
+                              }
+                            }}
+                          >
+                            {bracket.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {deltaMinutes === 30 && (
+                      <p className="arrival-time-hint" role="note">
+                        Showing ±30m sensitivity band — confirm exact minute on your birth
+                        certificate before major moves.
+                      </p>
+                    )}
+                  </div>
                   <button
                     type="button"
                     className="inline-action"

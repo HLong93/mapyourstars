@@ -46,3 +46,15 @@ export {
   computeTimingHighlights,
   buildMysteryTeaser,
 } from './advancedAstro';
+export {
+  APPROXIMATE_TIME_BRACKETS,
+  computeBirthTimeStability,
+  computeRelocationVerdict,
+  type ApproximateTimeBracket,
+  type BirthTimeStabilityAudit,
+  type BirthTimeStabilityInput,
+  type RelocationVerdictInput,
+  type RelocationVerdictResult,
+  type RelocationVerdictTier,
+  type StabilityConfidenceTier,
+} from './relocationVerdict';
