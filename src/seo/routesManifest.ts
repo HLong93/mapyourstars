@@ -1,5 +1,6 @@
 import type { Planet } from '../engine/types';
 import { comparison } from './astroComparison';
+import { astroSeekComparison } from './astroSeekComparison';
 import { ANGLE_ROUTES, type AngleRoute } from '../data/angleRoutes';
 import { CITY_GUIDES, type CityGuide } from '../data/cityGuides';
 import { SCENARIO_ROUTES, type ScenarioRoute } from '../data/scenarioRoutes';
@@ -79,6 +80,7 @@ export type RouteKind =
   | 'angles-explained'
   | 'honeymoon-guide'
   | 'comparison'
+  | 'astro-seek-comparison'
   | 'sample-report'
   | 'methodology'
   | 'help'
@@ -1400,6 +1402,22 @@ export const ROUTES_MANIFEST: readonly RouteMeta[] = [
       buildBreadcrumb([{ name: 'Home', path: '/' }, { name: comparison.title, path: comparison.path }]),
       buildArticleSchema(comparison.title, comparison.description, comparison.path, comparison.modified),
       buildFaqSchema(comparison.faqs),
+    ],
+  },
+  {
+    path: astroSeekComparison.path,
+    kind: 'astro-seek-comparison',
+    title: astroSeekComparison.title,
+    description: astroSeekComparison.description,
+    canonical: pageUrl(astroSeekComparison.path),
+    ogType: 'article',
+    changefreq: 'monthly',
+    priority: '0.8',
+    lastmod: astroSeekComparison.modified,
+    jsonLd: [
+      buildBreadcrumb([{ name: 'Home', path: '/' }, { name: 'Astro-Seek Alternative', path: astroSeekComparison.path }]),
+      buildArticleSchema(astroSeekComparison.title, astroSeekComparison.description, astroSeekComparison.path, astroSeekComparison.modified),
+      buildFaqSchema(astroSeekComparison.faqs),
     ],
   },
 ];

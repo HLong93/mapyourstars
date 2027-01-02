@@ -11,6 +11,7 @@ const port = process.env.SEO_PORT || '8788';
 assert.match(port, /^\d{1,5}$/);
 const preview = `http://127.0.0.1:${port}`;
 const comparison = '/vs-astro-com/';
+const astroSeekComparison = '/vs-astro-seek/';
 const anglesExplained = '/astrocartography-angles-explained/';
 const honeymoonGuide = '/honeymoon-astrocartography/';
 const cityGuides = new Map(['new-york', 'london', 'tokyo', 'los-angeles', 'paris', 'miami', 'singapore', 'sydney', 'barcelona', 'dubai'].map(id => [`/cities/${id}/`, id]));
@@ -37,7 +38,7 @@ const required = [
   ...['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune',
     'pluto', 'chiron', 'north-node'].map(name => `/lines/${name}-line/`),
   ...['taylor-swift', 'albert-einstein', 'princess-diana', 'frida-kahlo'].map(name => `/celebrities/${name}/`),
-  comparison, anglesExplained, honeymoonGuide, ...cityGuides.keys(), ...angleGuides.keys(), ...scenarios.keys(),
+  comparison, astroSeekComparison, anglesExplained, honeymoonGuide, ...cityGuides.keys(), ...angleGuides.keys(), ...scenarios.keys(),
 ];
 
 async function get(path, status, type) {
@@ -267,6 +268,18 @@ function checkPage(html, path, paths) {
     one(main, 'a', 'href', '/?planet=Venus');
     assert.ok(find(main, 'a', 'href', '/sample-report/').some(a => text(a).includes('$19')), 'missing report preview');
   }
+  if (path === astroSeekComparison) {
+    assert.equal(schemas.get('Article')?.headline, h1);
+    const faqs = schemas.get('FAQPage')?.mainEntity;
+    assert.equal(faqs?.length, 5, 'expected five FAQs on /vs-astro-seek/');
+    const section = one(main, 'section', 'aria-labelledby', 'comparison-faq');
+    assert.deepEqual(find(section, 'h3').map(text), faqs.map(q => q.name));
+    assert.deepEqual(find(section, 'p').map(text), faqs.map(q => q.acceptedAnswer.text));
+    const copy = text(main);
+    assert.match(copy, /for reflection only/i);
+    assert.match(copy, /not affiliated with, sponsored by, or endorsed by Astro-Seek/);
+    assert.ok(find(main, 'a', 'href', '/compare-cities/').length >= 1, 'missing compare-cities link on /vs-astro-seek/');
+  }
   for (const a of find(body, 'a')) {
     const href = attr(a, 'href');
     if (!href) continue;
@@ -284,7 +297,7 @@ async function run() {
   const links = [...llms.matchAll(/\]\(([^)]+)\)/g)].map(m => m[1]);
   const policies = ['/terms/', '/privacy/'];
   const allowed = new Set([...paths, ...policies].map(path => site + path));
-  for (const path of ['/', comparison, anglesExplained, honeymoonGuide, '/methodology/', '/sample-report/', ...policies, ...cityGuides.keys(), ...angleGuides.keys(), ...scenarios.keys()]) {
+  for (const path of ['/', comparison, astroSeekComparison, anglesExplained, honeymoonGuide, '/methodology/', '/sample-report/', ...policies, ...cityGuides.keys(), ...angleGuides.keys(), ...scenarios.keys()]) {
     assert.ok(links.includes(site + path), `llms.txt missing ${path}`);
   }
   for (const link of links) assert.ok(allowed.has(link), 'non-canonical llms.txt link');

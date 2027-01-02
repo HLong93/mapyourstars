@@ -21,6 +21,7 @@ import { SampleReportPage } from './pages/SampleReportPage';
 import { DigitalNomadsPage, HelpPage } from './pages/ReadingPages';
 import { MethodologyPage } from './pages/MethodologyPage';
 import AstroComparisonPage from './pages/AstroComparisonPage';
+import AstroSeekComparisonPage from './pages/AstroSeekComparisonPage';
 import { LinesHubPage } from './pages/LinesHubPage';
 import { PlanetLineGuidePage } from './pages/PlanetLineGuidePage';
 import CityGuidePage from './pages/CityGuidePage';
@@ -424,6 +425,8 @@ function renderRouteComponent(meta: RouteMeta) {
       return <MethodologyPage theme="nocturne" />;
     case 'comparison':
       return <main><AstroComparisonPage theme="nocturne" /></main>;
+    case 'astro-seek-comparison':
+      return <main><AstroSeekComparisonPage theme="nocturne" /></main>;
   }
 }
 

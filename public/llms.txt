@@ -13,6 +13,7 @@
 
 - [City rankings](https://mapyourstars.com/best-places-to-live-astrology/): Compare places by Career, Love, Wealth, Peace and Nomad scores.
 - [Compare MapYourStars and Astro.com](https://mapyourstars.com/vs-astro-com/): Compare ranked cities with point-by-point map readings.
+- [Compare MapYourStars and Astro-Seek](https://mapyourstars.com/vs-astro-seek/): Compare MapYourStars’ free 3D globe and two-city comparison tool with Astro-Seek’s 2D maps and Zodio/Mundo tables.
 
 ## Single-angle guides
 

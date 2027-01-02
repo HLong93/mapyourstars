@@ -25,7 +25,7 @@ export const TOOL_SLUG_SET: ReadonlySet<string> = new Set([
 export const APP_ROUTES: ReadonlySet<string> = new Set([
   '/', '/how-to-read-astrocartography-map', '/astrocartography-angles-explained', '/honeymoon-astrocartography', '/sample-report', '/compare-cities',
   '/compare-cities/lisbon-vs-tokyo', '/compare-cities/tokyo-vs-new-york', '/methodology',
-  '/vs-astro-com', '/help', '/for-digital-nomads',
+  '/vs-astro-com', '/vs-astro-seek', '/help', '/for-digital-nomads',
   '/lines', '/lines/sun-line', '/lines/moon-line', '/lines/mercury-line',
   '/lines/venus-line', '/lines/mars-line', '/lines/jupiter-line', '/lines/saturn-line',
   '/lines/uranus-line', '/lines/neptune-line', '/lines/pluto-line', '/lines/chiron-line',

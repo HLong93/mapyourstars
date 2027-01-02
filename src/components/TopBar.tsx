@@ -35,6 +35,7 @@ export type AppRoute =
   | '/honeymoon-astrocartography'
   | '/sample-report'
   | '/vs-astro-com'
+  | '/vs-astro-seek'
   | '/methodology'
   | '/help'
   | '/for-digital-nomads';
