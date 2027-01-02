@@ -393,7 +393,7 @@ const GROUP_PLANNER_CSS = `
 
   .group-planner .gp-custom-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
     gap: 14px;
     margin-bottom: 14px;
   }
@@ -1061,6 +1061,14 @@ const GROUP_PLANNER_CSS = `
     white-space: nowrap;
   }
 
+  .group-planner .gp-scorer__top .gp-mono-num {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    max-width: 100%;
+    line-height: 1.45;
+  }
+
   @media (max-width: 880px) {
     .group-planner .gp-hero-grid,
     .group-planner .gp-podium,
@@ -1398,7 +1406,7 @@ export function GroupTripPlannerPage({ theme = 'nocturne' }: SeoPageProps) {
                 y1="52"
                 x2="158"
                 y2="178"
-                stroke="#D48A9A"
+                stroke="var(--ed-negative)"
                 strokeWidth="1"
                 strokeDasharray="3 3"
                 strokeOpacity="0.8"
@@ -1406,7 +1414,7 @@ export function GroupTripPlannerPage({ theme = 'nocturne' }: SeoPageProps) {
               <text
                 x="162"
                 y="194"
-                fill="#D48A9A"
+                fill="var(--ed-negative)"
                 fontSize="10"
                 fontFamily="Azeret Mono, ui-monospace, monospace"
               >
@@ -1416,7 +1424,7 @@ export function GroupTripPlannerPage({ theme = 'nocturne' }: SeoPageProps) {
               {[
                 { name: 'Maya', val: 88, color: '#E0BE78', note: 'Venus DSC · 64 km', y: 66 },
                 { name: 'Liam', val: 84, color: '#82BFC6', note: 'Jupiter ASC · 110 km', y: 98 },
-                { name: 'Sora', val: 82, color: '#D48A9A', note: 'Sun DSC · 142 km', y: 130 },
+                { name: 'Sora', val: 82, color: 'var(--ed-negative)', note: 'Sun DSC · 142 km', y: 130 },
                 { name: 'Elena', val: 38, color: '#9A8CC9', note: 'Saturn IC · 48 km !', y: 162 },
               ].map((row) => (
                 <g key={row.name}>
@@ -1443,13 +1451,13 @@ export function GroupTripPlannerPage({ theme = 'nocturne' }: SeoPageProps) {
                     y={row.y - 6}
                     width={row.val * 2}
                     height="11"
-                    fill={row.val < 42 ? '#D48A9A' : row.color}
+                    fill={row.val < 42 ? 'var(--ed-negative)' : row.color}
                     fillOpacity="0.88"
                   />
                   <text
                     x="282"
                     y={row.y + 3}
-                    fill={row.val < 42 ? '#D48A9A' : 'currentColor'}
+                    fill={row.val < 42 ? 'var(--ed-negative)' : 'currentColor'}
                     fontSize="10.5"
                     fontFamily="Azeret Mono, ui-monospace, monospace"
                   >
@@ -1472,7 +1480,7 @@ export function GroupTripPlannerPage({ theme = 'nocturne' }: SeoPageProps) {
               <text
                 x="404"
                 y="30"
-                fill="#D4AE6A"
+                fill="var(--ed-accent)"
                 fontSize="12.5"
                 fontWeight="600"
                 fontFamily="Hanken Grotesk, system-ui, sans-serif"
@@ -1492,7 +1500,7 @@ export function GroupTripPlannerPage({ theme = 'nocturne' }: SeoPageProps) {
                 y1="52"
                 x2="538"
                 y2="178"
-                stroke="#7EC4A8"
+                stroke="var(--ed-positive)"
                 strokeWidth="1"
                 strokeDasharray="3 3"
                 strokeOpacity="0.7"
@@ -1500,7 +1508,7 @@ export function GroupTripPlannerPage({ theme = 'nocturne' }: SeoPageProps) {
               <text
                 x="542"
                 y="194"
-                fill="#7EC4A8"
+                fill="var(--ed-positive)"
                 fontSize="10"
                 fontFamily="Azeret Mono, ui-monospace, monospace"
               >
@@ -1510,7 +1518,7 @@ export function GroupTripPlannerPage({ theme = 'nocturne' }: SeoPageProps) {
               {[
                 { name: 'Maya', val: 78, color: '#E0BE78', y: 66 },
                 { name: 'Liam', val: 82, color: '#82BFC6', y: 98 },
-                { name: 'Sora', val: 76, color: '#D48A9A', y: 130 },
+                { name: 'Sora', val: 76, color: 'var(--ed-negative)', y: 130 },
                 { name: 'Elena', val: 69, color: '#9A8CC9', y: 162 },
               ].map((row) => (
                 <g key={row.name}>
