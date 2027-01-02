@@ -1,5 +1,6 @@
 'use client'
 import {useSyncExternalStore} from 'react'
+import {notifyCheckoutIntent} from './lib/pricingMicroscope'
 
 type Receipt = 'pending' | 'confirmed' | 'unknown' | 'expired' | 'refunded'
 type Plan = {
@@ -112,6 +113,7 @@ export async function checkout(sku: string, saveDraft?: () => void) {
   let message = 'Checkout requires first-party cookies and tab storage. Enable them for this site and try again.'
   try {
     if (!navigator.cookieEnabled) throw Error('cookies')
+    notifyCheckoutIntent()
     sessionStorage.removeItem(receiptKey)
     saveDraft?.()
     window.location.assign('/api/pay/account?sku='+encodeURIComponent(sku))

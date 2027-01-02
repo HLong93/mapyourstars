@@ -24,6 +24,12 @@ import {
   type CheckoutResult,
   type DossierTierId,
 } from '../lib/checkout';
+import {
+  emitPricingMicroscope,
+  notifyCheckoutIntent,
+  type PricingSku,
+} from '../lib/pricingMicroscope';
+import { PricingExitSurvey } from './PricingExitSurvey';
 
 export interface UnlockModalProps {
   prepareCheckout?: () => void;
@@ -729,13 +735,26 @@ export function UnlockModal({
   const [includeBirthdayAddon, setIncludeBirthdayAddon] = useState(false);
   const [checkoutFeedback, setCheckoutFeedback] = useState<CheckoutResult | null>(null);
   const previewPanelRef = useRef<HTMLDivElement>(null);
+  const modalBodyRef = useRef<HTMLDivElement>(null);
+  const pricingViewedRef = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      pricingViewedRef.current = false;
+      return;
+    }
     setSelectedTier(initialTier ?? (couplesMode ? 'couples' : 'personal'));
     setIncludeBirthdayAddon(false);
     setCheckoutFeedback(null);
-  }, [open, initialTier, couplesMode]);
+    if (!pricingViewedRef.current) {
+      pricingViewedRef.current = true;
+      emitPricingMicroscope('pricing_view', {
+        sku: defaultTier,
+        surface: 'unlock_modal',
+        source: 'unlock_modal',
+      });
+    }
+  }, [open, initialTier, couplesMode, defaultTier]);
 
   useEffect(() => {
     if (!open) return;
@@ -768,6 +787,11 @@ export function UnlockModal({
   const corridorLabel = chartSignature?.primaryCorridor ?? 'Global Meridian Corridor';
 
   const handleOpenChapterOneFree = () => {
+    emitPricingMicroscope('sample_open', {
+      sku: paymentSku as PricingSku,
+      surface: 'unlock_modal',
+      source: 'unlock_modal',
+    });
     onClose();
     if (onOpenFreeChapter) {
       onOpenFreeChapter();
@@ -800,14 +824,41 @@ export function UnlockModal({
     }
     if (billing.returning || billing.phase === 'failed') { refreshBilling(); return; }
     if (canPay && !prepareCheckout) { onEnterDetails(); return; }
-    if (canPay) { void checkout(paymentSku, prepareCheckout); return; }
+    if (canPay) {
+      notifyCheckoutIntent();
+      emitPricingMicroscope(
+        'checkout_click',
+        {
+          sku: paymentSku as PricingSku,
+          surface: 'unlock_modal',
+          source: 'unlock_modal',
+        },
+        { useBeacon: true },
+      );
+      void checkout(paymentSku, prepareCheckout);
+      return;
+    }
     if (!demo) return;
+    notifyCheckoutIntent();
+    emitPricingMicroscope('checkout_click', {
+      sku: paymentSku as PricingSku,
+      surface: 'unlock_modal',
+      source: 'unlock_modal',
+    });
     const res = startCheckout(selectedTier, {
       birthDate,
       birthCity,
       partnerCity,
       birthdayAddon: includeBirthdayAddon,
     });
+    if (res.mode === 'redirect' && res.provider === 'waffo') {
+      emitPricingMicroscope('waffo_redirect', {
+        sku: paymentSku as PricingSku,
+        surface: 'unlock_modal',
+        source: 'unlock_modal',
+        provider: 'waffo',
+      });
+    }
     setCheckoutFeedback(res);
 
     if (res.mode === 'preview') {
@@ -874,7 +925,7 @@ export function UnlockModal({
         </div>
 
         {/* Scrollable Middle Body */}
-        <div className="mys-unlock-body obs-scroll">
+        <div ref={modalBodyRef} className="mys-unlock-body obs-scroll">
           {/* Calm Ethical Value Anchor + Flighty "Read Chapter 1 Free" */}
           <div className="mys-unlock-anchor">
             <p className="mys-unlock-anchor__text">
@@ -1143,6 +1194,15 @@ export function UnlockModal({
           </div>
         </div>
       </div>
+      <PricingExitSurvey
+        surface="unlock_modal"
+        path="/"
+        source="unlock_modal_exit_bubble"
+        sku={paymentSku as PricingSku}
+        disabled={alreadyOwned || isDemoUnlocked || upgrade}
+        placement="modal"
+        scrollContainerRef={modalBodyRef}
+      />
     </div>
   );
 }

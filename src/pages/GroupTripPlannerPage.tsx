@@ -43,6 +43,7 @@ import {
   type GroupTripCohort,
 } from '../data/groupTripPlanner';
 import { EmailSummaryCard } from '../components/EmailSummaryCard';
+import { emitPricingMicroscope } from '../lib/pricingMicroscope';
 import { EDITORIAL_THEME_CSS, type SeoPageProps } from './HowToReadPage';
 
 const ALL_CITIES = rawCities as CityLocation[];
@@ -2266,7 +2267,21 @@ export function GroupTripPlannerPage({ theme = 'nocturne' }: SeoPageProps) {
                 </div>
 
                 <div className="gp-actions" style={{ margin: '0 0 12px' }}>
-                  <a className="mys-mono-btn-primary" href="/sample-report/#personal">
+                  <a
+                    className="mys-mono-btn-primary"
+                    href="/sample-report/#personal"
+                    onClick={() =>
+                      emitPricingMicroscope(
+                        'sample_open',
+                        {
+                          sku: 'personal',
+                          surface: 'group_trip_pricing',
+                          source: 'sample_cta',
+                        },
+                        { path: '/group-astrocartography-trip-planner/', useBeacon: true },
+                      )
+                    }
+                  >
                     Preview $19 Sample PDF Report
                     <ArrowRight size={15} aria-hidden="true" />
                   </a>

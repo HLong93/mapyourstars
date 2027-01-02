@@ -38,6 +38,7 @@ import {
   type HoneymoonSetting,
 } from '../data/honeymoonGuide';
 import { EmailSummaryCard } from '../components/EmailSummaryCard';
+import { emitPricingMicroscope } from '../lib/pricingMicroscope';
 import { EDITORIAL_THEME_CSS, type SeoPageProps } from './HowToReadPage';
 
 const ALL_CITIES = rawCities as CityLocation[];
@@ -1725,7 +1726,21 @@ export function HoneymoonAstrocartographyPage({ theme = 'nocturne' }: SeoPagePro
                 </div>
 
                 <div className="hm-actions" style={{ margin: '0 0 12px' }}>
-                  <a className="mys-mono-btn-primary" href="/sample-report/#personal">
+                  <a
+                    className="mys-mono-btn-primary"
+                    href="/sample-report/#personal"
+                    onClick={() =>
+                      emitPricingMicroscope(
+                        'sample_open',
+                        {
+                          sku: 'personal',
+                          surface: 'honeymoon_pricing',
+                          source: 'sample_cta',
+                        },
+                        { path: '/honeymoon-astrocartography/', useBeacon: true },
+                      )
+                    }
+                  >
                     Preview $19 Sample Monograph
                     <ArrowRight size={15} aria-hidden="true" />
                   </a>

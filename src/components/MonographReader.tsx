@@ -58,6 +58,8 @@ import {
 import { RelocatedWheel } from './RelocatedWheel';
 import { useBilling } from '../billing';
 import { resolveMonographOffers, type BillingSnapshot } from '../lib/personalOffer';
+import { emitPricingMicroscope, notifyCheckoutIntent } from '../lib/pricingMicroscope';
+import { PricingExitSurvey } from './PricingExitSurvey';
 import '../styles/monograph.css';
 
 export interface MonographReaderProps {
@@ -1055,6 +1057,8 @@ export function MonographReader({
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const skipFocusRestoreRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const sampleTrackedRef = useRef(false);
+  const veilViewedRef = useRef(false);
   const liveBilling = useBilling();
   const activeBilling = billingSnapshot ?? liveBilling;
 
@@ -1166,9 +1170,53 @@ export function MonographReader({
     Boolean(offers.couples.priceDisplay);
   const hasPurchasableVeilOffer = showPersonalCta || showCouplesCta;
 
+  useEffect(() => {
+    if (!open) {
+      sampleTrackedRef.current = false;
+      veilViewedRef.current = false;
+      return;
+    }
+    if (!isUnlocked && !sampleTrackedRef.current) {
+      sampleTrackedRef.current = true;
+      emitPricingMicroscope('sample_open', {
+        surface: 'monograph_veil',
+        source: 'monograph_veil',
+      });
+    }
+  }, [open, isUnlocked]);
+
+  useEffect(() => {
+    if (!open || isUnlocked || !hasPurchasableVeilOffer || veilViewedRef.current) return;
+    const veilEl = document.getElementById('monograph-lock-veil');
+    if (!veilEl || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (veilViewedRef.current) return;
+        if (entries.some((entry) => entry.isIntersecting)) {
+          veilViewedRef.current = true;
+          emitPricingMicroscope('pricing_view', {
+            sku: showPersonalCta ? 'personal' : 'couples',
+            surface: 'monograph_veil',
+            source: 'monograph_veil',
+          });
+          observer.disconnect();
+        }
+      },
+      { root: scrollRef.current, threshold: 0.25 },
+    );
+    observer.observe(veilEl);
+    return () => observer.disconnect();
+  }, [open, isUnlocked, hasPurchasableVeilOffer, showPersonalCta]);
+
   const handleRequestVerifiedUnlock = (tier: 'personal' | 'couples') => {
     if (tier === 'personal' && !showPersonalCta) return;
     if (tier === 'couples' && !showCouplesCta) return;
+    notifyCheckoutIntent();
+    emitPricingMicroscope('checkout_click', {
+      sku: tier,
+      surface: 'monograph_veil',
+      source: 'monograph_veil',
+    });
     skipFocusRestoreRef.current = true;
     if (returnFocusRef) {
       returnFocusRef.current = null;
@@ -2531,6 +2579,14 @@ export function MonographReader({
           )}
         </article>
       </div>
+      <PricingExitSurvey
+        surface="monograph_veil"
+        path="/"
+        source="monograph_veil_exit_bubble"
+        sku={showPersonalCta ? 'personal' : 'couples'}
+        disabled={isUnlocked || !hasPurchasableVeilOffer}
+        scrollContainerRef={scrollRef}
+      />
     </div>
   );
 }

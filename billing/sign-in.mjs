@@ -409,9 +409,30 @@ ${privacy?`      <div class="prose">
 <script nonce="${nonce}">
 const sku=${JSON.stringify(sku)}, el=id=>document.getElementById(id)
 const say=text=>el('msg').textContent=text
+const seenMicroscopeAuth=new Set()
+function reportMicroscope(name,extra={}){
+  // First-party /api/events microscope funnel (HLO-1442): zero PII, DNT/GPC aware, auto-marks probe=1 for QA/headless.
+  try{
+    if(!sku || navigator.globalPrivacyControl || navigator.msDoNotTrack==='1' ||
+       window.doNotTrack==='1' || ['1','yes'].includes(navigator.doNotTrack))return
+    if(name==='auth_wall_hit' && typeof extra.reason==='string'){
+      if(seenMicroscopeAuth.has(extra.reason))return
+      seenMicroscopeAuth.add(extra.reason)
+    }
+    const ua=String(navigator.userAgent||'')
+    const isProbe=Boolean(navigator.webdriver || /(headlesschrome|playwright|puppeteer|selenium|webdriver|phantomjs|lighthouse|\\bbot\\b|crawler|spider|curl\\/|wget\\/)/i.test(ua))
+    const props={sku,surface:'account_checkout',source:'account_checkout',...extra,...(isProbe?{probe:1}:{})}
+    void fetch('/api/events',{method:'POST',keepalive:true,credentials:'omit',referrerPolicy:'no-referrer',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({name,path:'/api/pay/account',props})}).catch(()=>{})
+  }catch{ /* Measurement must never interrupt sign-in or Waffo redirect. */ }
+}
 async function call(path,data,headers={}){
   const r=await fetch('/api/pay/'+path,{cache:'no-store',headers:{'Content-Type':'application/json',...headers},method:data?'POST':'GET',body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(25000)})
-  if(!r.ok)throw Error('request failed')
+  if(!r.ok){
+    const err=Error('request failed')
+    err.status=r.status
+    throw err
+  }
   return r.json()
 }
 async function start(){
@@ -419,13 +440,20 @@ async function start(){
   if(!p.account){
     el('heading').textContent=sku?'Sign in to continue':'Sign in with Google'
     say('Loading Google sign-in…')
+    reportMicroscope('auth_wall_hit',{reason:'sign_in_prompt'})
     const script=document.createElement('script')
     script.src='https://accounts.google.com/gsi/client'
-    script.onerror=()=>say('Google could not load. Check your connection and reload.')
+    script.onerror=()=>{
+      reportMicroscope('auth_wall_hit',{reason:'google_script_error'})
+      say('Google could not load. Check your connection and reload.')
+    }
     script.onload=()=>{
       google.accounts.id.initialize({client_id:'${client}',nonce:'${challengeHash}',auto_select:false,callback:async ({credential})=>{
         try{await call('login',{credential});if(!(await call('plan')).account)throw Error();location.reload()}
-        catch{say('Sign-in failed. Allow cookies and reload to try again.')}
+        catch{
+          reportMicroscope('auth_wall_hit',{reason:'sign_in_failed'})
+          say('Sign-in failed. Allow cookies and reload to try again.')
+        }
       }})
       google.accounts.id.renderButton(el('google'),{theme:'outline',size:'large',text:'continue_with'})
       say('')
@@ -453,8 +481,12 @@ async function start(){
          !/^[a-f0-9-]{36}$/.test(ref))throw Error()
       if((await call('plan',null,{'X-Checkout-Ref':ref})).receiptStatus!=='pending')throw Error()
       sessionStorage.setItem('checkout.ref.v1',ref)
+      reportMicroscope('waffo_redirect',{provider:'waffo'})
       location.assign(target.href)
-    }catch{say('Could not start checkout. Reload to check your account and purchases.')}
+    }catch(err){
+      if(err&&err.status===401)reportMicroscope('auth_wall_hit',{reason:'session_expired'})
+      say('Could not start checkout. Reload to check your account and purchases.')
+    }
   }
 }
 window.onpageshow=e=>{if(e.persisted)location.reload()}
