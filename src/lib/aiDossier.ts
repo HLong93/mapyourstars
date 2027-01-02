@@ -24,6 +24,7 @@ export {
   sanitizeAiDossierInput,
   validateAiDossierOutput,
   type AiCityChapter,
+  type AiMonographBridgeTeaser,
   type AiRelocationDossier,
   type AiTimingQuarter,
   type AiWarningZone,
@@ -39,7 +40,8 @@ export {
 
 /**
  * Extracts strictly non-PII astrocartography telemetry from local browser engine results.
- * Birth date, birth time, birthplace, coordinates, and personal names are never included.
+ * Birth date, birth time, birthplace, coordinates, personal names, and free-text labels
+ * (vibe/headline) are never included in the transmitted payload.
  */
 export function buildSafeDossierPayload(params: {
   focus: DossierFocus;
@@ -84,7 +86,6 @@ export function buildSafeDossierPayload(params: {
     return {
       name: entry.city.name,
       country: entry.city.country,
-      vibe: entry.city.vibe,
       climate: entry.city.climate,
       costTier: entry.city.costTier,
       terrain: entry.city.terrain,
@@ -137,7 +138,6 @@ export function buildSafeDossierPayload(params: {
           dominantPlanet: params.chartSignature.dominantPlanet,
           dominantAngle: params.chartSignature.dominantAngle,
           primaryCorridor: params.chartSignature.primaryCorridor,
-          headline: params.chartSignature.headline,
         }
       : undefined,
     topCities,

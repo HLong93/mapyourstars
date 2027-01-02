@@ -1,3 +1,8 @@
+import {
+  ALLOWED_DOSSIER_CITIES,
+  ALLOWED_DOSSIER_COUNTRIES,
+} from './ai-dossier-atlas';
+
 export type Planet =
   | 'Sun'
   | 'Moon'
@@ -33,7 +38,8 @@ export type ZodiacSign =
 /* ============================================================================
    MapYourStars — Zero-PII AI Personalized 3-City Relocation Dossier Core
    Shared between Browser Studio / Sample Report and Cloudflare Pages Function.
-   Strictly rejects birth dates, birth times, birthplaces, coordinates & emails.
+   Strictly rejects birth dates, birth times, birthplaces, coordinates, emails,
+   phone numbers, URLs/handles, personal names, and untrusted free-text fields.
    ============================================================================ */
 
 export type DossierFocus = 'Overall' | Dimension;
@@ -102,7 +108,7 @@ export interface SanitizedAiDossierInput {
     dominantPlanet: Planet;
     dominantAngle: Angle;
     primaryCorridor: string;
-    headline: string;
+    headline?: string;
   };
   topCities: SafeCityDossierInput[];
   warningCities: SafeWarningCityInput[];
@@ -142,6 +148,11 @@ export interface AiTimingQuarter {
   guidance: string;
 }
 
+export interface AiMonographBridgeTeaser {
+  city4To20Hook: string;
+  timingCliffhanger: string;
+}
+
 export interface AiRelocationDossier {
   mode: 'live-ai' | 'deterministic-editorial';
   modelLabel: string;
@@ -158,6 +169,7 @@ export interface AiRelocationDossier {
     zones: AiWarningZone[];
   };
   twelveMonthTimeline: AiTimingQuarter[];
+  monographBridgeTeaser: AiMonographBridgeTeaser;
   closingNote: string;
 }
 
@@ -223,12 +235,54 @@ const VALID_TONES = new Set<SafeTransitWindowInput['tone']>([
   'nuanced',
 ]);
 
-const DATE_LEAK_RE =
-  /\b(?:18|19|20)\d{2}[-/.](?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\d|3[01])\b|\b(?:0?[1-9]|[12]\d|3[01])[-/.](?:0?[1-9]|1[0-2])[-/.](?:18|19|20)\d{2}\b/;
+const MONTH_NAME_GROUP =
+  '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
+
+const DATE_LEAK_RE = new RegExp(
+  [
+    /\b(?:18|19|20)\d{2}[-/.](?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\d|3[01])\b/.source,
+    /\b(?:0?[1-9]|[12]\d|3[01])[-/.](?:0?[1-9]|1[0-2])[-/.](?:18|19|20)\d{2}\b/.source,
+    /\b(?:18|19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\b/.source,
+    `\\b${MONTH_NAME_GROUP}\\s+(?:0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th)?,?\\s+(?:18|19|20)?\\d{2}\\b`,
+    `\\b(?:0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th)?\\s+${MONTH_NAME_GROUP},?\\s+(?:18|19|20)\\d{2}\\b`,
+  ].join('|'),
+  'i',
+);
+
 const TIME_LEAK_RE =
-  /\b(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?\s*(?:am|pm|utc|gmt)?\b/i;
+  /\b(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?\s*(?:am|pm|utc|gmt)?\b|\b(?:0?[1-9]|1[0-2])\s*(?:am|pm)\b/i;
+
 const EMAIL_LEAK_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
-const COORD_LEAK_RE = /-?\d{1,3}\.\d{3,}\s*°?\s*[NSEW]?/i;
+
+const PHONE_CANDIDATE_RE = /(?:\+|00)?[\d(][\d\s().-]{6,}\d/g;
+const YEAR_RANGE_RE = /^(?:19|20)\d{2}\s*[-–—]\s*(?:19|20)\d{2}$/;
+
+const SSN_OR_ID_RE = /\b\d{3}-\d{2}-\d{4}\b|\b\d{5,}\b/;
+
+const COORD_LEAK_RE =
+  /-?\d{1,3}\.\d{3,}\s*°?\s*[NSEW]?|-?\d{1,3}\.\d{2,}\s*°?\s*[NSEW]|-?\d{1,3}\.\d+\s*,\s*-?\d{1,3}\.\d+|\b\d{1,3}°\s*\d{1,2}['′]/i;
+
+const URL_OR_HANDLE_RE = /https?:\/\/|www\.|(?:^|\s)@[a-z0-9_]{2,}/i;
+
+const PII_LABEL_RE =
+  /\b(?:born|dob|birthdate|birth\s*date|birth\s*time|birthplace|my\s+name|full\s+name|call\s+me|phone|mobile|cell|tel|whatsapp|telegram|ssn|passport|street|avenue|blvd|apt|zip\s*code|mr\.|mrs\.|ms\.|dr\.)\b/i;
+
+const PLACE_NAME_RE = /^[\p{L}][\p{L}\s'.\-&,()]{1,59}$/u;
+
+const CORRIDOR_REGION =
+  '(?:Europe|Western Europe|Northern Europe|Southern Europe|Eastern Europe|Asia|East Asia|Southeast Asia|South Asia|Central Asia|North America|South America|Latin America|Central America|Oceania|Africa|Middle East|Africa & Middle East|Europe–Africa|Europe-Africa|Indian Ocean & Eurasia|Asia–Pacific|Asia-Pacific|Pacific Rim|Americas|Global|Mediterranean|Atlantic|Pacific|Nordic|Caribbean)';
+
+const CORRIDOR_ALLOWLIST_RE = new RegExp(
+  `^${CORRIDOR_REGION}(?:\\s*[–-]\\s*${CORRIDOR_REGION})?(?:\\s+(?:Corridor|Arc|Meridian|Meridian Corridor))?(?:\\s*\\((?:0°|180°|[1-9]\\d?°[EW]|1[0-7]\\d°[EW])\\))?$`,
+);
+
+const CLIMATE_CHAR_RE = /^[A-Za-z ,\-/&]{3,64}$/;
+const CLIMATE_KEYWORD_RE =
+  /\b(?:mild|warm|warmth|cool|dry|humid|temperate|tropical|alpine|coastal|coast|mediterranean|desert|oceanic|nordic|seasons|seasonal|winter|winters|summer|summers|monsoon|breezy|sunny|sun|crisp|brisk|rain|snow|wind|winds|windswept|island|continental|subtropical|arid|highland|marine|equatorial|chilly|fog|light|atlantic|pacific|adriatic|north sea|fresh|pleasant)\b/i;
+
+const MONTH_LABEL_RE = /^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+20[2-3]\d$/;
+const TARGET_LABEL_RE =
+  /^(?:Natal|Relocated)\s+(?:Sun|Moon|Mercury|Venus|Mars|Jupiter|Saturn|Uranus|Neptune|Pluto|Chiron|North Node|Ascendant|Midheaven|ASC|DSC|MC|IC)$/i;
 
 export const BANNED_DOSSIER_TERMS = [
   'paddle',
@@ -240,6 +294,19 @@ export const BANNED_DOSSIER_TERMS = [
   'fortune-telling',
   'guaranteed results',
   '100% accurate',
+  'delve',
+  'tapestry',
+  'vibrant',
+  'embark',
+  'elevate',
+  'seamless',
+  'seamlessly',
+  'unlock the power',
+  'revolutionize',
+  'game-changer',
+  'testament',
+  'symphony',
+  'unleash',
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -256,23 +323,102 @@ function clampKm(value: unknown): number {
   return Math.max(0, Math.min(20050, Math.round(value)));
 }
 
+function hasPhoneLeak(text: string): boolean {
+  PHONE_CANDIDATE_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = PHONE_CANDIDATE_RE.exec(text)) !== null) {
+    const candidate = match[0].trim();
+    if (YEAR_RANGE_RE.test(candidate)) continue;
+    const digits = candidate.replace(/\D/g, '');
+    if (digits.length >= 7) return true;
+  }
+  return false;
+}
+
 function hasPiiLeak(text: string): boolean {
   return (
     DATE_LEAK_RE.test(text) ||
     TIME_LEAK_RE.test(text) ||
     EMAIL_LEAK_RE.test(text) ||
-    COORD_LEAK_RE.test(text)
+    hasPhoneLeak(text) ||
+    SSN_OR_ID_RE.test(text) ||
+    COORD_LEAK_RE.test(text) ||
+    URL_OR_HANDLE_RE.test(text) ||
+    PII_LABEL_RE.test(text)
   );
 }
 
-function cleanSafeString(value: unknown, maxLen: number): string | undefined {
+function normalizeWhitespace(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value
     .replace(/[\r\n\t]+/g, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
-  if (!trimmed || hasPiiLeak(trimmed)) return undefined;
-  return trimmed.slice(0, maxLen);
+  return trimmed || undefined;
+}
+
+function cleanPlaceName(value: unknown, maxLen: number): string | undefined {
+  const trimmed = normalizeWhitespace(value);
+  if (!trimmed || trimmed.length > maxLen) return undefined;
+  if (/\d/.test(trimmed) || hasPiiLeak(trimmed) || !PLACE_NAME_RE.test(trimmed)) return undefined;
+  return trimmed;
+}
+
+function foldPlaceKey(text: string): string {
+  return text
+    .replace(/ø/gi, 'o')
+    .replace(/ł/gi, 'l')
+    .replace(/İ/g, 'i')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+}
+
+function cleanCityName(value: unknown, maxLen: number): string | undefined {
+  const cleaned = cleanPlaceName(value, maxLen);
+  if (!cleaned || !ALLOWED_DOSSIER_CITIES.has(foldPlaceKey(cleaned))) return undefined;
+  return cleaned;
+}
+
+function cleanCountryName(value: unknown, maxLen: number): string | undefined {
+  const cleaned = cleanPlaceName(value, maxLen);
+  if (!cleaned || !ALLOWED_DOSSIER_COUNTRIES.has(foldPlaceKey(cleaned))) return undefined;
+  return cleaned;
+}
+
+function cleanCorridor(value: unknown): string | undefined {
+  const trimmed = normalizeWhitespace(value);
+  if (!trimmed || trimmed.length > 64 || hasPiiLeak(trimmed)) return undefined;
+  return CORRIDOR_ALLOWLIST_RE.test(trimmed) ? trimmed : undefined;
+}
+
+function isCleanHeadlineIfProvided(value: unknown): boolean {
+  if (value === undefined || value === null || value === '') return true;
+  const trimmed = normalizeWhitespace(value);
+  if (!trimmed || trimmed.length > 110) return false;
+  if (/\d/.test(trimmed) || hasPiiLeak(trimmed)) return false;
+  return true;
+}
+
+function cleanClimate(value: unknown): string | undefined {
+  const trimmed = normalizeWhitespace(value);
+  if (!trimmed || trimmed.length > 64) return undefined;
+  if (/\d/.test(trimmed) || hasPiiLeak(trimmed)) return undefined;
+  if (!CLIMATE_CHAR_RE.test(trimmed) || !CLIMATE_KEYWORD_RE.test(trimmed)) return undefined;
+  return trimmed;
+}
+
+function cleanMonthLabel(value: unknown): string | undefined {
+  const trimmed = normalizeWhitespace(value);
+  if (!trimmed || !MONTH_LABEL_RE.test(trimmed)) return undefined;
+  return trimmed;
+}
+
+function cleanTargetLabel(value: unknown): string | undefined {
+  const trimmed = normalizeWhitespace(value);
+  if (!trimmed || !TARGET_LABEL_RE.test(trimmed)) return undefined;
+  return trimmed;
 }
 
 function cleanPlanet(value: unknown): Planet | undefined {
@@ -308,7 +454,8 @@ function sanitizeLineRef(raw: unknown): SafeLineRef | undefined {
 
 /**
  * Strict server & client allowlist sanitizer for AI relocation dossier requests.
- * Rejects any birth date, birth time, birthplace, coordinate, email, or personal name.
+ * Rejects any birth date, birth time, birthplace, coordinate, email, phone number,
+ * URL/handle, personal name, or untrusted free-text label (vibe/headline).
  */
 export function sanitizeAiDossierInput(raw: unknown): SanitizedAiDossierInput | null {
   if (!isRecord(raw)) return null;
@@ -331,8 +478,8 @@ export function sanitizeAiDossierInput(raw: unknown): SanitizedAiDossierInput | 
   const topCities: SafeCityDossierInput[] = [];
   for (const rawCity of raw.topCities.slice(0, 3)) {
     if (!isRecord(rawCity)) continue;
-    const name = cleanSafeString(rawCity.name, 60);
-    const country = cleanSafeString(rawCity.country, 60);
+    const name = cleanCityName(rawCity.name, 60);
+    const country = cleanCountryName(rawCity.country, 60);
     if (!name || !country) continue;
 
     const rawScores = isRecord(rawCity.scores) ? rawCity.scores : {};
@@ -366,11 +513,11 @@ export function sanitizeAiDossierInput(raw: unknown): SanitizedAiDossierInput | 
         ? rawCity.terrain
         : undefined;
 
+    // Never forward untrusted free-text `vibe` to deterministic templates or upstream LLMs.
     topCities.push({
       name,
       country,
-      vibe: cleanSafeString(rawCity.vibe, 72),
-      climate: cleanSafeString(rawCity.climate, 64),
+      climate: cleanClimate(rawCity.climate),
       costTier,
       terrain,
       walkableSafe: rawCity.walkableSafe === true ? true : undefined,
@@ -394,8 +541,8 @@ export function sanitizeAiDossierInput(raw: unknown): SanitizedAiDossierInput | 
   if (Array.isArray(raw.warningCities)) {
     for (const rawWarn of raw.warningCities.slice(0, 2)) {
       if (!isRecord(rawWarn)) continue;
-      const name = cleanSafeString(rawWarn.name, 60);
-      const country = cleanSafeString(rawWarn.country, 60);
+      const name = cleanCityName(rawWarn.name, 60);
+      const country = cleanCountryName(rawWarn.country, 60);
       const planet = cleanPlanet(rawWarn.planet);
       const angle = cleanAngle(rawWarn.angle);
       if (!name || !country || !planet || !angle) continue;
@@ -414,14 +561,14 @@ export function sanitizeAiDossierInput(raw: unknown): SanitizedAiDossierInput | 
   if (Array.isArray(raw.transitWindows)) {
     for (const rawWin of raw.transitWindows.slice(0, 6)) {
       if (!isRecord(rawWin)) continue;
-      const monthLabel = cleanSafeString(rawWin.monthLabel, 32);
+      const monthLabel = cleanMonthLabel(rawWin.monthLabel);
       const transitPlanet = cleanPlanet(rawWin.transitPlanet);
       const aspect =
         typeof rawWin.aspect === 'string' &&
         VALID_ASPECTS.has(rawWin.aspect as SafeTransitWindowInput['aspect'])
           ? (rawWin.aspect as SafeTransitWindowInput['aspect'])
           : undefined;
-      const targetLabel = cleanSafeString(rawWin.targetLabel, 48);
+      const targetLabel = cleanTargetLabel(rawWin.targetLabel);
       const tone =
         typeof rawWin.tone === 'string' &&
         VALID_TONES.has(rawWin.tone as SafeTransitWindowInput['tone'])
@@ -433,7 +580,7 @@ export function sanitizeAiDossierInput(raw: unknown): SanitizedAiDossierInput | 
         transitPlanet,
         aspect,
         targetLabel,
-        cityName: cleanSafeString(rawWin.cityName, 60),
+        cityName: cleanCityName(rawWin.cityName, 60),
         tone,
       });
     }
@@ -443,10 +590,11 @@ export function sanitizeAiDossierInput(raw: unknown): SanitizedAiDossierInput | 
   if (isRecord(raw.signature)) {
     const dominantPlanet = cleanPlanet(raw.signature.dominantPlanet);
     const dominantAngle = cleanAngle(raw.signature.dominantAngle);
-    const primaryCorridor = cleanSafeString(raw.signature.primaryCorridor, 64);
-    const headline = cleanSafeString(raw.signature.headline, 110);
-    if (dominantPlanet && dominantAngle && primaryCorridor && headline) {
-      signature = { dominantPlanet, dominantAngle, primaryCorridor, headline };
+    const primaryCorridor = cleanCorridor(raw.signature.primaryCorridor);
+    const headlineClean = isCleanHeadlineIfProvided(raw.signature.headline);
+    // Drop the entire signature if headline/corridor fails hygiene, and omit headline from output.
+    if (dominantPlanet && dominantAngle && primaryCorridor && headlineClean) {
+      signature = { dominantPlanet, dominantAngle, primaryCorridor };
     }
   }
 
@@ -507,6 +655,22 @@ const ANGLE_NOUN: Record<Angle, string> = {
   IC: 'Imum Coeli (private sanctuary)',
   ASC: 'Ascendant (embodied presence)',
   DSC: 'Descendant (magnetism and partnership)',
+};
+
+// Distinct opening-letter phrasing so emotionalOpening never repeats cityChapters[0].emotionalAtmosphere verbatim.
+const OPENING_MERIDIAN_PULL: Record<Planet, string> = {
+  Sun: 'claiming center stage in daylight rather than muting your output',
+  Moon: 'building a quieter home cadence that steadies your inner weather',
+  Mercury: 'trading sluggish routines for sharper exchanges and quick learning',
+  Venus: 'gracious rooms, balanced exchange, and unhurried everyday beauty',
+  Mars: 'replacing hesitation with brisk execution and honest momentum',
+  Jupiter: 'backing wider horizons where small introductions compound fast',
+  Saturn: 'choosing durable structure and long-horizon craft over noise',
+  Uranus: 'leaving predictable scripts behind for inventive autonomy',
+  Neptune: 'following atmospheric depth while anchoring imagination in clarity',
+  Pluto: 'stepping into candid reinvention and leaving outgrown roles behind',
+  Chiron: 'turning hard-won insight into steady mentorship and grounded ease',
+  NorthNode: 'moving toward unfamiliar ground that sharpens your next chapter',
 };
 
 const PLANET_TEXTURE: Record<Planet, { tone: string; career: string; love: string; wealth: string; watch: string }> = {
@@ -578,7 +742,7 @@ const PLANET_TEXTURE: Record<Planet, { tone: string; career: string; love: strin
     career: 'executive reinvention, turnaround leadership, deep research, and stepping out of small roles permanently',
     love: 'transformative, all-in intimacy that honors truth and discards polite pretense',
     wealth: 'high-stakes restructuring, strategic equity, and rebuilding financial power from the foundation up',
-    watch: 'choose a calm, private residential street and move with deliberate boundaries so intensity turns into quiet strength',
+    watch: 'choose calm, private residential blocks and move with deliberate boundaries so intensity turns into quiet strength',
   },
   Chiron: {
     tone: 'gentle honesty where old tender patterns finally loosen and turn into earned wisdom',
@@ -643,20 +807,28 @@ function describeCostAndLifestyle(city: SafeCityDossierInput): string {
   return joinListNaturally(traits);
 }
 
+function describeCityTradeoff(city: SafeCityDossierInput): string {
+  const parts: string[] = [];
+  if (city.costTier) parts.push(`${city.costTier} cost`);
+  if (city.terrain) parts.push(`${city.terrain} setting`);
+  if (city.leadLine) parts.push(`${PLANET_DISPLAY[city.leadLine.planet]} ${city.leadLine.angle}`);
+  return parts.length > 0 ? parts.join(', ') : `score ${city.overallScore}`;
+}
+
 function buildScoutRitual(city: SafeCityDossierInput, planet: Planet, rankIndex: number): string {
   if (city.terrain === 'coastal') {
-    return `72-hour coastal check: Stay within walking distance of the water in ${city.name}, work one ordinary morning from a neighborhood café, and take an unhurried evening walk along the shoreline to feel how ${PLANET_DISPLAY[planet]} settles in your body.`;
+    return `72-hour coastal check: Stay within walking distance of the water in ${city.name}. Work one ordinary morning from a local café, then walk the shoreline at dusk to feel how ${PLANET_DISPLAY[planet]} lands.`;
   }
   if (city.terrain === 'mountain' || city.terrain === 'sanctuary') {
-    return `4-day quiet immersion: Book a calm residential flat in ${city.name}, keep two afternoons completely unscheduled, and notice how clearly your next creative or personal decision lands once city noise drops away.`;
+    return `4-day quiet immersion: Book a calm flat in ${city.name}. Leave two afternoons unscheduled and track how clearly your next decision lands once city noise drops.`;
   }
   if (rankIndex === 0) {
-    return `5-day anchor test: Work three normal weekdays from ${city.name}, meet one local peer for coffee, and track how energized you feel at 6 p.m. before pricing a 90-day stay.`;
+    return `5-day anchor test: Work three normal weekdays from ${city.name}, meet one local peer for coffee, and check your energy at 6 p.m. before pricing a 90-day stay.`;
   }
   if (rankIndex === 1) {
-    return `Weekend contrast visit: Walk two distinct neighborhoods in ${city.name} at dawn and dusk—comparing its pace directly against your #01 sanctuary before committing to a longer lease.`;
+    return `Weekend contrast visit: Walk two distinct neighborhoods in ${city.name} at dawn and dusk. Compare its pace directly against your #01 sanctuary before signing a lease.`;
   }
-  return `Seasonal scouting stop: Pair a 7-day visit to ${city.name} with one concrete creative sprint or client meeting to verify how easily doors open on the ground.`;
+  return `Seasonal scouting stop: Pair a 7-day visit to ${city.name} with one concrete creative sprint or client meeting to test how easily doors open on the ground.`;
 }
 
 function buildWarningNarrative(zone: SafeWarningCityInput): AiWarningZone {
@@ -664,18 +836,18 @@ function buildWarningNarrative(zone: SafeWarningCityInput): AiWarningZone {
   const lineLabel = `${planetName} ${zone.angle}`;
   const key = `${zone.planet}-${zone.angle}`;
 
-  let whatFeelsHeavy = `${lineLabel} passes ${zone.distanceKm} km from ${zone.name}, amplifying ${planetName.toLowerCase()}-toned pressure around your ${ANGLE_NOUN[zone.angle].toLowerCase()}. Projects or relationships can ask for twice the effort before they soften.`;
-  let boundaryRule = `Test ${zone.name} with a bounded 14-to-30-day furnished stay before committing to an annual lease, and protect one unscheduled rest day each week.`;
+  let whatFeelsHeavy = `${lineLabel} passes ${zone.distanceKm} km from ${zone.name}, intensifying ${planetName.toLowerCase()} pressure around your ${ANGLE_NOUN[zone.angle].toLowerCase()}. Progress can demand extra patience before things soften.`;
+  let boundaryRule = `Test ${zone.name} with a bounded 14-to-30-day furnished stay before any annual lease, and protect one unscheduled rest day weekly.`;
 
   if (key === 'Saturn-MC' || key === 'Saturn-IC') {
-    whatFeelsHeavy = `With ${lineLabel} just ${zone.distanceKm} km away, ${zone.name} raises the bar on responsibility and endurance. Work climbs steadily, yet life can feel stern if you arrive already running on fumes.`;
-    boundaryRule = `Use ${zone.name} for deliberate apprenticeships or focused building sprints with clear end dates—and lock in warm local friendships during week one.`;
+    whatFeelsHeavy = `With ${lineLabel} just ${zone.distanceKm} km away, ${zone.name} raises the bar on responsibility and endurance. Work climbs steadily, yet life feels stern if you arrive depleted.`;
+    boundaryRule = `Use ${zone.name} for focused building sprints with clear end dates. Lock in warm local friendships during week one.`;
   } else if (key === 'Pluto-MC' || key === 'Pluto-IC' || key === 'Pluto-ASC' || key === 'Pluto-DSC') {
-    whatFeelsHeavy = `${lineLabel} (${zone.distanceKm} km) pulls hidden dynamics to the surface quickly in ${zone.name}. Workplace politics or emotional intensity can feel magnified if you prefer quiet ease.`;
-    boundaryRule = `Keep housing deeply private, put professional terms in writing early, and visit ${zone.name} intentionally for reinvention rather than casual rest.`;
+    whatFeelsHeavy = `${lineLabel} (${zone.distanceKm} km) pulls hidden dynamics to the surface quickly in ${zone.name}. Workplace politics or emotional intensity can feel sharp if you prefer quiet ease.`;
+    boundaryRule = `Keep housing deeply private and put terms in writing early. Visit ${zone.name} for deliberate reinvention rather than casual rest.`;
   } else if (zone.planet === 'Mars') {
-    whatFeelsHeavy = `${lineLabel} (${zone.distanceKm} km) runs hot in ${zone.name}, bringing kinetic urgency alongside lower patience for friction, noise, or slow bureaucracy.`;
-    boundaryRule = `Channel ${zone.name} into bold 4-to-8-week creative launches, scout quiet residential streets first, and pause 24 hours before high-heat decisions.`;
+    whatFeelsHeavy = `${lineLabel} (${zone.distanceKm} km) runs hot in ${zone.name}, bringing sharp urgency alongside lower patience for noise, friction, or slow bureaucracy.`;
+    boundaryRule = `Channel ${zone.name} into bold 4-to-8-week launches. Scout quiet residential blocks first and pause a full day before heated decisions.`;
   }
 
   return {
@@ -704,7 +876,8 @@ export function buildDeterministicDossier(
 
   const leadPlanet = lead.leadLine?.planet ?? input.signature?.dominantPlanet ?? 'Jupiter';
   const leadAngle = lead.leadLine?.angle ?? input.signature?.dominantAngle ?? 'ASC';
-  const leadTexture = PLANET_TEXTURE[leadPlanet];
+  const openingPlanet = input.signature?.dominantPlanet ?? leadPlanet;
+  const openingPull = OPENING_MERIDIAN_PULL[openingPlanet];
 
   const focusPhrase =
     input.focus === 'Overall'
@@ -719,22 +892,29 @@ export function buildDeterministicDossier(
               ? 'restorative peace'
               : 'remote-work freedom';
 
+  const isSingleCity = cities.length === 1;
+  const riseVerb = isSingleCity ? 'rises' : 'rise';
+  const standVerb = isSingleCity ? 'stands' : 'stand';
+  const cityPossessive = isSingleCity ? 'its' : 'their';
+
   const cityNamesList = joinListNaturally(cities.map((c) => c.name));
   const title =
     cities.length >= 3
       ? `${lead.name}, ${second.name} & ${third.name}: Your Three-Horizon Relocation Dossier`
-      : `${lead.name}: Your Personalized Relocation Dossier`;
+      : cities.length === 2
+        ? `${lead.name} & ${second.name}: Your Two-Horizon Relocation Dossier`
+        : `${lead.name}: Your Personalized Relocation Dossier`;
 
-  const subtitle = `A calm, zero-PII editorial synthesis across ${focusPhrase} — anchored in ${PLANET_DISPLAY[leadPlanet]} ${leadAngle} geometry, caution guardrails, and a 12-month relocation cadence.`;
+  const subtitle = `A calm, zero-PII editorial synthesis across ${focusPhrase}, anchored in ${PLANET_DISPLAY[leadPlanet]} ${leadAngle} geometry and practical pacing.`;
 
   const emotionalOpening =
     input.signature
-      ? `You do not need to force yourself to bloom in soil that asks you to stay small. Your sky carries a ${PLANET_DISPLAY[input.signature.dominantPlanet]} ${input.signature.dominantAngle} signature across the ${input.signature.primaryCorridor} corridor — a pull toward ${leadTexture.tone}. Across 291 global destinations, ${cityNamesList} rise to the surface because their geometry meets the chapter you are actually ready to live.`
-      : `Some cities feel like pushing uphill in heavy boots; others meet your stride halfway. Looking cleanly at your top planetary lines and relocated angles for ${focusPhrase}, ${cityNamesList} stand out for offering ${leadTexture.tone} without asking you to abandon your nervous system.`;
+      ? `You do not need to force yourself to bloom in soil that keeps you small. Your sky carries a ${PLANET_DISPLAY[input.signature.dominantPlanet]} ${input.signature.dominantAngle} signature across the ${input.signature.primaryCorridor} corridor, favoring ${openingPull}. Across 291 global destinations, ${cityNamesList} ${riseVerb} to the surface because ${cityPossessive} geometry meets the chapter you are actually ready to live.`
+      : `Some cities feel like pushing uphill in heavy boots, while others meet your stride halfway. Looking cleanly at your top planetary lines for ${focusPhrase}, ${cityNamesList} ${standVerb} out by favoring ${openingPull}.`;
 
   const threeCityArc =
     cities.length >= 3
-      ? `Think of these three cities as an intentional sequence rather than a single all-or-nothing bet: ${lead.name} (#01, score ${lead.overallScore}) is your clearest primary sanctuary; ${second.name} (#02, score ${second.overallScore}) balances the picture with a distinct emotional and professional tempo; and ${third.name} (#03, score ${third.overallScore}) offers a high-upside third horizon if climate, cost, or visa timing shifts.`
+      ? `${lead.name} (#01, score ${lead.overallScore}; ${describeCityTradeoff(lead)}) leads as your clearest primary anchor. ${second.name} (#02, score ${second.overallScore}; ${describeCityTradeoff(second)}) contrasts it with a distinct pace and daily trade-off. ${third.name} (#03, score ${third.overallScore}; ${describeCityTradeoff(third)}) holds a flexible third option if climate, budget, or timing shifts.`
       : `${lead.name} (#01, score ${lead.overallScore}) leads your relocation chart with clean angular support${second ? `, while ${second.name} (#02, score ${second.overallScore}) serves as a strong second anchor.` : '.'}`;
 
   const cityChapters: AiCityChapter[] = cities.map((city, idx) => {
@@ -745,7 +925,7 @@ export function buildDeterministicDossier(
       ? `With a relocated ${city.relocatedAscSign} Rising, daily life in ${city.name} tilts toward ${SIGN_FLAVOR[city.relocatedAscSign]}.`
       : '';
     const mcFlavor = city.relocatedMcSign
-      ? `Your relocated ${city.relocatedMcSign} Midheaven shapes how colleagues and clients read your work—emphasizing ${SIGN_FLAVOR[city.relocatedMcSign]}.`
+      ? `Your relocated ${city.relocatedMcSign} Midheaven shapes how colleagues read your work, emphasizing ${SIGN_FLAVOR[city.relocatedMcSign]}.`
       : '';
     const secondaryNote =
       city.secondaryLines.length > 0
@@ -766,8 +946,8 @@ export function buildDeterministicDossier(
       score: city.overallScore,
       leadLineLabel: formatLineBadge(city.leadLine),
       emotionalAtmosphere: `${city.name} meets you with ${tex.tone}. ${city.leadLine ? `Its lead signature is ${PLANET_DISPLAY[planet]} on the ${ANGLE_NOUN[angle]} at ${city.leadLine.distanceKm} km.` : 'Its calm, uncrowded sky leaves room for self-directed focus.'} ${ascFlavor}${secondaryNote}${paranNote}`.trim(),
-      careerNarrative: `Career (${city.scores.Career}/100): Expect ${tex.career}. ${mcFlavor || `In ${city.name}, lean into work that lets your natural voice stay visible rather than buried in back-office busywork.`}`,
-      loveNarrative: `Love & Belonging (${city.scores.Love}/100): Relationships here carry ${tex.love}. ${city.walkableSafe ? `Because ${city.name} offers walkable everyday streets, unplanned community moments happen naturally outside screens.` : `Invest deliberately in one recurring local circle—a studio, neighborhood table, or weekly walk—to let warmth compound.`}`,
+      careerNarrative: `Career (${city.scores.Career}/100): Expect ${tex.career}. ${mcFlavor || `In ${city.name}, lean into work that keeps your natural voice visible.`}`,
+      loveNarrative: `Love & Belonging (${city.scores.Love}/100): Relationships here carry ${tex.love}. ${city.walkableSafe ? `Walkable everyday streets in ${city.name} help unplanned warmth happen outside screens.` : `Invest in one recurring local circle to let trust compound.`}`,
       wealthNarrative: `Wealth & Rhythm (${city.scores.Wealth}/100): Material flow aligns with ${tex.wealth}. Practically, ${city.name} pairs this sky with ${lifestyleDesc}.`,
       watchOut: `Hold gently: ${tex.watch.charAt(0).toUpperCase()}${tex.watch.slice(1)}.`,
       firstStepRitual: buildScoutRitual(city, planet, idx),
@@ -782,8 +962,8 @@ export function buildDeterministicDossier(
         : 'Crucible Guardrails & High-Friction Pacing',
     summary:
       warningZones.length > 0
-        ? 'Caution zones are never forbidden places—they are high-gravity corridors where Saturn, Pluto, or Mars ask for clear boundaries, shorter trial stays, and extra emotional margin.'
-        : 'Even without an intense Saturn, Pluto, or Mars line sitting directly on your shortlist, pacing any relocation with a 30-day furnished trial protects your energy and capital.',
+        ? 'Caution zones are never forbidden places. They mark high-gravity corridors where Saturn, Pluto, or Mars ask for clear boundaries and shorter trial stays.'
+        : 'Even without an intense Saturn, Pluto, or Mars line sitting directly on your shortlist, a 30-day furnished trial protects your energy and budget.',
     zones:
       warningZones.length > 0
         ? warningZones
@@ -794,7 +974,7 @@ export function buildDeterministicDossier(
               lineLabel: 'Birth-time sensitivity buffer',
               distanceKm: 0,
               whatFeelsHeavy:
-                'A 15-minute rounding on a hospital birth certificate shifts horizon lines ~400 km, which can nudge a borderline city closer to a harder angle.',
+                'A 15-minute rounding on a hospital record shifts horizon lines roughly 400 km, which can nudge a borderline city toward a harder angle.',
               boundaryRule:
                 'Check the ±15m stability dial before signing a multi-year lease so your shortlist holds firm under small clock uncertainties.',
             },
@@ -824,7 +1004,7 @@ export function buildDeterministicDossier(
         ? `${t0.monthLabel} · ${PLANET_DISPLAY[t0.transitPlanet]} ${t0.aspect} ${t0.targetLabel}`
         : 'Opening reconnaissance quarter',
       recommendedCity: t0?.cityName || lead.name,
-      guidance: `Keep commitments light while taking a 5-to-10-day reconnaissance trip to ${t0?.cityName || lead.name}. Test neighborhoods on foot, sample local work hours, and journal how your energy shifts after day four.`,
+      guidance: `Keep commitments light while taking a 5-to-10-day scouting trip to ${t0?.cityName || lead.name}. Test neighborhoods on foot and log your energy after day four.`,
     },
     {
       quarterLabel: 'Months 4–6',
@@ -833,7 +1013,7 @@ export function buildDeterministicDossier(
         ? `${t1.monthLabel} · ${PLANET_DISPLAY[t1.transitPlanet]} ${t1.aspect} ${t1.targetLabel}`
         : 'Side-by-side rhythm check',
       recommendedCity: t1?.cityName || second?.name || lead.name,
-      guidance: `Contrast ${lead.name} against ${t1?.cityName || second?.name || lead.name} with a 30-day furnished stay. Track three concrete signals: deep-work output, genuine social warmth, and monthly burn rate.`,
+      guidance: `Contrast ${lead.name} against ${t1?.cityName || second?.name || lead.name} with a 30-day furnished stay. Track deep-work output, social warmth, and monthly burn rate.`,
     },
     {
       quarterLabel: 'Months 7–9',
@@ -842,7 +1022,7 @@ export function buildDeterministicDossier(
         ? `${t2.monthLabel} · ${PLANET_DISPLAY[t2.transitPlanet]} ${t2.aspect} ${t2.targetLabel}`
         : 'Primary relocation window',
       recommendedCity: t2?.cityName || lead.name,
-      guidance: `Move from scouting to intentional anchoring in ${t2?.cityName || lead.name}. Lock in your preferred neighborhood, establish two recurring community anchors, and align career outreach with your strongest local angle.`,
+      guidance: `Move from scouting to anchoring in ${t2?.cityName || lead.name}. Lock in your preferred neighborhood and align outreach with your strongest local angle.`,
     },
     {
       quarterLabel: 'Months 10–12',
@@ -851,15 +1031,24 @@ export function buildDeterministicDossier(
         ? `${t3.monthLabel} · ${PLANET_DISPLAY[t3.transitPlanet]} ${t3.aspect} ${t3.targetLabel}`
         : 'Consolidation & second-horizon check',
       recommendedCity: t3?.cityName || third?.name || second?.name || lead.name,
-      guidance: `Review what opened naturally over the past nine months. Use ${t3?.cityName || third?.name || second?.name || lead.name} as a seasonal counterweight or creative retreat while consolidating the momentum you built in ${lead.name}.`,
+      guidance: `Review what opened naturally over the past nine months. Use ${t3?.cityName || third?.name || second?.name || lead.name} as a seasonal counterweight while consolidating momentum in ${lead.name}.`,
     },
   ];
+
+  const monographBridgeTeaser: AiMonographBridgeTeaser = {
+    city4To20Hook: input.stabilitySummary
+      ? `Beyond ${cityNamesList}, 17 additional ranked cities (#04–#20) surface lower-cost backups while flagging ${input.stabilitySummary.sensitiveCount} clock-sensitive destinations under a ±15-minute birth-time check.`
+      : `Beyond ${cityNamesList}, 17 additional ranked cities (#04–#20) surface lower-cost and lens-specific backups audited across a ±15-minute birth-time window.`,
+    timingCliffhanger: t1
+      ? `Q2–Q4 windows—including ${t1.monthLabel}'s ${PLANET_DISPLAY[t1.transitPlanet]} ${t1.aspect} ${t1.targetLabel}—shift which city rewards a lease signing versus a short scout.`
+      : `Q2–Q4 windows map when to test-stay, sign a lease, or hold back across all 20 ranked cities without rushing an off-cycle move.`,
+  };
 
   const stabilityNote = input.stabilitySummary
     ? ` Across 291 cities, ${input.stabilitySummary.highCount} hold high stability under a ±15-minute birth-time check (average spread ${input.stabilitySummary.averageSpread} pts).`
     : '';
 
-  const closingNote = `You remain the author of every flight, lease, and conversation—the map simply shows where the wind is already at your back.${stabilityNote} MapYourStars pairs deterministic VSOP87 astronomy with editorial commentary strictly for cultural self-reflection and travel exploration, not immigration, financial, legal, medical, or guaranteed life advice.`;
+  const closingNote = `You remain the author of every flight, lease, and conversation—the map simply shows where the wind sits at your back.${stabilityNote} MapYourStars pairs deterministic VSOP87 astronomy with editorial commentary strictly for cultural self-reflection and travel exploration, not immigration, financial, legal, medical, or guaranteed life advice.`;
 
   return {
     mode: 'deterministic-editorial',
@@ -873,81 +1062,74 @@ export function buildDeterministicDossier(
     cityChapters,
     warningLinesBrief,
     twelveMonthTimeline,
+    monographBridgeTeaser,
     closingNote,
   };
 }
 
 /* ============================================================================
    LLM Prompt Engineering & Strict Output Validation (Pluggable OpenAI-Compatible)
+   KV-Cache static-prefix layout: immutable system rules first, compact JSON last.
    ============================================================================ */
 
 export function buildAiDossierSystemPrompt(): string {
   return [
-    'You are the Senior Relocation Editor at MapYourStars, writing bespoke luxury editorial astrocartography dossiers in the voice of a warm, perceptive Kinfolk / Taschen travel essayist and grounded human confidant.',
-    'STRICT EDITORIAL & COMPLIANCE RULES:',
-    '1. Ground EVERY insight in the exact planets, angles (MC/IC/ASC/DSC), kilometer distances, orb percentages, relocated Rising/Midheaven signs, scores, lifestyle tags, warning lines, and transit windows supplied in the JSON input. Never invent lines or cities not in the input.',
-    '2. Emotional warmth & friendliness: write directly to "you" with sensory specificity (how a Tuesday morning feels, how conversation lands, how your nervous system exhales). Avoid stiff astrological jargon walls, clichés, robotic lists, or generic hype.',
-    '3. Strict epistemic honesty: astrocartography is symbolic self-reflection and travel inspiration—NEVER promise guaranteed wealth, fated soulmates, medical cures, or immigration/legal/financial advice.',
-    '4. Strict privacy & compliance: NEVER include or invent birth dates, birth times, birthplaces, emails, or coordinates. NEVER use these banned words: Paddle, Lemon Squeezy, AstroClick, ASTRO*CARTO*GRAPHY, Swiss Ephemeris, psychic, fortune-telling.',
-    '5. Respond with ONE valid JSON object matching the exact requested schema. No markdown fences, no commentary outside the JSON.',
+    'You are the Senior Relocation Editor at MapYourStars, writing bespoke editorial astrocartography dossiers in the voice of a perceptive Kinfolk / Monocle travel essayist paired with a pragmatic relocation advisor.',
+    '',
+    'EVIDENCE & SPECIFICITY CONTRACT:',
+    '- Ground EVERY paragraph in the exact planets, angles (MC/IC/ASC/DSC), kilometer distances, orb percentages, relocated Rising/MC signs, scores, costTier, terrain, warningCities, and transitWindows provided in the user JSON. Never invent a city, planet line, distance, or transit date not present in the input.',
+    '- Zero repetition: never reuse the same metaphor or phrase between emotionalOpening and cityChapters[0].emotionalAtmosphere.',
+    '- Readability: crisp, grounded prose (14-20 words average per sentence; max 28 words). Replace vague mysticism with sensory, verifiable relocation trade-offs (weekday deep-work focus, housing cost runway, neighborhood walking cadence, social warmth after month two).',
+    '- Contrast cities decisively: explain WHY City #01 beats City #02 on one concrete life priority, and what exact trade-off makes City #02 or #03 a smarter backup.',
+    '',
+    'HARD COMPLIANCE & ANTI-CLICHE RULES:',
+    '- Epistemic honesty: symbolic self-reflection and travel exploration ONLY. Never promise guaranteed income, soulmates, visa approval, medical healing, or legal/financial/immigration advice.',
+    '- Zero PII: NEVER include or invent birth dates, birth times, birthplaces, coordinates, emails, phone numbers, or personal names.',
+    '- FORBIDDEN BRANDS & WORDS (strictly rejected if output contains any): Paddle, Lemon Squeezy, AstroClick, ASTRO*CARTO*GRAPHY, Swiss Ephemeris, psychic, fortune-telling, guaranteed results, 100% accurate, delve, tapestry, vibrant, embark, elevate, seamless, seamlessly, unlock the power, revolutionize, game-changer, testament, symphony, unleash.',
+    '',
+    'OUTPUT CONTRACT:',
+    'Return ONE valid minified JSON object with no markdown fences:',
+    '{"title":"<=85 chars evocative headline naming the top cities","subtitle":"1 crisp sentence anchoring lead planet/angle and focus (<=150 chars)","emotionalOpening":"2-3 grounded sentences directly addressing \'you\' (60-85 words, zero phrase overlap with cityChapters)","threeCityArc":"2 sentences contrasting City #01 vs #02 vs #03 trade-offs (50-75 words)","cityChapters":[{"rank":1,"cityName":"exact","country":"exact","archetypeTitle":"3-4 words","score":88,"leadLineLabel":"exact","emotionalAtmosphere":"2-3 sensory sentences grounded in lead line + relocated Ascendant (55-80 words)","careerNarrative":"2 specific sentences citing exact Career score, line, and relocated MC (40-60 words)","loveNarrative":"2 specific sentences citing exact Love score and lived social rhythm (40-60 words)","wealthNarrative":"2 specific sentences citing exact Wealth score, costTier, and practical runway (40-60 words)","watchOut":"Starts with \'Hold gently:\' (<=35 words)","firstStepRitual":"Concrete 72-hour or 5-day scouting test in this city (<=40 words)"}],"warningLinesBrief":{"headline":"<=80 chars","summary":"1-2 calm pacing sentences without fear-mongering (<=45 words)","zones":[{"cityName":"exact","country":"exact","lineLabel":"exact","distanceKm":29,"whatFeelsHeavy":"1-2 honest sentences (<=40 words)","boundaryRule":"1 concrete lease/stay guardrail (<=35 words)"}]},"twelveMonthTimeline":[{"quarterLabel":"Months 1-3","windowTitle":"<=4 words","activeTransit":"exact transit from input or seasonal label","recommendedCity":"exact city from input","guidance":"2 practical scouting/relocation sentences (<=45 words)"}],"monographBridgeTeaser":{"city4To20Hook":"1 specific sentence explaining what the full 20-city ranking adds beyond these 3 cities using the user\'s stabilitySummary count (<=38 words)","timingCliffhanger":"1 sentence referencing Q2-Q4 transits in the input that shift the best move window (<=35 words)"},"closingNote":"2 calm sentences affirming personal agency + symbolic reflection disclaimer (<=55 words)"}',
   ].join('\n');
 }
 
 export function buildAiDossierUserPrompt(input: SanitizedAiDossierInput): string {
-  const schemaExample = {
-    title: 'Concise, evocative editorial dossier headline (max 95 chars)',
-    subtitle: 'One warm framing sentence (max 180 chars)',
-    emotionalOpening: '2-3 emotionally resonant sentences opening the dossier directly to the reader (max 420 chars)',
-    threeCityArc: '2 sentences explaining how the 3 cities complement one another as a relocation strategy (max 340 chars)',
-    cityChapters: [
-      {
-        rank: 1,
-        cityName: 'Exact city name from input',
-        country: 'Exact country from input',
-        archetypeTitle: 'Short poetic role title, e.g. The Lead Sanctuary',
-        score: 84,
-        leadLineLabel: 'Exact planet + angle + km from input',
-        emotionalAtmosphere: '2-3 sensory sentences describing how daily life feels here grounded in the exact line & relocated Rising sign (max 360 chars)',
-        careerNarrative: '2 specific sentences on Career & calling referencing exact score, line, and relocated MC (max 320 chars)',
-        loveNarrative: '2 specific sentences on Love & belonging referencing exact score, line, and lived warmth (max 320 chars)',
-        wealthNarrative: '2 specific sentences on Wealth & rhythm referencing exact score, cost tier, and lifestyle traits (max 320 chars)',
-        watchOut: '1 gentle, honest shadow note starting with "Hold gently:" (max 220 chars)',
-        firstStepRitual: '1 concrete 72-hour or 14-day scout-trip action in this city (max 220 chars)',
-      },
-    ],
-    warningLinesBrief: {
-      headline: 'Calm, empowering title for warning/crucible lines (max 90 chars)',
-      summary: '1-2 grounded sentences framing Saturn/Pluto/Mars caution lines as pacing guides rather than fear (max 260 chars)',
-      zones: [
-        {
-          cityName: 'Exact warning city name from input',
-          country: 'Exact country',
-          lineLabel: 'Exact planet + angle',
-          distanceKm: 42,
-          whatFeelsHeavy: '1-2 honest sentences on what feels demanding here (max 240 chars)',
-          boundaryRule: '1 concrete relocation/lease boundary rule (max 220 chars)',
-        },
-      ],
-    },
-    twelveMonthTimeline: [
-      {
-        quarterLabel: 'Months 1–3',
-        windowTitle: 'Short title e.g. Scout & Listen',
-        activeTransit: 'Exact transit month/aspect from input or seasonal label',
-        recommendedCity: 'City name from input',
-        guidance: '2 warm, practical timing sentences (max 240 chars)',
-      },
-    ],
-    closingNote: '2 warm closing sentences reminding the reader of personal agency + symbolic reflection disclaimer (max 320 chars)',
+  // Emit a compact telemetry object omitting any optional untrusted free-text fields.
+  const compactPayload = {
+    focus: input.focus,
+    ...(input.intent ? { intent: input.intent } : {}),
+    subjectStyle: input.subjectStyle,
+    ...(input.signature
+      ? {
+          signature: {
+            dominantPlanet: input.signature.dominantPlanet,
+            dominantAngle: input.signature.dominantAngle,
+            primaryCorridor: input.signature.primaryCorridor,
+          },
+        }
+      : {}),
+    topCities: input.topCities.map((city) => ({
+      name: city.name,
+      country: city.country,
+      ...(city.climate ? { climate: city.climate } : {}),
+      ...(city.costTier ? { costTier: city.costTier } : {}),
+      ...(city.terrain ? { terrain: city.terrain } : {}),
+      ...(city.walkableSafe ? { walkableSafe: true } : {}),
+      ...(city.nomadFriendly ? { nomadFriendly: true } : {}),
+      overallScore: city.overallScore,
+      scores: city.scores,
+      ...(city.leadLine ? { leadLine: city.leadLine } : {}),
+      secondaryLines: city.secondaryLines,
+      ...(city.relocatedAscSign ? { relocatedAscSign: city.relocatedAscSign } : {}),
+      ...(city.relocatedMcSign ? { relocatedMcSign: city.relocatedMcSign } : {}),
+      paranCount: city.paranCount,
+    })),
+    warningCities: input.warningCities,
+    transitWindows: input.transitWindows,
+    ...(input.stabilitySummary ? { stabilitySummary: input.stabilitySummary } : {}),
   };
 
-  return [
-    'Compose a personalized 3-City Relocation Dossier from this strictly anonymized astrocartography telemetry:',
-    JSON.stringify(input, null, 2),
-    '',
-    'Return ONLY a JSON object with this exact shape (include all supplied topCities in cityChapters, all supplied warningCities in warningLinesBrief.zones, and exactly 4 quarters in twelveMonthTimeline):',
-    JSON.stringify(schemaExample, null, 2),
-  ].join('\n');
+  return `Compose the MapYourStars personalized relocation dossier JSON strictly from this zero-PII telemetry (include all supplied topCities, warningCities, and exactly 4 quarters):\n${JSON.stringify(compactPayload)}`;
 }
 
 function cleanNarrativeField(value: unknown, maxLen: number): string | null {
@@ -964,7 +1146,7 @@ function cleanNarrativeField(value: unknown, maxLen: number): string | null {
 
 /**
  * Validates and normalizes an LLM JSON candidate against our strict editorial,
- * privacy, and compliance contract. Falls back field-safely or rejects to fallback.
+ * privacy, anti-slop, and compliance contract. Falls back field-safely or rejects to fallback.
  */
 export function validateAiDossierOutput(
   candidate: unknown,
@@ -1089,6 +1271,20 @@ export function validateAiDossierOutput(
     twelveMonthTimeline.push(...fallback.twelveMonthTimeline);
   }
 
+  const rawTeaser = isRecord(candidate.monographBridgeTeaser)
+    ? candidate.monographBridgeTeaser
+    : null;
+  const monographBridgeTeaser: AiMonographBridgeTeaser = {
+    city4To20Hook: rawTeaser
+      ? cleanNarrativeField(rawTeaser.city4To20Hook, 260) ??
+        fallback.monographBridgeTeaser.city4To20Hook
+      : fallback.monographBridgeTeaser.city4To20Hook,
+    timingCliffhanger: rawTeaser
+      ? cleanNarrativeField(rawTeaser.timingCliffhanger, 240) ??
+        fallback.monographBridgeTeaser.timingCliffhanger
+      : fallback.monographBridgeTeaser.timingCliffhanger,
+  };
+
   return {
     mode: 'live-ai',
     modelLabel,
@@ -1105,6 +1301,7 @@ export function validateAiDossierOutput(
       zones: warningZones,
     },
     twelveMonthTimeline,
+    monographBridgeTeaser,
     closingNote,
   };
 }

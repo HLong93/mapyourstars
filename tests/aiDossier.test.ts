@@ -3,9 +3,20 @@ import { join, resolve } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { onRequest, onRequestPost, resolveAiProvider } from '../functions/api/ai-dossier';
+import {
+  UPSTREAM_TIMEOUT_MS,
+  onRequest,
+  onRequestPost,
+  resolveAiProvider,
+} from '../functions/api/ai-dossier';
+import {
+  ALLOWED_DOSSIER_CITIES,
+  ALLOWED_DOSSIER_COUNTRIES,
+} from '../functions/_lib/ai-dossier-atlas';
 import {
   BANNED_DOSSIER_TERMS,
+  buildAiDossierSystemPrompt,
+  buildAiDossierUserPrompt,
   buildDeterministicDossier,
   buildSafeDossierPayload,
   sanitizeAiDossierInput,
@@ -24,10 +35,24 @@ import {
   findParansForLatitude,
   scoreCities,
 } from '../src/engine';
-import type { CityLocation } from '../src/engine/types';
+import type { CityLocation, Planet } from '../src/engine/types';
 import rawCities from '../src/data/relocationCities.json';
 
 const ALL_CITIES = rawCities as CityLocation[];
+const ALL_PLANETS: Planet[] = [
+  'Sun',
+  'Moon',
+  'Mercury',
+  'Venus',
+  'Mars',
+  'Jupiter',
+  'Saturn',
+  'Uranus',
+  'Neptune',
+  'Pluto',
+  'Chiron',
+  'NorthNode',
+];
 
 function makeSamplePayload(): SanitizedAiDossierInput {
   return {
@@ -130,16 +155,44 @@ function makeSamplePayload(): SanitizedAiDossierInput {
   };
 }
 
-function makePostRequest(body: unknown, ip = '198.51.100.10', origin = 'https://mapyourstars.com') {
+function makePostRequest(
+  body: unknown,
+  ip = '198.51.100.10',
+  options?: {
+    origin?: string | null;
+    referer?: string | null;
+    contentType?: string;
+    rawBody?: string;
+  },
+) {
+  const headers: Record<string, string> = {
+    'Content-Type': options?.contentType ?? 'application/json',
+    'cf-connecting-ip': ip,
+  };
+  if (options?.origin !== null) {
+    headers.Origin = options?.origin ?? 'https://mapyourstars.com';
+  }
+  if (options?.referer) {
+    headers.Referer = options.referer;
+  }
   return new Request('https://mapyourstars.com/api/ai-dossier', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Origin: origin,
-      'cf-connecting-ip': ip,
-    },
-    body: JSON.stringify(body),
+    headers,
+    body: options?.rawBody ?? JSON.stringify(body),
   });
+}
+
+function getWordNgrams(text: string, n: number): Set<string> {
+  const words = text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  const out = new Set<string>();
+  for (let i = 0; i <= words.length - n; i++) {
+    out.add(words.slice(i, i + n).join(' '));
+  }
+  return out;
 }
 
 afterEach(() => {
@@ -147,7 +200,7 @@ afterEach(() => {
 });
 
 describe('Zero-PII AI Relocation Dossier sanitizer & engine bridge', () => {
-  it('strips raw birth dates, times, birthplaces, coordinates, emails, and unknown fields', () => {
+  it('strips raw birth dates, times, birthplaces, coordinates, emails, vibe, headline, and unknown fields', () => {
     const dirty = {
       ...makeSamplePayload(),
       birthDate: '1992-07-19',
@@ -184,6 +237,119 @@ describe('Zero-PII AI Relocation Dossier sanitizer & engine bridge', () => {
     expect(clean?.signature).toBeUndefined();
     expect(clean?.topCities[0].vibe).toBeUndefined();
     expect(clean?.topCities[0].name).toBe('Lisbon');
+  });
+
+  it('intercepts 100% of synthetic phone numbers, person names, dates, times, coords, SSNs, URLs, and handles', async () => {
+    const adversarialValues = [
+      'Jordan Rivera 202-555-0199',
+      '+1 (415) 555-0142',
+      '+44 20 7946 0958',
+      'Jordan Rivera',
+      'July 19, 1992',
+      '1992-07-19',
+      '19 Jul 1992',
+      '19920719',
+      '6:42 PM',
+      '6pm',
+      '11 am',
+      '40.3356°N -75.9269°W',
+      '38.72, -9.14',
+      "40° 20'",
+      '123-45-6789',
+      'https://evil.test',
+      '@jordanrivera',
+    ];
+
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => {
+      return new Response(JSON.stringify({ choices: [] }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    for (let i = 0; i < adversarialValues.length; i++) {
+      const token = adversarialValues[i];
+      const base = makeSamplePayload();
+      const tainted = {
+        ...base,
+        signature: {
+          dominantPlanet: 'Jupiter' as const,
+          dominantAngle: 'MC' as const,
+          primaryCorridor: token,
+          headline: token,
+        },
+        topCities: [
+          {
+            ...base.topCities[0],
+            vibe: token,
+            climate: token,
+          },
+          {
+            ...base.topCities[1],
+            name: token,
+          },
+        ],
+        transitWindows: [
+          {
+            ...base.transitWindows[0],
+            targetLabel: token,
+          },
+        ],
+      };
+
+      const sanitized = sanitizeAiDossierInput(tainted);
+      expect(sanitized, `token=${token}`).not.toBeNull();
+      const cleanJson = JSON.stringify(sanitized);
+      expect(cleanJson, `sanitizer leaked ${token}`).not.toContain(token);
+      expect(sanitized?.signature, `signature not dropped for ${token}`).toBeUndefined();
+      expect(sanitized?.topCities[0].vibe).toBeUndefined();
+      expect(sanitized?.topCities[0].climate).toBeUndefined();
+      expect(sanitized?.topCities.map((c) => c.name)).toEqual(['Lisbon']);
+      expect(sanitized?.transitWindows).toHaveLength(0);
+
+      fetchMock.mockClear();
+      const res = await onRequestPost({
+        request: makePostRequest(tainted, `198.51.101.${i}`),
+        env: { OPENAI_API_KEY: 'sk-mock-pii-audit' },
+      });
+      expect(res.status).toBe(200);
+      const bodyText = await res.text();
+      expect(bodyText, `API response echoed ${token}`).not.toContain(token);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const upstreamBody = String(fetchMock.mock.calls[0]?.[1]?.body ?? '');
+      expect(upstreamBody, `Upstream LLM received ${token}`).not.toContain(token);
+    }
+
+    // Explicitly verify benign vibe & headline are also never echoed or sent to LLM
+    const benign = sanitizeAiDossierInput(makeSamplePayload());
+    expect(benign?.topCities[0].vibe).toBeUndefined();
+    expect(benign?.signature?.headline).toBeUndefined();
+    expect(benign?.signature?.primaryCorridor).toBe('Western Europe');
+    const userPrompt = buildAiDossierUserPrompt(benign!);
+    expect(userPrompt).not.toContain('Sunlit Atlantic craft');
+    expect(userPrompt).not.toContain('Horizons widen wherever curiosity leads');
+  });
+
+  it('allows legitimate computeChartSignature regional corridors through allowlist', () => {
+    const validCorridors = [
+      'Europe Corridor (12°E)',
+      'Europe – Asia Arc',
+      'Americas Meridian (74°W)',
+      'Western Europe',
+      'Asia–Pacific Meridian (139°E)',
+      'Africa & Middle East Corridor (31°E)',
+      'Europe–Africa Meridian (0°)',
+      'Pacific Rim Meridian (180°)',
+    ];
+
+    for (const corridor of validCorridors) {
+      const payload = makeSamplePayload();
+      payload.signature = {
+        dominantPlanet: 'Jupiter',
+        dominantAngle: 'MC',
+        primaryCorridor: corridor,
+      };
+      const clean = sanitizeAiDossierInput(payload);
+      expect(clean?.signature?.primaryCorridor, corridor).toBe(corridor);
+    }
   });
 
   it('builds a strictly non-PII payload directly from real VSOP87 engine results', () => {
@@ -228,11 +394,16 @@ describe('Zero-PII AI Relocation Dossier sanitizer & engine bridge', () => {
     expect(serialized).not.toContain('38.7223');
     expect(serialized).not.toContain('-9.1393');
     expect(payload.topCities).toHaveLength(3);
+    expect(payload.topCities[0].vibe).toBeUndefined();
+    expect(payload.signature?.headline).toBeUndefined();
     expect(payload.topCities[0].relocatedAscSign).toBeTruthy();
     expect(payload.warningCities.length).toBeGreaterThanOrEqual(1);
+    expect(sanitizeAiDossierInput(payload)?.signature?.primaryCorridor).toBe(
+      signature.primaryCorridor,
+    );
   });
 
-  it('produces complete, compliance-clean deterministic 3-city dossiers', () => {
+  it('produces complete, compliance-clean deterministic dossiers with proper single-city grammar and zero repetition', () => {
     const payload = makeSamplePayload();
     const dossier = buildDeterministicDossier(payload, '2027-01-01T00:00:00.000Z');
     expect(dossier.mode).toBe('deterministic-editorial');
@@ -244,6 +415,45 @@ describe('Zero-PII AI Relocation Dossier sanitizer & engine bridge', () => {
     expect(dossier.warningLinesBrief.zones).toHaveLength(1);
     expect(dossier.warningLinesBrief.zones[0].cityName).toBe('Zurich');
     expect(dossier.twelveMonthTimeline).toHaveLength(4);
+    expect(dossier.monographBridgeTeaser.city4To20Hook).toContain('17');
+    expect(dossier.monographBridgeTeaser.timingCliffhanger).toContain('Sep 2026');
+
+    // Single-city subject-verb agreement (with and without signature)
+    const singleWithSig = buildDeterministicDossier(
+      { ...payload, topCities: [payload.topCities[0]] },
+      '2027-01-01T00:00:00.000Z',
+    );
+    expect(singleWithSig.emotionalOpening).toContain('Lisbon rises to the surface because its geometry');
+    expect(singleWithSig.emotionalOpening).not.toMatch(/\bLisbon rise\b/);
+    expect(singleWithSig.emotionalOpening).not.toContain('their geometry');
+
+    const singleNoSig = buildDeterministicDossier(
+      { ...payload, signature: undefined, topCities: [payload.topCities[0]] },
+      '2027-01-01T00:00:00.000Z',
+    );
+    expect(singleNoSig.emotionalOpening).toContain('Lisbon stands out');
+    expect(singleNoSig.emotionalOpening).not.toMatch(/\bLisbon stand\b/);
+
+    // Zero 6-gram overlap between emotionalOpening and cityChapters[0].emotionalAtmosphere across all 12 planets
+    for (const planet of ALL_PLANETS) {
+      const p = makeSamplePayload();
+      p.signature = { dominantPlanet: planet, dominantAngle: 'MC', primaryCorridor: 'Western Europe' };
+      p.topCities[0].leadLine = { planet, angle: 'MC', distanceKm: 42, orbPercent: 95 };
+      const d = buildDeterministicDossier(p, '2027-01-01T00:00:00.000Z');
+      const openGrams = getWordNgrams(d.emotionalOpening, 6);
+      const cityGrams = getWordNgrams(d.cityChapters[0].emotionalAtmosphere, 6);
+      const overlaps = [...openGrams].filter((g) => cityGrams.has(g));
+      expect(overlaps, `6-gram overlap for ${planet}: ${overlaps.join(' | ')}`).toEqual([]);
+
+      // Zero accidental doubled consecutive words (e.g. "favoring favoring")
+      expect(d.emotionalOpening, `doubled word for ${planet}`).not.toMatch(/\b([a-z]{3,})\s+\1\b/i);
+
+      // Also confirm deterministic output passes strict output validator (zero PII / AI-slop hits)
+      expect(
+        validateAiDossierOutput(d, p, 'Validator Check', '2027-01-01T00:00:00.000Z'),
+        `deterministic output failed validator for ${planet}`,
+      ).not.toBeNull();
+    }
 
     const text = JSON.stringify(dossier).toLowerCase();
     for (const banned of BANNED_DOSSIER_TERMS) {
@@ -251,9 +461,50 @@ describe('Zero-PII AI Relocation Dossier sanitizer & engine bridge', () => {
     }
     expect(text).not.toMatch(/\$\d/);
   });
+
+  it('keeps functions/_lib/ai-dossier-atlas.ts aligned with all 291 cities in relocationCities.json', () => {
+    const fold = (s: string) =>
+      s
+        .replace(/ø/gi, 'o')
+        .replace(/ł/gi, 'l')
+        .replace(/İ/g, 'i')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toLowerCase();
+    expect(ALL_CITIES.length).toBe(291);
+    for (const city of ALL_CITIES) {
+      expect(
+        ALLOWED_DOSSIER_CITIES.has(fold(city.name)),
+        `missing city in atlas allowlist: ${city.name}`,
+      ).toBe(true);
+      expect(
+        ALLOWED_DOSSIER_COUNTRIES.has(fold(city.country)),
+        `missing country in atlas allowlist: ${city.country}`,
+      ).toBe(true);
+    }
+    expect(ALLOWED_DOSSIER_CITIES.has('montreal')).toBe(true);
+    expect(ALLOWED_DOSSIER_CITIES.has('sao paulo')).toBe(true);
+    expect(ALLOWED_DOSSIER_CITIES.has('jordan rivera')).toBe(false);
+  });
+
+  it('keeps the KV-Cache system prompt static with monographBridgeTeaser and anti-slop rules', () => {
+    const sys = buildAiDossierSystemPrompt();
+    expect(sys).toContain('monographBridgeTeaser');
+    expect(sys).toContain('city4To20Hook');
+    expect(sys).toContain('timingCliffhanger');
+    expect(sys).toContain('seamlessly');
+    expect(sys).toContain('delve');
+    expect(sys).not.toContain('Lisbon');
+  });
 });
 
 describe('POST /api/ai-dossier Cloudflare Pages Function', () => {
+  it('enforces UPSTREAM_TIMEOUT_MS <= 12000ms (11.5s)', () => {
+    expect(UPSTREAM_TIMEOUT_MS).toBe(11_500);
+    expect(UPSTREAM_TIMEOUT_MS).toBeLessThanOrEqual(12_000);
+  });
+
   it('returns 405 with no-store and noindex headers on non-POST requests', () => {
     const res = onRequest();
     expect(res.status).toBe(405);
@@ -262,12 +513,48 @@ describe('POST /api/ai-dossier Cloudflare Pages Function', () => {
     expect(res.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
   });
 
-  it('rejects cross-origin requests with 403 and invalid payloads with 400', async () => {
-    const badOrigin = await onRequestPost({
-      request: makePostRequest(makeSamplePayload(), '198.51.100.11', 'https://evil.example'),
+  it('enforces strict same-origin (403) and JSON Content-Type (415)', async () => {
+    const crossOrigin = await onRequestPost({
+      request: makePostRequest(makeSamplePayload(), '198.51.100.11', {
+        origin: 'https://evil.example',
+      }),
       env: {},
     });
-    expect(badOrigin.status).toBe(403);
+    expect(crossOrigin.status).toBe(403);
+
+    const missingOriginAndReferer = await onRequestPost({
+      request: makePostRequest(makeSamplePayload(), '198.51.100.16', {
+        origin: null,
+        referer: null,
+      }),
+      env: {},
+    });
+    expect(missingOriginAndReferer.status).toBe(403);
+
+    const sameOriginRefererOnly = await onRequestPost({
+      request: makePostRequest(makeSamplePayload(), '198.51.100.17', {
+        origin: null,
+        referer: 'https://mapyourstars.com/sample-report/',
+      }),
+      env: {},
+    });
+    expect(sameOriginRefererOnly.status).toBe(200);
+
+    const wrongContentType = await onRequestPost({
+      request: makePostRequest(makeSamplePayload(), '198.51.100.18', {
+        contentType: 'text/plain',
+      }),
+      env: {},
+    });
+    expect(wrongContentType.status).toBe(415);
+
+    const jsonWithCharset = await onRequestPost({
+      request: makePostRequest(makeSamplePayload(), '198.51.100.19', {
+        contentType: 'application/json; charset=utf-8',
+      }),
+      env: {},
+    });
+    expect(jsonWithCharset.status).toBe(200);
 
     const badPayload = await onRequestPost({
       request: makePostRequest({ focus: 'Overall', topCities: [] }, '198.51.100.12'),
@@ -343,6 +630,9 @@ describe('POST /api/ai-dossier Cloudflare Pages Function', () => {
     expect(url).toBe('https://api.openai.com/v1/chat/completions');
     expect(String(init?.body)).not.toContain('1989-12-13');
     expect(String(init?.body)).not.toContain('05:17');
+    const parsedReq = JSON.parse(String(init?.body)) as { max_tokens: number; temperature: number };
+    expect(parsedReq.max_tokens).toBe(1950);
+    expect(parsedReq.temperature).toBe(0.65);
 
     const json = (await res.json()) as {
       ok: boolean;
@@ -355,11 +645,24 @@ describe('POST /api/ai-dossier Cloudflare Pages Function', () => {
     expect(json.dossier.title).toBe('Lisbon, Kyoto & Montreal: A Quiet Return to Yourself');
   });
 
-  it('gracefully falls back to deterministic editorial edition if upstream returns banned terms or fails', async () => {
+  it('rejects AI-slop words and PII leaks in upstream output and falls back cleanly', async () => {
     const sample = makeSamplePayload();
-    const tainted = buildDeterministicDossier(sample);
-    tainted.title = 'Psychic Fortune-Telling Guaranteed Results';
-    expect(validateAiDossierOutput(tainted, sample, 'Editorial AI Synthesis')).toBeNull();
+    for (const badTitle of [
+      'Psychic Fortune-Telling Guaranteed Results',
+      'Delve into Lisbon effortlessly',
+      'Lisbon seamlessly aligns your days',
+      'A rich tapestry of horizons',
+      'Vibrant Lisbon waits for you',
+      'Unlock the power of Venus',
+      'Call Jordan at 202-555-0199',
+    ]) {
+      const tainted = buildDeterministicDossier(sample);
+      tainted.title = badTitle;
+      expect(
+        validateAiDossierOutput(tainted, sample, 'Editorial AI Synthesis'),
+        `should reject: ${badTitle}`,
+      ).toBeNull();
+    }
 
     vi.stubGlobal(
       'fetch',
@@ -382,30 +685,71 @@ describe('POST /api/ai-dossier Cloudflare Pages Function', () => {
   });
 });
 
-describe('AiRelocationDossierPanel SSR & price-neutral compliance', () => {
-  it('renders 3-city narratives, warning lines, 12-month cadence, and zero dollar amounts in SSR HTML', () => {
+describe('AiRelocationDossierPanel SSR & $19 conversion bridge compliance', () => {
+  it('renders Horizon #01 full preview, 1 warning hook, Q1 timing, $19 bridge, and blocks free PDF cannibalization', () => {
     const html = renderToStaticMarkup(
       createElement(AiRelocationDossierPanel, {
         payload: makeSamplePayload(),
         contextLabel: 'Specimen Archive · Demo',
+        onSecondaryAction: () => undefined,
+        onFreeExit: () => undefined,
       }),
     );
 
+    // Free PDF cannibalization removed
+    expect(html).not.toContain('Print / Save PDF');
+    expect(html).not.toContain('Expand all 3 cities');
+    expect(html).toContain('Copy #01 city summary');
+
+    // Horizon #01 full triptych + #02/#03 contrast cards
     expect(html).toContain('Lisbon');
     expect(html).toContain('Kyoto');
     expect(html).toContain('Montreal');
     expect(html).toContain('Career &amp; public calling');
     expect(html).toContain('Love &amp; belonging');
     expect(html).toContain('Wealth &amp; daily rhythm');
+    expect(html).toContain('Full Career, Love, Wealth &amp; scout plan in 20-City Monograph');
+
+    // 1 warning hook + Q1 timing preview + Zero-PII badge
     expect(html).toContain('Zurich');
-    expect(html).toContain('12-month relocation timing cadence');
+    expect(html).toContain('Months 1–3');
+    expect(html).toContain('12-month relocation timing preview');
     expect(html).toContain('Zero-PII synthesis');
-    expect(html).not.toMatch(/\$\d/);
+
+    // $19 conversion bridge & HLO-1004 compliance
+    expect(html).toContain('Beyond Your Top 3: Unlock Your Full 20-City Print-Ready PDF Monograph');
+    expect(html).toContain('One-time $19 USD before tax');
+    expect(html).toContain('optional +$7 Birthday Edition unchecked by default');
+    expect(html).toContain('No subscription');
+    expect(html).toContain('Review Personal Monograph — $19 once');
+    expect(html).toContain('Keep comparing cities on the free 3D globe');
+    expect(html).toContain('17 clock-sensitive destinations');
+    expect(html).not.toMatch(/14[\s-]day/i);
 
     const lower = html.toLowerCase();
     for (const banned of BANNED_DOSSIER_TERMS) {
       expect(lower).not.toContain(banned);
     }
+  });
+
+  it('supports price-neutral SSR mode for SampleReportPage while keeping anti-cannibalization and value-gap bridge', () => {
+    const html = renderToStaticMarkup(
+      createElement(AiRelocationDossierPanel, {
+        payload: makeSamplePayload(),
+        contextLabel: 'Specimen Archive · Demo',
+        pricingMode: 'price-neutral',
+        onSecondaryAction: () => undefined,
+        onFreeExit: () => undefined,
+      }),
+    );
+
+    expect(html).not.toContain('Print / Save PDF');
+    expect(html).not.toContain('Expand all 3 cities');
+    expect(html).not.toMatch(/\$\d/);
+    expect(html).toContain('Beyond Your Top 3: Unlock Your Full 20-City Print-Ready PDF Monograph');
+    expect(html).toContain('17 clock-sensitive destinations');
+    expect(html).toContain('Compose My Own Personal Monograph');
+    expect(html).not.toMatch(/14[\s-]day/i);
   });
 });
 
