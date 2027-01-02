@@ -361,6 +361,12 @@ export function LinesHubPage(props: SeoPageProps = {}) {
                   {SCENARIO_GUIDES[path].headline}
                 </a>
               ))}
+              <a
+                href="/honeymoon-astrocartography/"
+                style={{ display: 'flex', alignItems: 'center', minHeight: 44 }}
+              >
+                Honeymoon Astrocartography: Venus, Jupiter &amp; Sun City Guide
+              </a>
             </nav>
           </section>
 
@@ -638,6 +644,7 @@ export function LinesHubPage(props: SeoPageProps = {}) {
         <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
           <a href="/how-to-read-astrocartography-map/">Reading Guide</a>
           <a href="/astrocartography-angles-explained/">Angles Explained</a>
+          <a href="/honeymoon-astrocartography/">Honeymoon Guide</a>
           <a href="/celebrities/">Celebrities</a>
           <a href="/best-places-to-live-astrology/">Best Places</a>
           <a href="/sample-report/">Sample Report</a>

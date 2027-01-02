@@ -186,10 +186,10 @@ const TOOL_CONFIGS: Record<ToolSlug, ToolCopyConfig> = {
       },
     ],
     relatedLinks: [
+      { label: 'Honeymoon Astrocartography Guide', href: '/honeymoon-astrocartography/' },
       { label: 'Venus Line Deep Guide', href: planetToRoute('Venus') },
       { label: 'Moon Line Deep Guide', href: planetToRoute('Moon') },
       { label: 'Couples Astrocartography', href: '/couples-astrocartography/' },
-      { label: 'Chiron Line Guide', href: planetToRoute('Chiron') },
     ],
   },
   'couples-astrocartography': {
@@ -225,10 +225,10 @@ const TOOL_CONFIGS: Record<ToolSlug, ToolCopyConfig> = {
       },
     ],
     relatedLinks: [
+      { label: 'Honeymoon Astrocartography Guide', href: '/honeymoon-astrocartography/' },
       { label: 'Astrocartography for Love', href: '/astrocartography-for-love/' },
       { label: 'Venus Line Guide', href: planetToRoute('Venus') },
       { label: 'Best Places to Live Astrology', href: '/best-places-to-live-astrology/' },
-      { label: 'Methodology & Privacy', href: '/methodology/' },
     ],
   },
   'best-places-to-live-astrology': {

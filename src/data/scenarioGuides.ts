@@ -35,7 +35,11 @@ export const SCENARIO_GUIDES: Record<ScenarioRoute['path'], Guide> = {
       ['lisbon', 'Rest day: leave the first morning free after the transfer.'],
     ],
     practice: 'Check door-to-door travel times before booking. If a late arrival costs you a museum visit, move the visit rather than sorting the trip by Venus ASC distance. The kilometers below measure the gap to a line, not the journey between stops.',
-    links: [['/lines/venus-line/', 'Read the Venus line guide'], ['/for-digital-nomads/', 'Plan a longer remote stay']],
+    links: [
+      ['/honeymoon-astrocartography/', 'Plan a honeymoon by Venus, Jupiter and Sun lines'],
+      ['/lines/venus-line/', 'Read the Venus line guide'],
+      ['/for-digital-nomads/', 'Plan a longer remote stay'],
+    ],
   },
   '/best-cities-for-jupiter-line': {
     headline: 'How to Find Cities Near Your Jupiter Line',

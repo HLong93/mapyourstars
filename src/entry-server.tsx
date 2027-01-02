@@ -16,6 +16,7 @@ import {
 } from './seo/routesManifest';
 import { EDITORIAL_THEME_CSS, HowToReadPage } from './pages/HowToReadPage';
 import { AnglesExplainedPage } from './pages/AnglesExplainedPage';
+import { HoneymoonAstrocartographyPage } from './pages/HoneymoonAstrocartographyPage';
 import { SampleReportPage } from './pages/SampleReportPage';
 import { DigitalNomadsPage, HelpPage } from './pages/ReadingPages';
 import { MethodologyPage } from './pages/MethodologyPage';
@@ -301,6 +302,20 @@ function SsrHomeArrival() {
                 </p>
               </div>
               <div className="mys-mono-rule-item">
+                <h3>
+                  <a
+                    href="/honeymoon-astrocartography/"
+                    style={{ color: 'var(--ed-ink)', textDecoration: 'none' }}
+                  >
+                    Honeymoon Astrocartography Guide →
+                  </a>
+                </h3>
+                <p className="mys-mono-muted" style={{ margin: 0, fontSize: '0.92rem' }}>
+                  Compare Venus, Jupiter, and Sun corridors for two partners and shortlist romantic
+                  honeymoon destinations.
+                </p>
+              </div>
+              <div className="mys-mono-rule-item">
                 <h3><a href="/compare-cities/">Compare Two Cities →</a></h3>
                 <p className="mys-mono-muted" style={{ margin: 0, fontSize: '0.92rem' }}>
                   Compare planetary line distances and four scores side by side on one birth chart.
@@ -358,6 +373,7 @@ function SsrHomeArrival() {
           <a href="/lines">Lines</a>
           <a href="/how-to-read-astrocartography-map">Guide</a>
           <a href="/astrocartography-angles-explained/">Angles Explained</a>
+          <a href="/honeymoon-astrocartography/">Honeymoon Guide</a>
           <a href="/celebrities">Celebrities</a>
           <a href="/sample-report">Sample Report</a>
           <a href="/methodology">Methodology</a>
@@ -396,6 +412,8 @@ function renderRouteComponent(meta: RouteMeta) {
       return <HowToReadPage theme="nocturne" />;
     case 'angles-explained':
       return <AnglesExplainedPage theme="nocturne" />;
+    case 'honeymoon-guide':
+      return <HoneymoonAstrocartographyPage theme="nocturne" />;
     case 'sample-report':
       return <SampleReportPage theme="nocturne" />;
     case 'help':
