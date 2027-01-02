@@ -396,7 +396,7 @@ async function main() {
   // Verify required Cloudflare Pages public artifacts remain intact
   if (fs.existsSync(path.join(DIST_DIR, '_redirects'))) errors.push('Unexpected dist/_redirects');
   for (const requiredFile of ['index.html', '404.html', 'assets/404.html', '_routes.json', '_headers',
-    'robots.txt', 'llms.txt', 'sitemap.xml', 'indexnow-key.txt', 'mapyourstars-home-og-v1.png', 'mapyourstars-tool-og-v1.png']) {
+    'robots.txt', 'llms.txt', 'sitemap.xml', '2f6c8a0e4b9d1735a8e2c4f0b6d9317a.txt', 'mapyourstars-home-og-v1.png', 'mapyourstars-tool-og-v1.png']) {
     const full = path.join(DIST_DIR, requiredFile);
     if (!fs.existsSync(full) || fs.statSync(full).size === 0) {
       errors.push(`Missing or empty required dist file: dist/${requiredFile}`);

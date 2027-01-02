@@ -52,6 +52,61 @@ describe('single-angle guides', () => {
     expect(planetFilter(new URLSearchParams(`planet=Venus${tail}`))).toEqual({ planet: 'Venus', angles: ['MC', 'IC', 'ASC', 'DSC'] });
   });
 
+  it('adds contextual Section 2 body links on all 5 parent planet guides and upgrades angles-explained anchors', () => {
+    for (const [slug, planet, angle] of cases) {
+      const parent = `/lines/${planet.toLowerCase()}-line/`;
+      const html = renderRoute(parent).html.replaceAll('<!-- -->', '');
+      const sectionStart = html.indexOf('id="angles-deep-heading"');
+      const sectionEnd = html.indexOf('id="orb-decay-heading"');
+      expect(sectionStart).toBeGreaterThan(-1);
+      expect(sectionEnd).toBeGreaterThan(sectionStart);
+      const section2 = html.slice(sectionStart, sectionEnd);
+      expect(section2).toContain(`href="/lines/${slug}/"`);
+      expect(section2).toContain(`Read the ${planet} ${angle}`);
+      if (slug === 'jupiter-asc') {
+        expect(section2).toContain('Jupiter ASC (AC) rising line guide');
+      }
+      const { meta } = renderRoute(`/lines/${slug}/`);
+      expect(meta.title.length).toBeLessThanOrEqual(60);
+      expect(meta.description.length).toBeGreaterThanOrEqual(139);
+      expect(meta.description.length).toBeLessThanOrEqual(154);
+      expect(meta.description).toContain('For reflection only.');
+      expect(meta.lastmod).toBe('2027-01-02');
+      // Ensure h1 headline remains intact while seoTitle drives <title>
+      expect(renderRoute(`/lines/${slug}/`).html).toContain('<h1>');
+    }
+
+    for (const nonAnglePlanet of ['moon', 'mercury', 'mars', 'uranus', 'neptune', 'chiron', 'north-node']) {
+      const html = renderRoute(`/lines/${nonAnglePlanet}-line/`).html.replaceAll('<!-- -->', '');
+      const sectionStart = html.indexOf('id="angles-deep-heading"');
+      const sectionEnd = html.indexOf('id="orb-decay-heading"');
+      const section2 = html.slice(sectionStart, sectionEnd);
+      expect(section2).not.toContain('mys-angle-card__guide-link');
+    }
+
+    const explainedHtml = renderRoute('/astrocartography-angles-explained/').html.replaceAll('<!-- -->', '');
+    expect(explainedHtml).not.toContain('>Case study<');
+    for (const [, planet, angle] of cases) {
+      expect(explainedHtml).toContain(`Read ${planet} ${angle} guide`);
+    }
+
+    // Verify CTR title/meta/lastmod on the 5 refreshed parent/tool pages
+    for (const refreshed of [
+      '/best-places-to-live-astrology/',
+      '/lines/mercury-line/',
+      '/lines/chiron-line/',
+      '/lines/jupiter-line/',
+      '/lines/venus-line/',
+    ]) {
+      const { meta } = renderRoute(refreshed);
+      expect(meta.title.length, refreshed).toBeLessThanOrEqual(60);
+      expect(meta.description.length, refreshed).toBeGreaterThanOrEqual(139);
+      expect(meta.description.length, refreshed).toBeLessThanOrEqual(154);
+      expect(meta.description, refreshed).toContain('For reflection only.');
+      expect(meta.lastmod, refreshed).toBe('2027-01-02');
+    }
+  });
+
   it('requires a valid planet and accepts common horizon abbreviations', () => {
     for (const query of ['angle=MC', 'planet=unknown&angle=ASC']) expect(planetFilter(new URLSearchParams(query))).toBeNull();
     for (const [input, angle] of [['dc', 'DSC'], ['DS', 'DSC'], ['AC', 'ASC'], ['ic', 'IC']]) {

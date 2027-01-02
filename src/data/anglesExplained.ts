@@ -1,7 +1,7 @@
 import type { Angle, Planet } from '../engine/types';
 
 export const ANGLES_EXPLAINED_PATH = '/astrocartography-angles-explained';
-export const ANGLES_EXPLAINED_LASTMOD = '2027-01-01';
+export const ANGLES_EXPLAINED_LASTMOD = '2027-01-02';
 export const ANGLES_EXPLAINED_TITLE =
   'Astrocartography Angles Explained: AC, DC, MC & IC | MapYourStars';
 export const ANGLES_EXPLAINED_HEADLINE =

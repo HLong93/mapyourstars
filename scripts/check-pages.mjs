@@ -60,9 +60,10 @@ for (const key of ['Cookie', 'Authorization']) {
 noStore(await check('/?preset=frida-kahlo', 200));
 noStore(await check('/api/pay/plan', 200));
 noStore(await check('/api/_site/events', 403, { method: 'POST', headers: { DNT: '1' } }));
-const key = await check('/indexnow-key.txt', 200);
-assert.equal(await key.text(), readFileSync('public/indexnow-key.txt', 'utf8'));
+const key = await check('/2f6c8a0e4b9d1735a8e2c4f0b6d9317a.txt', 200);
+assert.equal(await key.text(), readFileSync('public/2f6c8a0e4b9d1735a8e2c4f0b6d9317a.txt', 'utf8'));
 noStore(key);
+noStore(await check('/indexnow-key.txt', 404));
 for (const path of ['/robots.txt', '/sitemap.xml', '/mapyourstars-home-og-v1.png', '/mapyourstars-tool-og-v1.png',
   '/brand/logo.svg', '/press/mapyourstars-home.png', '/press/mapyourstars-compare.png', '/press/mapyourstars-sample.png']) {
   const res = await check(path, 200);

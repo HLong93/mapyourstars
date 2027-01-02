@@ -6,10 +6,16 @@ import cities from '../src/data/relocationCities.json';
 
 const epoch = Date.UTC(2000, 0, 1, 12);
 const lines = computePlanetaryLines(new Date(epoch));
+const linesHubHtml = renderRoute('/lines/').html;
+const compareCitiesHtml = renderRoute('/compare-cities/').html;
+const bestPlacesHtml = renderRoute('/best-places-to-live-astrology/').html;
+
 it.each(['new-york', 'london', 'tokyo', 'los-angeles', 'paris', 'miami', 'singapore', 'sydney', 'barcelona', 'dubai'])('links and measures %s', id => {
   const path = `/cities/${id}/`;
   expect(parseRoute(path)).toBe(path.slice(0, -1));
-  expect(renderRoute('/lines/').html).toContain(`href="${path}"`);
+  expect(linesHubHtml).toContain(`href="${path}"`);
+  expect(compareCitiesHtml).toContain(`href="${path}"`);
+  expect(bestPlacesHtml).toContain(`href="${path}"`);
   const { html, meta } = renderRoute(path);
   expect(meta.canonical).toBe(`https://mapyourstars.com${path}`);
   expect(html).toContain(`href="/?city=${id}"`);
@@ -26,4 +32,14 @@ it.each(['new-york', 'london', 'tokyo', 'los-angeles', 'paris', 'miami', 'singap
     const best = samples.sort((a, b) => a.distance - b.distance)[0];
     return [`${line.planet} ${line.angle}`, String(Math.round(km)), best.time.toISOString().slice(11, 16)];
   }));
+});
+
+it('links matching city guides from city-pair pages without generating dead links', () => {
+  const lisbonTokyoHtml = renderRoute('/compare-cities/lisbon-vs-tokyo/').html;
+  expect(lisbonTokyoHtml).toContain('href="/cities/tokyo/"');
+  expect(lisbonTokyoHtml).not.toContain('href="/cities/lisbon/"');
+
+  const tokyoNewYorkHtml = renderRoute('/compare-cities/tokyo-vs-new-york/').html;
+  expect(tokyoNewYorkHtml).toContain('href="/cities/tokyo/"');
+  expect(tokyoNewYorkHtml).toContain('href="/cities/new-york/"');
 });

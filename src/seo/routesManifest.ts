@@ -42,6 +42,16 @@ export const SITE_NAME = 'MapYourStars';
 export const SITE_LASTMOD = '2026-04-15';
 const GUIDE_MODIFIED = '2026-12-29';
 const METHOD_MODIFIED = '2026-12-30';
+const SEO_REFRESH_LASTMOD = '2027-01-02';
+const REFRESHED_PLANETS = new Set<Planet>([
+  'Sun',
+  'Mercury',
+  'Venus',
+  'Jupiter',
+  'Saturn',
+  'Pluto',
+  'Chiron',
+]);
 const METHOD_DESCRIPTION =
   'Follow a birth time through VSOP87 planetary calculations, sidereal time and spherical distance, then see where symbolic city scores begin.';
 
@@ -788,14 +798,14 @@ const PLANET_SEO_COPY: Record<
       'Explore Moon MC, IC, ASC and DSC lines in astrocartography through themes of home and belonging, a distance table and real chart examples.',
   },
   Mercury: {
-    title: 'Mercury Line in Astrocartography: Voice, Ideas & Angles',
+    title: 'Mercury Line in Astrocartography: MC, IC, ASC & DSC',
     description:
-      'Understand Mercury MC, IC, ASC, and DSC lines for writing, business, learning, and nomad life—complete with orb decay weights, Rodden AA calculation, and FAQs.',
+      'Read your Mercury MC, IC, ASC & DSC lines for writing, career, study and nomad life. Compare 0–350 km orbs on a free 3D globe. For reflection only.',
   },
   Venus: {
-    title: 'Venus Line in Astrocartography: Love, Beauty & Abundance',
+    title: 'Venus Line in Astrocartography: Love, Beauty & Angles',
     description:
-      'Deep guide to Venus MC, IC, ASC, and DSC lines in astrocartography—magnetism, romantic horizons, creative ease, 0–350 km orb curve, and when to visit vs. relocate.',
+      'Explore Venus MC, IC, ASC & DSC lines for love, art and ease. Check 0–350 km orb decay, visit vs. relocate notes and a free 3D globe. For reflection only.',
   },
   Mars: {
     title: 'Mars Line in Astrocartography: Drive, Ambition & Friction',
@@ -803,9 +813,9 @@ const PLANET_SEO_COPY: Record<
       'Honest astrocartography guide to Mars MC, IC, ASC, and DSC lines—high-voltage momentum, crucible caution boundaries, orb distance decay, and pacing strategies.',
   },
   Jupiter: {
-    title: 'Jupiter Line in Astrocartography: Luck, Wealth & Expansion',
+    title: 'Jupiter Line in Astrocartography: AC, MC, IC & DC Guide',
     description:
-      'Complete Jupiter line guide for MC, IC, ASC, and DSC angles—abundance corridors, international reach, raised-cosine orb attenuation, Rodden AA examples, and 3D map.',
+      'Trace Jupiter ASC (AC), MC, IC & DSC lines for growth and travel. Check 0–350 km orb weights, city distances and our free 3D globe. For reflection only.',
   },
   Saturn: {
     title: 'Saturn Line in Astrocartography: Mastery, Limits & Roots',
@@ -828,9 +838,9 @@ const PLANET_SEO_COPY: Record<
       'Unflinching astrocartography guide to Pluto MC, IC, ASC, and DSC lines—deep transformation, crucible scoring, 0–350 km orb weights, Rodden AA distances, and FAQs.',
   },
   Chiron: {
-    title: 'Chiron Line in Astrocartography: Honest Repair & Wisdom',
+    title: 'Chiron Line in Astrocartography: Healing & Wisdom Guide',
     description:
-      'Deterministic Chiron MC, IC, ASC, and DSC astrocartography guide powered by J2000 Keplerian orbits—emotional healing, mentoring authority, orb weights, and FAQs.',
+      'Explore Chiron MC, IC, ASC & DSC lines calculated locally from J2000 orbits—themes of repair, mentoring, 0–350 km orbs and FAQs. For reflection only.',
   },
   NorthNode: {
     title: 'North Node Line in Astrocartography: Calling & Trajectory',
@@ -873,9 +883,9 @@ const TOOL_SEO_COPY: Record<
     breadcrumbLabel: 'Compare Two Cities',
   },
   'best-places-to-live-astrology': {
-    title: 'Best Places to Live by Astrology: 291-City Relocation Atlas',
+    title: 'Best Places to Live by Astrology: Free 291-City Map',
     description:
-      'Compare 291 cities across Career, Love, Wealth, Peace and Nomad scores using 48 planetary lines, lifestyle filters and a ±15-minute birth-time check.',
+      'Where should you live? Compare 291 cities free on a 3D astrocartography map across Career, Love & Peace, with ±15m checks. For reflection only.',
     breadcrumbLabel: 'Best Places to Live Astrology',
   },
 };
@@ -1037,11 +1047,11 @@ const SCENARIO_GUIDE_ROUTES: RouteMeta[] = SCENARIO_ROUTES.map(guide => {
 
 const ANGLE_GUIDE_ROUTES: RouteMeta[] = ANGLE_ROUTES.map(guide => {
   const { path, planet, angle } = guide;
-  const { headline, description } = ANGLE_GUIDES[path];
-  const lastmod = '2027-01-01';
+  const { headline, seoTitle, description } = ANGLE_GUIDES[path];
+  const lastmod = SEO_REFRESH_LASTMOD;
   return {
     path, kind: 'angle-guide', angleGuide: guide, planet,
-    title: `${headline} | Astrocartography | MapYourStars`,
+    title: seoTitle ?? `${headline} | MapYourStars`,
     description, canonical: pageUrl(path), ogType: 'article',
     changefreq: 'monthly', priority: '0.7', lastmod,
     jsonLd: [
@@ -1063,6 +1073,7 @@ const PLANET_ROUTES: RouteMeta[] = (
   const path = `/lines/${slug}`;
   const seo = PLANET_SEO_COPY[planet];
   const label = PLANET_COLORS[planet].label;
+  const lastmod = REFRESHED_PLANETS.has(planet) ? SEO_REFRESH_LASTMOD : SITE_LASTMOD;
   return {
     path,
     kind: 'planet-line',
@@ -1072,7 +1083,7 @@ const PLANET_ROUTES: RouteMeta[] = (
     ogType: 'article',
     changefreq: 'monthly',
     priority: '0.85',
-    lastmod: SITE_LASTMOD,
+    lastmod,
     planet,
     planetSlug: slug,
     jsonLd: [
@@ -1085,6 +1096,7 @@ const PLANET_ROUTES: RouteMeta[] = (
         `The ${label} Line in Astrocartography: MC, IC, ASC & DSC Guide`,
         seo.description,
         path,
+        lastmod,
       ),
       buildFaqSchema(PLANET_FAQS[planet]),
     ],
@@ -1094,6 +1106,10 @@ const PLANET_ROUTES: RouteMeta[] = (
 const TOOL_ROUTES: RouteMeta[] = TOOL_SLUGS.map((toolSlug) => {
   const path = `/${toolSlug}`;
   const seo = TOOL_SEO_COPY[toolSlug];
+  const lastmod =
+    toolSlug === 'compare-cities' || toolSlug === 'best-places-to-live-astrology'
+      ? SEO_REFRESH_LASTMOD
+      : SITE_LASTMOD;
   return {
     path,
     kind: 'tool-landing',
@@ -1103,7 +1119,7 @@ const TOOL_ROUTES: RouteMeta[] = TOOL_SLUGS.map((toolSlug) => {
     ogType: 'website',
     changefreq: 'monthly',
     priority: '0.9',
-    lastmod: toolSlug === 'compare-cities' ? '2026-12-30' : SITE_LASTMOD,
+    lastmod,
     toolSlug,
     jsonLd: [
       buildBreadcrumb([
@@ -1138,7 +1154,7 @@ const CITY_PAIR_ROUTES: RouteMeta[] = CITY_PAIRS.map((pair) => ({
   ogType: 'website',
   changefreq: 'monthly',
   priority: '0.85',
-  lastmod: '2026-12-30',
+  lastmod: SEO_REFRESH_LASTMOD,
   cityPairSlug: pair.slug,
   jsonLd: [
     buildBreadcrumb([
@@ -1153,7 +1169,7 @@ const CITY_PAIR_ROUTES: RouteMeta[] = CITY_PAIRS.map((pair) => ({
       url: pageUrl(pair.path),
       description: pair.description,
       inLanguage: 'en',
-      dateModified: '2026-12-30',
+      dateModified: SEO_REFRESH_LASTMOD,
       isPartOf: {
         '@type': 'WebSite',
         name: SITE_NAME,

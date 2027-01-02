@@ -355,6 +355,14 @@ const ORB_BAND_DESCRIPTIONS: Record<number, { zone: string; experience: string }
   },
 };
 
+const ANGLE_GUIDE_ANCHORS: Partial<Record<`${Planet}-${Angle}`, string>> = {
+  'Jupiter-ASC': 'Read the Jupiter ASC (AC) rising line guide →',
+  'Venus-DSC': 'Read the Venus DSC (DC) setting line guide →',
+  'Sun-MC': 'Read the Sun MC (Midheaven) meridian guide →',
+  'Saturn-IC': 'Read the Saturn IC (Imum Coeli) lower meridian guide →',
+  'Pluto-MC': 'Read the Pluto MC (Midheaven) meridian guide →',
+};
+
 const PLANET_PAGE_CSS = `
   .mys-planet-hero-bar {
     display: flex;
@@ -391,6 +399,32 @@ const PLANET_PAGE_CSS = `
     border-bottom: 1px solid var(--ed-rule-faint);
     padding-bottom: 12px;
     margin-bottom: 14px;
+  }
+
+  .mys-angle-card__guide-link {
+    margin: -4px 0 14px;
+    font-size: 0.94rem;
+  }
+
+  .mys-angle-card__guide-link a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--ed-accent);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--ed-rule-strong);
+    text-underline-offset: 4px;
+    transition: color 0.16s ease, text-decoration-color 0.16s ease;
+  }
+
+  .mys-angle-card__guide-link a:hover {
+    text-decoration-color: var(--ed-accent);
+  }
+
+  .mys-angle-card__guide-link a:focus-visible {
+    outline: 2px solid var(--ed-accent);
+    outline-offset: 3px;
   }
 
   .mys-matrix-grid {
@@ -717,6 +751,9 @@ export function PlanetLineGuidePage(props: PlanetLineGuidePageProps = {}) {
             {ANGLE_ORDER.map((angle) => {
               const interp = LINE_INTERPRETATIONS[`${planet}-${angle}`];
               const style = ANGLE_STYLES[angle];
+              const angleGuide = ANGLE_ROUTES.find(
+                (item) => item.planet === planet && item.angle === angle,
+              );
               return (
                 <div key={angle} className="mys-angle-card">
                   <div className="mys-angle-card__head">
@@ -748,6 +785,14 @@ export function PlanetLineGuidePage(props: PlanetLineGuidePageProps = {}) {
                   <p className="mys-mono-muted" style={{ fontSize: '0.92rem' }}>
                     <strong>Spatial geometry:</strong> {profile.angleGeometryNote[angle]}
                   </p>
+                  {angleGuide && (
+                    <p className="mys-angle-card__guide-link">
+                      <a href={`${angleGuide.path}/`}>
+                        {ANGLE_GUIDE_ANCHORS[`${planet}-${angle}`] ??
+                          `Read the ${palette.label} ${angle} guide →`}
+                      </a>
+                    </p>
+                  )}
 
                   <ul className="mys-mono-list" style={{ marginBottom: '14px' }}>
                     <li>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, Compass, Lock, Sparkles } from 'lucide-react';
 import { BirthplaceSearch, type SelectedBirthplace } from '../components/BirthplaceSearch';
+import { CITY_GUIDES } from '../data/cityGuides';
 import { CITY_PAIRS, getCityPairFromSearch, type CityPairSlug } from '../data/cityPairs';
 import rawCities from '../data/relocationCities.json';
 import { formatUtcOffset, type CityLocation, type TimezoneResolution } from '../engine';
@@ -419,6 +420,22 @@ export default function CompareCitiesPage({
             </div>
           ))}
         </div>
+      </section>
+      <section className="cc-city-guides" aria-labelledby="cc-city-guides-heading">
+        <div className="cc-city-guides__head">
+          <h2 id="cc-city-guides-heading">Explore 10 city relocation guides</h2>
+          <p>Check three planetary lines in a sample UTC window and everyday travel tradeoffs before comparing two destinations.</p>
+        </div>
+        <ul className="cc-city-guides__list">
+          {CITY_GUIDES.map(({ city, path }) => (
+            <li key={path}>
+              <a className="cc-city-guide-link" href={`${path}/`}>
+                <span className="cc-city-guide-link__name">{city.name}</span>
+                <span className="cc-city-guide-link__country">{city.country}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
       </section>
       <section className="cc-offer">
         <div>

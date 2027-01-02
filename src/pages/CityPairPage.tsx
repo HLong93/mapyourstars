@@ -1,4 +1,5 @@
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { CITY_GUIDES, type CityGuide } from '../data/cityGuides';
 import {
   HERO_FIRST_ANSWER,
   REFERENCE_CLOCK_UTC,
@@ -400,6 +401,9 @@ export function CityPairPage({
   }
   const otherPair = getCityPair(pair.otherSlug)!;
   const { cityA, cityB } = resolvePairCities(pair);
+  const matchedCityGuides = [cityA, cityB]
+    .map((city) => CITY_GUIDES.find((guide) => guide.city.id === city.id))
+    .filter((guide): guide is CityGuide => Boolean(guide));
 
   const liveOffer = usePersonalOffer();
   const offer = offerOverride ?? liveOffer;
@@ -617,6 +621,11 @@ export function CityPairPage({
             <h3>Continue exploring</h3>
             <div className="cp-tail-links">
               <a href={`${otherPair.path}/`}>{otherPair.h1}</a>
+              {matchedCityGuides.map(({ city, path }) => (
+                <a key={path} href={`${path}/`}>
+                  {city.name} relocation guide
+                </a>
+              ))}
               <a href="/methodology/">Methodology</a>
               <a href="/lines/">All 48 planetary lines</a>
               <a href={`/compare-cities/?pair=${pair.slug}`}>Compare {pair.breadcrumbLabel} free</a>
