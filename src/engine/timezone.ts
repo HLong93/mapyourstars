@@ -1,4 +1,4 @@
-import type { TimezoneResolution } from './types';
+import type { LocalTimeInZone, TimezoneResolution } from './types';
 
 interface WallClockParts {
   year: number;
@@ -153,6 +153,101 @@ export function isValidTimeZone(timeZone: string): boolean {
   } catch {
     return false;
   }
+}
+
+const MS_PER_DAY = 86_400_000;
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function pad4(n: number): string {
+  return String(n).padStart(4, '0');
+}
+
+/**
+ * Formats an exact UTC instant into a destination's local wall-clock calendar date
+ * (YYYY-MM-DD), 24-hour time (HH:mm), active UTC offset (respecting DST/STD rules),
+ * and explicit calendar-day shift relative to the UTC date.
+ *
+ * Strictly independent of the host/device timezone. When `timeZone` is missing or
+ * invalid, returns UTC-only fields with `hasValidTimeZone: false` instead of falling
+ * back to the user's device timezone.
+ */
+export function formatUtcInTimeZone(
+  utcInstant: Date,
+  timeZone?: string | null,
+): LocalTimeInZone {
+  const utcMs = utcInstant.getTime();
+  if (Number.isNaN(utcMs)) {
+    throw new Error('Invalid UTC Date provided to formatUtcInTimeZone.');
+  }
+
+  const utcY = utcInstant.getUTCFullYear();
+  const utcMo = utcInstant.getUTCMonth() + 1;
+  const utcD = utcInstant.getUTCDate();
+  const utcH = utcInstant.getUTCHours();
+  const utcMin = utcInstant.getUTCMinutes();
+
+  const utcDate = `${pad4(utcY)}-${pad2(utcMo)}-${pad2(utcD)}`;
+  const utcTime = `${pad2(utcH)}:${pad2(utcMin)}`;
+  const utcDateTime = `${utcDate} ${utcTime} UTC`;
+
+  const trimmedTz = typeof timeZone === 'string' ? timeZone.trim() : '';
+  if (!trimmedTz || !isValidTimeZone(trimmedTz)) {
+    return {
+      hasValidTimeZone: false,
+      timeZone: null,
+      utcDate,
+      utcTime,
+      utcDateTime,
+      localDate: null,
+      localTime: null,
+      localDateTime: null,
+      offsetMinutes: null,
+      offsetLabel: null,
+      dayOffsetFromUtc: null,
+      dayShiftLabel: null,
+    };
+  }
+
+  const wall = getWallClockParts(utcInstant, trimmedTz);
+  const localDate = `${pad4(wall.year)}-${pad2(wall.month)}-${pad2(wall.day)}`;
+  const localTime = `${pad2(wall.hour)}:${pad2(wall.minute)}`;
+  const localDateTime = `${localDate} ${localTime}`;
+
+  const offsetMinutes = Math.round(getOffsetMs(utcMs, trimmedTz) / 60_000);
+  const offsetLabel = formatUtcOffset(offsetMinutes);
+
+  const utcDayNum = Math.floor(Date.UTC(utcY, utcMo - 1, utcD) / MS_PER_DAY);
+  const localDayNum = Math.floor(Date.UTC(wall.year, wall.month - 1, wall.day) / MS_PER_DAY);
+  const dayOffsetFromUtc = localDayNum - utcDayNum;
+
+  let dayShiftLabel: string;
+  if (dayOffsetFromUtc === 0) {
+    dayShiftLabel = 'Same UTC day';
+  } else if (dayOffsetFromUtc === -1) {
+    dayShiftLabel = 'Day before UTC (-1d)';
+  } else if (dayOffsetFromUtc === 1) {
+    dayShiftLabel = 'Next day vs UTC (+1d)';
+  } else {
+    dayShiftLabel = `${dayOffsetFromUtc > 0 ? `+${dayOffsetFromUtc}d` : `${dayOffsetFromUtc}d`} vs UTC`;
+  }
+
+  return {
+    hasValidTimeZone: true,
+    timeZone: trimmedTz,
+    utcDate,
+    utcTime,
+    utcDateTime,
+    localDate,
+    localTime,
+    localDateTime,
+    offsetMinutes,
+    offsetLabel,
+    dayOffsetFromUtc,
+    dayShiftLabel,
+  };
 }
 
 /**
