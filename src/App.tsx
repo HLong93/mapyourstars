@@ -163,6 +163,7 @@ const DigitalNomadsPage = lazy(() => import('./pages/ReadingPages').then(m => ({
 const SampleReportPage = lazy(() => import('./pages/SampleReportPage'));
 const MethodologyPage = lazy(() => import('./pages/MethodologyPage'));
 const AstroComparisonPage = lazy(() => import('./pages/AstroComparisonPage'));
+const AstroSeekComparisonPage = lazy(() => import('./pages/AstroSeekComparisonPage'));
 const LinesHubPage = lazy(() => import('./pages/LinesHubPage'));
 const PlanetLineGuidePage = lazy(() => import('./pages/PlanetLineGuidePage'));
 const CityGuidePage = lazy(() => import('./pages/CityGuidePage'));
@@ -2529,6 +2530,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
               />
             )}
             {route === '/vs-astro-com' && <AstroComparisonPage theme={theme} />}
+            {route === '/vs-astro-seek' && <AstroSeekComparisonPage theme={theme} />}
             {route === '/methodology' && (
               <MethodologyPage
                 onLaunchMap={() => {

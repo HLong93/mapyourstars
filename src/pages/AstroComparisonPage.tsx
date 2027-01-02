@@ -523,6 +523,7 @@ export default function AstroComparisonPage({ theme = 'nocturne' }: SeoPageProps
       <footer className="mys-mono-footer">
         <span>© {new Date().getFullYear()} MapYourStars · Independent comparison</span>
         <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap' }}>
+          <a href="/vs-astro-seek/">MapYourStars vs Astro-Seek</a>
           <a href="/lines/">Planetary lines</a>
           <a href="/how-to-read-astrocartography-map/">Reading guide</a>
           <a href="/methodology/">Methodology</a>

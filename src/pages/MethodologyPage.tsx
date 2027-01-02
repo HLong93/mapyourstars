@@ -457,6 +457,8 @@ export function MethodologyPage(props: SeoPageProps = {}) {
           onClick={e => handleEditorialRoute('/how-to-read-astrocartography-map', props, e)}>Reading guide</a>
         <a href="/vs-astro-com/"
           onClick={e => handleEditorialRoute('/vs-astro-com', props, e)}>MapYourStars vs Astro.com</a>
+        <a href="/vs-astro-seek/"
+          onClick={e => handleEditorialRoute('/vs-astro-seek', props, e)}>MapYourStars vs Astro-Seek</a>
         <a href="/terms/">Terms &amp; refunds</a>
         <a href="/privacy/">Privacy</a>
         <a href="mailto:hello@mapyourstars.com">Support</a>

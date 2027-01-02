@@ -26,3 +26,18 @@ describe('Astro.com comparison', () => {
     expect(orbWeight(350)).toBe(0);
   });
 });
+
+describe('Astro-Seek comparison', () => {
+  it('renders a canonical reflection-safe article with 5 synced FAQs and city comparison links', () => {
+    const { html, meta } = renderRoute('/vs-astro-seek/');
+    expect(getRouteMeta('/vs-astro-seek?utm_source=test#comparison-faq')).toBe(meta);
+    expect(meta.canonical).toBe('https://mapyourstars.com/vs-astro-seek/');
+    expect(meta.description.length).toBeLessThanOrEqual(165);
+    expect(meta.description).toMatch(/for reflection only/i);
+    expect(html).toContain('for reflection only');
+    expect(html).toContain('not affiliated with, sponsored by, or endorsed by Astro-Seek');
+    expect(html).toContain('href="/compare-cities/"');
+    expect(html).toContain('$19');
+    expect(renderRoute('/methodology/').html).toContain('href="/vs-astro-seek/"');
+  });
+});
