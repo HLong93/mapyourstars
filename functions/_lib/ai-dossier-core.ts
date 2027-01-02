@@ -1,5 +1,6 @@
 import {
   ALLOWED_DOSSIER_CITIES,
+  ALLOWED_DOSSIER_CLIMATES,
   ALLOWED_DOSSIER_COUNTRIES,
 } from './ai-dossier-atlas';
 
@@ -267,6 +268,12 @@ const URL_OR_HANDLE_RE = /https?:\/\/|www\.|(?:^|\s)@[a-z0-9_]{2,}/i;
 const PII_LABEL_RE =
   /\b(?:born|dob|birthdate|birth\s*date|birth\s*time|birthplace|my\s+name|full\s+name|call\s+me|phone|mobile|cell|tel|whatsapp|telegram|ssn|passport|street|avenue|blvd|apt|zip\s*code|mr\.|mrs\.|ms\.|dr\.)\b/i;
 
+const OUTPUT_TIME_LEAK_RE =
+  /\b(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?\s*(?:am|pm|utc|gmt)?\b|\b(?:0?[1-9]|1[0-2])\s*(?:am|pm)\s*(?:utc|gmt)\b/i;
+
+const OUTPUT_PII_LABEL_RE =
+  /\b(?:dob|birthdate|birth\s*date|birth\s*time|birthplace|my\s+name|full\s+name|call\s+me|phone\s*(?:number|#|:)|whatsapp|telegram|ssn|passport|zip\s*code)\b/i;
+
 const PLACE_NAME_RE = /^[\p{L}][\p{L}\s'.\-&,()]{1,59}$/u;
 
 const CORRIDOR_REGION =
@@ -275,10 +282,6 @@ const CORRIDOR_REGION =
 const CORRIDOR_ALLOWLIST_RE = new RegExp(
   `^${CORRIDOR_REGION}(?:\\s*[–-]\\s*${CORRIDOR_REGION})?(?:\\s+(?:Corridor|Arc|Meridian|Meridian Corridor))?(?:\\s*\\((?:0°|180°|[1-9]\\d?°[EW]|1[0-7]\\d°[EW])\\))?$`,
 );
-
-const CLIMATE_CHAR_RE = /^[A-Za-z ,\-/&]{3,64}$/;
-const CLIMATE_KEYWORD_RE =
-  /\b(?:mild|warm|warmth|cool|dry|humid|temperate|tropical|alpine|coastal|coast|mediterranean|desert|oceanic|nordic|seasons|seasonal|winter|winters|summer|summers|monsoon|breezy|sunny|sun|crisp|brisk|rain|snow|wind|winds|windswept|island|continental|subtropical|arid|highland|marine|equatorial|chilly|fog|light|atlantic|pacific|adriatic|north sea|fresh|pleasant)\b/i;
 
 const MONTH_LABEL_RE = /^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+20[2-3]\d$/;
 const TARGET_LABEL_RE =
@@ -348,6 +351,19 @@ function hasPiiLeak(text: string): boolean {
   );
 }
 
+function hasOutputPiiLeak(text: string): boolean {
+  return (
+    DATE_LEAK_RE.test(text) ||
+    OUTPUT_TIME_LEAK_RE.test(text) ||
+    EMAIL_LEAK_RE.test(text) ||
+    hasPhoneLeak(text) ||
+    SSN_OR_ID_RE.test(text) ||
+    COORD_LEAK_RE.test(text) ||
+    URL_OR_HANDLE_RE.test(text) ||
+    OUTPUT_PII_LABEL_RE.test(text)
+  );
+}
+
 function normalizeWhitespace(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value
@@ -405,7 +421,7 @@ function cleanClimate(value: unknown): string | undefined {
   const trimmed = normalizeWhitespace(value);
   if (!trimmed || trimmed.length > 64) return undefined;
   if (/\d/.test(trimmed) || hasPiiLeak(trimmed)) return undefined;
-  if (!CLIMATE_CHAR_RE.test(trimmed) || !CLIMATE_KEYWORD_RE.test(trimmed)) return undefined;
+  if (!ALLOWED_DOSSIER_CLIMATES.has(foldPlaceKey(trimmed))) return undefined;
   return trimmed;
 }
 
@@ -1136,7 +1152,7 @@ function cleanNarrativeField(value: unknown, maxLen: number): string | null {
   if (typeof value !== 'string') return null;
   const cleaned = value.replace(/\bNorthNode\b/g, 'North Node').replace(/\s+/g, ' ').trim();
   if (!cleaned) return null;
-  if (hasPiiLeak(cleaned)) return null;
+  if (hasOutputPiiLeak(cleaned)) return null;
   const lower = cleaned.toLowerCase();
   for (const term of BANNED_DOSSIER_TERMS) {
     if (lower.includes(term)) return null;
