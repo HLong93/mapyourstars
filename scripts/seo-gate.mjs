@@ -12,6 +12,7 @@ assert.match(port, /^\d{1,5}$/);
 const preview = `http://127.0.0.1:${port}`;
 const comparison = '/vs-astro-com/';
 const anglesExplained = '/astrocartography-angles-explained/';
+const honeymoonGuide = '/honeymoon-astrocartography/';
 const cityGuides = new Map(['new-york', 'london', 'tokyo', 'los-angeles', 'paris', 'miami', 'singapore', 'sydney', 'barcelona', 'dubai'].map(id => [`/cities/${id}/`, id]));
 const scenarios = new Map([
   ['/astrocartography-for-career/', 'Sun&angle=MC'],
@@ -36,7 +37,7 @@ const required = [
   ...['sun', 'moon', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune',
     'pluto', 'chiron', 'north-node'].map(name => `/lines/${name}-line/`),
   ...['taylor-swift', 'albert-einstein', 'princess-diana', 'frida-kahlo'].map(name => `/celebrities/${name}/`),
-  comparison, anglesExplained, ...cityGuides.keys(), ...angleGuides.keys(), ...scenarios.keys(),
+  comparison, anglesExplained, honeymoonGuide, ...cityGuides.keys(), ...angleGuides.keys(), ...scenarios.keys(),
 ];
 
 async function get(path, status, type) {
@@ -237,6 +238,20 @@ function checkPage(html, path, paths) {
     assert.ok(find(main, 'a', 'href', '/?planet=Sun&angle=MC').length >= 1, 'missing Sun MC 3D link');
     assert.ok(find(main, 'a', 'href', '/?mode=ai-dossier').length >= 1, 'missing AI dossier link');
   }
+  if (path === honeymoonGuide) {
+    assert.equal(schemas.get('Article')?.headline, h1);
+    assert.equal(schemas.get('BreadcrumbList')?.itemListElement.at(-1).item, site + path);
+    const faqs = schemas.get('FAQPage')?.mainEntity;
+    assert.equal(faqs?.length, 6, 'expected six FAQs on honeymoon guide');
+    const copy = text(main);
+    assert.ok(faqs.every(q => copy.includes(q.name) && copy.includes(q.acceptedAnswer.text)), 'hidden FAQ on honeymoon guide');
+    assert.ok(find(main, 'a', 'href', '/?tab=together').length >= 1, 'missing couples 3D globe link');
+    assert.ok(find(main, 'a', 'href', '/?planet=Venus&angle=DSC').length >= 1, 'missing Venus DSC 3D link');
+    assert.ok(find(main, 'a', 'href', '/?mode=ai-dossier').length >= 1, 'missing AI dossier link');
+    assert.ok(find(main, 'a', 'href', '/sample-report/#personal').length >= 1, 'missing $19 sample monograph link');
+    assert.ok(find(main, 'form').length >= 1, 'missing first-party email capture form');
+    assert.match(copy, /\$19\s+one-time/i, 'missing real $19 one-time pricing anchor');
+  }
   if (path === comparison) {
     assert.equal(schemas.get('Article')?.headline, h1);
     const faqs = schemas.get('FAQPage')?.mainEntity;
@@ -269,7 +284,7 @@ async function run() {
   const links = [...llms.matchAll(/\]\(([^)]+)\)/g)].map(m => m[1]);
   const policies = ['/terms/', '/privacy/'];
   const allowed = new Set([...paths, ...policies].map(path => site + path));
-  for (const path of ['/', comparison, anglesExplained, '/methodology/', '/sample-report/', ...policies, ...cityGuides.keys(), ...angleGuides.keys(), ...scenarios.keys()]) {
+  for (const path of ['/', comparison, anglesExplained, honeymoonGuide, '/methodology/', '/sample-report/', ...policies, ...cityGuides.keys(), ...angleGuides.keys(), ...scenarios.keys()]) {
     assert.ok(links.includes(site + path), `llms.txt missing ${path}`);
   }
   for (const link of links) assert.ok(allowed.has(link), 'non-canonical llms.txt link');

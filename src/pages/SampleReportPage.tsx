@@ -52,7 +52,12 @@ import '../styles/monograph.css';
 
 const ALL_CITIES = rawCities as CityLocation[];
 
-const SAMPLE_HASH_TARGETS = new Set(['#personal', '#lisbon-vs-tokyo', '#tokyo-vs-new-york']);
+export const SAMPLE_HASH_TARGETS = new Set([
+  '#personal',
+  '#lisbon-vs-tokyo',
+  '#tokyo-vs-new-york',
+  '#sample-ai-dossier-title',
+]);
 
 function formatCoord(lat: number, lon: number): string {
   return `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
@@ -1060,6 +1065,7 @@ export function SampleReportPage(props: SampleReportPageProps) {
               Reading Guide
             </a>
             <a href="/astrocartography-angles-explained/">Angles Explained</a>
+            <a href="/honeymoon-astrocartography/">Honeymoon Guide</a>
             <a href="/methodology/" onClick={(e) => handleEditorialRoute('/methodology', props, e)}>
               Methodology
             </a>

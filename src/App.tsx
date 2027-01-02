@@ -155,6 +155,9 @@ const BirthdayMapPanel = lazy(() => import('./components/BirthdayMapPanel'));
 const GroupTripModal = lazy(() => import('./components/GroupTripModal'));
 const HowToReadPage = lazy(() => import('./pages/HowToReadPage'));
 const AnglesExplainedPage = lazy(() => import('./pages/AnglesExplainedPage'));
+const HoneymoonAstrocartographyPage = lazy(
+  () => import('./pages/HoneymoonAstrocartographyPage'),
+);
 const HelpPage = lazy(() => import('./pages/ReadingPages').then(m => ({ default: m.HelpPage })));
 const DigitalNomadsPage = lazy(() => import('./pages/ReadingPages').then(m => ({ default: m.DigitalNomadsPage })));
 const SampleReportPage = lazy(() => import('./pages/SampleReportPage'));
@@ -688,16 +691,19 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
     const tabParam = params.get('tab');
 
     let shouldEnterStudio = false;
-    const destination = CITY_GUIDE_ROUTES.find(g => g.id === params.get('city'));
-    if (destination) {
+    const rawCityParam = params.get('city')?.trim().toLowerCase() ?? '';
+    const cityParam = /^[a-z0-9-]+$/.test(rawCityParam) ? rawCityParam : null;
+    if (cityParam) {
       const applyCity = (cities: CityLocation[]) => {
-        const city = cities.find(c => c.id === destination.id);
+        const city = cities.find(c => c.id === cityParam);
         if (!city) return;
         setProjection('globe');
         setActivePlaceCity(city);
         setClickedPin(null);
         setDossierOpen(false);
         setFocusCommand({ nonce: Date.now(), kind: 'point', lat: city.lat, lon: city.lon, zoom: 4.1 });
+        setAtlasMode('studio');
+        setArrivalMounted(false);
       };
       if (cachedRelocationCities) {
         applyCity(cachedRelocationCities);
@@ -707,7 +713,9 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
           applyCity(cities);
         });
       }
-      shouldEnterStudio = true;
+      if (CITY_GUIDE_ROUTES.some(g => g.id === cityParam)) {
+        shouldEnterStudio = true;
+      }
     }
 
     if (presetParam) {
@@ -786,7 +794,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
       const next = parseRoute(window.location.pathname);
       if (next) setRoute(next);
       const params = new URLSearchParams(window.location.search);
-      if (next === '/' && (params.has('planet') || params.has('city') || params.has('mode'))) {
+      if (next === '/' && (params.has('planet') || params.has('city') || params.has('mode') || params.has('tab'))) {
         applyQueryParams(window.location.search);
       }
     };
@@ -2502,6 +2510,9 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
             )}
             {route === '/astrocartography-angles-explained' && (
               <AnglesExplainedPage theme={theme} />
+            )}
+            {route === '/honeymoon-astrocartography' && (
+              <HoneymoonAstrocartographyPage theme={theme} />
             )}
             {route === '/sample-report' && (
               <SampleReportPage

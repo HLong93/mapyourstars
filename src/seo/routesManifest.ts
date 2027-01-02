@@ -13,6 +13,14 @@ import {
   ANGLES_EXPLAINED_PATH,
   ANGLES_EXPLAINED_TITLE,
 } from '../data/anglesExplained';
+import {
+  HONEYMOON_DESCRIPTION,
+  HONEYMOON_FAQS,
+  HONEYMOON_HEADLINE,
+  HONEYMOON_LASTMOD,
+  HONEYMOON_PATH,
+  HONEYMOON_TITLE,
+} from '../data/honeymoonGuide';
 import { CELEBRITY_PRESETS } from '../data/celebrityPresets';
 import { CITY_PAIRS, type CityPairSlug } from '../data/cityPairs';
 import { PLANET_COLORS } from '../data/interpretations';
@@ -69,6 +77,7 @@ export type RouteKind =
   | 'celebrity-story'
   | 'how-to-read'
   | 'angles-explained'
+  | 'honeymoon-guide'
   | 'comparison'
   | 'sample-report'
   | 'methodology'
@@ -1284,6 +1293,31 @@ const EVERGREEN_ROUTES: RouteMeta[] = [
         ANGLES_EXPLAINED_LASTMOD,
       ),
       buildFaqSchema(ANGLES_EXPLAINED_FAQS),
+    ],
+  },
+  {
+    path: HONEYMOON_PATH,
+    kind: 'honeymoon-guide',
+    title: HONEYMOON_TITLE,
+    description: HONEYMOON_DESCRIPTION,
+    canonical: pageUrl(HONEYMOON_PATH),
+    ogType: 'article',
+    changefreq: 'monthly',
+    priority: '0.85',
+    lastmod: HONEYMOON_LASTMOD,
+    jsonLd: [
+      buildBreadcrumb([
+        { name: 'Home', path: '/' },
+        { name: 'Planetary lines', path: '/lines/' },
+        { name: 'Honeymoon astrocartography', path: `${HONEYMOON_PATH}/` },
+      ]),
+      buildArticleSchema(
+        HONEYMOON_HEADLINE,
+        HONEYMOON_DESCRIPTION,
+        `${HONEYMOON_PATH}/`,
+        HONEYMOON_LASTMOD,
+      ),
+      buildFaqSchema(HONEYMOON_FAQS),
     ],
   },
   {

@@ -217,7 +217,11 @@ export function AiRelocationDossierPanel({
           </span>
         </div>
 
-        <h2 id={headingId} className="ai-dossier-sheet__title">
+        <h2
+          id={headingId}
+          className="ai-dossier-sheet__title"
+          style={{ scrollMarginTop: '90px' }}
+        >
           {dossier.title}
         </h2>
         <p className="ai-dossier-sheet__subtitle">{dossier.subtitle}</p>
