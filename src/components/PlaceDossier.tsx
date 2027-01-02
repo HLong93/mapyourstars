@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Clock,
   Compass,
   Copy,
   Crosshair,
@@ -40,6 +41,7 @@ import type {
   CityLocation,
   CityScoreResult,
   CoupleCityScoreResult,
+  DeltaMinutes,
   Dimension,
   ParanCrossing,
   PersonalTransitWindow,
@@ -56,7 +58,9 @@ import type {
 import {
   DIMENSIONS,
   buildMysteryTeaser,
+  computePlanetaryLines,
   computeRelocatedChart,
+  computeRelocationVerdict,
   distanceToLineKm,
   findParansForLatitude,
   haversineKm,
@@ -224,6 +228,7 @@ export interface PlaceDossierProps {
   // V5 Optional Upgrades (all optional so existing callers compile unchanged)
   personalTransits?: PersonalTransitWindow[];
   activeRelocatedDiff?: RelocatedDiffResult | null;
+  deltaMinutes?: DeltaMinutes;
   onOpenMonograph?: (chapter?: number) => void;
   onOpenAiDossier?: () => void;
   initialPastCityPrompt?: boolean;
@@ -815,6 +820,7 @@ export const PlaceDossier = memo(function PlaceDossier({
   onOpenSampleReport,
   personalTransits,
   activeRelocatedDiff,
+  deltaMinutes = 0,
   onOpenMonograph,
   onOpenAiDossier,
   initialPastCityPrompt = false,
@@ -1005,6 +1011,9 @@ export const PlaceDossier = memo(function PlaceDossier({
     return getPricingTiers(cfg.priceVariant);
   }, []);
   const personalTier = pricing[0];
+  const couplesTier = pricing[1];
+  const isCouplesContext = activeTab === 'together';
+  const verdictBridgeTier = isCouplesContext ? couplesTier : personalTier;
 
   // Curated dropdown list for Compare tab (identical sorted options for both City A & City B)
   const compareDropdownCities = useMemo(() => {
@@ -1089,6 +1098,39 @@ export const PlaceDossier = memo(function PlaceDossier({
     if (!placeTarget || detailView?.kind !== 'place') return [];
     return findParansForLatitude(placeTarget.city.lat, parans, 1.5).slice(0, 4);
   }, [placeTarget, parans, detailView]);
+
+  const effectiveUtcMs = effectiveUtcDate.getTime();
+  const shiftedLines15m = useMemo(() => {
+    if (detailView?.kind !== 'place') return undefined;
+    return {
+      minus15: computePlanetaryLines(new Date(effectiveUtcMs - 15 * 60_000)),
+      plus15: computePlanetaryLines(new Date(effectiveUtcMs + 15 * 60_000)),
+    };
+  }, [detailView?.kind, effectiveUtcMs]);
+
+  const placeRelocationVerdict = useMemo(() => {
+    if (!placeTarget || detailView?.kind !== 'place') return null;
+    return computeRelocationVerdict({
+      cityScore: placeTarget,
+      effectiveUtcDate,
+      primaryLines,
+      deltaMinutes,
+      cautionCity: activePlaceCaution,
+      relocatedDiff: effectiveRelocatedDiff,
+      placeParans,
+      shiftedLines: shiftedLines15m,
+    });
+  }, [
+    placeTarget,
+    detailView?.kind,
+    effectiveUtcDate,
+    primaryLines,
+    deltaMinutes,
+    activePlaceCaution,
+    effectiveRelocatedDiff,
+    placeParans,
+    shiftedLines15m,
+  ]);
 
   // Prioritize TRUE personal 2026-2027 transits matching this city + personal natal windows
   const placePersonalTransits: PersonalTransitWindow[] = useMemo(() => {
@@ -1695,6 +1737,17 @@ export const PlaceDossier = memo(function PlaceDossier({
           </div>
 
           <div ref={bodyRef} className="dossier-body folio-scroll">
+            {deltaMinutes !== 0 && (
+              <div className="dossier-sensitivity-banner" role="note">
+                <Clock size={12} aria-hidden="true" />
+                <span>
+                  {deltaMinutes === 'unknown'
+                    ? 'Approximate birth-time window active — confirm exact minute on your birth certificate before major moves.'
+                    : `Showing ±${deltaMinutes}m sensitivity band — confirm exact birth minute before major moves.`}
+                </span>
+              </div>
+            )}
+
             {/* =================================================================
                 UNIFIED DETAIL SURFACE A: PLACE STORY
                ================================================================= */}
@@ -1787,6 +1840,99 @@ export const PlaceDossier = memo(function PlaceDossier({
                     </div>
                   </div>
                 </header>
+
+                {/* Relocation Decision Checkup Verdict + Stability Audit + Survival Playbook */}
+                {placeRelocationVerdict && (
+                  <section
+                    className={`place-section verdict-card verdict-card--${placeRelocationVerdict.tone}`}
+                    aria-label="Relocation decision verdict"
+                  >
+                    <div className="verdict-card__eyebrow">Relocation Decision Checkup</div>
+                    <div className="verdict-card__badges">
+                      <span
+                        className={`verdict-badge verdict-badge--${placeRelocationVerdict.tone}`}
+                      >
+                        {placeRelocationVerdict.badgeLabel}
+                      </span>
+                      <span
+                        className={`stability-badge stability-badge--${placeRelocationVerdict.stability.tier}`}
+                      >
+                        <Clock size={11} aria-hidden="true" />
+                        <span>{placeRelocationVerdict.stability.badgeLabel}</span>
+                      </span>
+                    </div>
+                    <p className="verdict-card__summary">{placeRelocationVerdict.summary}</p>
+                    <div className="verdict-playbook">
+                      <div className="verdict-playbook__title">
+                        <span>{placeRelocationVerdict.survivalPlaybook.title}</span>
+                        {placeRelocationVerdict.survivalPlaybook.triggerLineLabel && (
+                          <span className="verdict-playbook__line mono">
+                            {placeRelocationVerdict.survivalPlaybook.triggerLineLabel}
+                          </span>
+                        )}
+                      </div>
+                      <p className="verdict-playbook__action">
+                        {placeRelocationVerdict.survivalPlaybook.action}
+                      </p>
+                    </div>
+                    <p className="verdict-card__stability-note">
+                      {placeRelocationVerdict.stability.detailNote}
+                    </p>
+                    {placeRelocationVerdict.contextSignals.length > 0 && (
+                      <div className="verdict-signals mono">
+                        {placeRelocationVerdict.contextSignals.map((sig) => (
+                          <span key={sig} className="verdict-signals__chip">
+                            {sig}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {/* Natural Monograph Conversion Bridge (non-blocking, transparent one-time pricing) */}
+                {placeRelocationVerdict && !isUnlocked && (
+                  <section
+                    className="place-section verdict-bridge-card"
+                    aria-label="Unlock full monograph edition"
+                  >
+                    <div className="verdict-bridge-card__eyebrow">
+                      {placeRelocationVerdict.stability.tier === 'time-sensitive'
+                        ? `Audit ${placeTarget.city.name} before committing`
+                        : placeRelocationVerdict.tier === 'thrive-base'
+                          ? `See all 20 cities like ${placeTarget.city.name}`
+                          : `Plan your ${placeTarget.city.name} pacing & timing`}
+                    </div>
+                    <h3 className="verdict-bridge-card__title">
+                      {isCouplesContext
+                        ? `Unlock the ${verdictBridgeTier.priceDisplay} Couples Edition`
+                        : `Unlock the ${verdictBridgeTier.priceDisplay} Personal Celestial Monograph`}
+                    </h3>
+                    <ul className="verdict-bridge-card__list">
+                      <li>Full ±15m Birth-Time Stability Audit Table</li>
+                      <li>All 20 Ranked Sanctuaries</li>
+                      <li>Top 10 Crucible Avoidance Map</li>
+                      <li>2026–2027 Month-by-Month Timing Calendar</li>
+                    </ul>
+                    <button
+                      type="button"
+                      className="btn btn--brass btn--full"
+                      data-shipsite-cta="place-verdict-monograph"
+                      onClick={onOpenUnlock}
+                    >
+                      <Lock size={13} aria-hidden="true" />
+                      <span>
+                        {isCouplesContext
+                          ? `Unlock Couples Edition (${verdictBridgeTier.priceDisplay})`
+                          : `Unlock Personal Celestial Monograph (${verdictBridgeTier.priceDisplay})`}
+                      </span>
+                    </button>
+                    <p className="verdict-bridge-card__guarantee">
+                      One-time {verdictBridgeTier.priceDisplay} · Never renews · 14-day refund · For reflection only
+                      {!isCouplesContext && ` · Couples Edition ${couplesTier.priceDisplay}`}
+                    </p>
+                  </section>
+                )}
 
                 {/* Shadow & Caution Guidance if this city is an active intensity zone */}
                 {activePlaceCaution && (

@@ -9,7 +9,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { BirthInput } from '../engine/types';
+import type { BirthInput, DeltaMinutes } from '../engine/types';
 import { CELEBRITY_PRESETS } from '../data/celebrityPresets';
 
 import type { ScenarioRoute } from '../data/scenarioRoutes';
@@ -61,6 +61,7 @@ interface TopBarProps {
   onToggleAudio: () => void;
   activeChartLabel: string;
   birthInput: BirthInput;
+  deltaMinutes?: DeltaMinutes;
   editPopoverOpen: boolean;
   onToggleEditPopover: () => void;
 }
@@ -122,6 +123,7 @@ export function TopBar({
   onToggleAudio,
   activeChartLabel,
   birthInput,
+  deltaMinutes = 0,
   editPopoverOpen,
   onToggleEditPopover,
 }: TopBarProps) {
@@ -298,6 +300,14 @@ export function TopBar({
                   </span>
                   <span className="birth-signature__date">{formattedDate}</span>
                 </>
+              )}
+              {deltaMinutes !== 0 && (
+                <span
+                  className="birth-signature__delta mono tabular"
+                  title="Approximate birth-time sensitivity window is active"
+                >
+                  {deltaMinutes === 'unknown' ? 'Approx' : `±${deltaMinutes}m`}
+                </span>
               )}
             </button>
           </>

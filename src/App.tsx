@@ -2039,6 +2039,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
         onToggleAudio={() => setAudioOn(toggleAudio())}
         activeChartLabel={activeChartLabel}
         birthInput={birthInput}
+        deltaMinutes={deltaMinutes}
         editPopoverOpen={editPopoverOpen}
         onToggleEditPopover={() => setEditPopoverOpen((prev) => !prev)}
       />
@@ -2303,6 +2304,10 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
                 preferEarlierDst={preferEarlierDst}
                 onChangePreferEarlierDst={setPreferEarlierDst}
                 deltaMinutes={deltaMinutes}
+                onChangeDeltaMinutes={(next) => {
+                  setDeltaMinutes(next);
+                  setShowSensitivityBands(next !== 0);
+                }}
                 onToggleUnsureTime={() => {
                   setDeltaMinutes((prev) => {
                     const next = prev === 0 ? 15 : 0;
@@ -2438,6 +2443,7 @@ export function App({ initialRoute }: { initialRoute?: AppRoute } = {}) {
                 onOpenSampleReport={handleOpenSampleReport}
                 personalTransits={personalTransits}
                 activeRelocatedDiff={activeRelocatedDiff}
+                deltaMinutes={deltaMinutes}
                 initialPastCityPrompt={initialPastCityPrompt}
                 onOpenMonograph={handleOpenMonograph}
                 onOpenAiDossier={handleOpenAiDossier}
