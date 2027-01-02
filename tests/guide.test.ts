@@ -11,8 +11,12 @@ describe('Pages article URLs and angle example', () => {
       expect(meta.canonical).toBe(SITE_ORIGIN + path);
       expect(getRouteMeta(path + '?utm_source=test#sample')).toBe(meta);
       for (const [, url] of JSON.stringify(meta.jsonLd).matchAll(/"(https:\/\/mapyourstars\.com\/[^"]*)"/g)) {
-        const linked = getRouteMeta(new URL(url).pathname);
-        if (linked) expect(url).toBe(linked.canonical);
+        const parsed = new URL(url);
+        const linked = getRouteMeta(parsed.pathname);
+        if (linked) {
+          const isEntityFragment = parsed.pathname === '/' && /^#(?:organization|founder)$/.test(parsed.hash);
+          expect(isEntityFragment ? parsed.origin + parsed.pathname : url).toBe(linked.canonical);
+        }
       }
     }
   });
