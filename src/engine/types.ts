@@ -56,6 +56,33 @@ export interface TimezoneResolution {
   notes: string[];
 }
 
+export interface LocalTimeInZone {
+  /** True when the city/target IANA timezone is valid and formatted locally */
+  hasValidTimeZone: boolean;
+  /** Canonical trimmed IANA timezone identifier when valid, otherwise null */
+  timeZone: string | null;
+  /** UTC calendar date in YYYY-MM-DD */
+  utcDate: string;
+  /** UTC 24-hour clock time in HH:mm */
+  utcTime: string;
+  /** Combined UTC label: YYYY-MM-DD HH:mm UTC */
+  utcDateTime: string;
+  /** Local wall-clock date in YYYY-MM-DD when timezone is valid, otherwise null */
+  localDate: string | null;
+  /** Local wall-clock 24-hour time in HH:mm when timezone is valid, otherwise null */
+  localTime: string | null;
+  /** Combined local wall-clock label: YYYY-MM-DD HH:mm when valid, otherwise null */
+  localDateTime: string | null;
+  /** Offset from UTC in minutes at this exact instant (reflects DST), otherwise null */
+  offsetMinutes: number | null;
+  /** Formatted UTC offset such as UTC+02:00 or UTC-10:00, otherwise null */
+  offsetLabel: string | null;
+  /** Calendar-day difference relative to UTC date (e.g. -1, 0, +1), otherwise null */
+  dayOffsetFromUtc: number | null;
+  /** Clear human-readable day relationship relative to UTC, otherwise null */
+  dayShiftLabel: string | null;
+}
+
 export interface CityLocation {
   id: string;
   name: string;

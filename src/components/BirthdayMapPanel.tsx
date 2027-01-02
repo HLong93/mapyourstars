@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import {
+  Clock,
   Compass,
   FileText,
   Globe,
@@ -18,6 +19,7 @@ import {
   ZODIAC_SIGNS,
   computeBirthdayCities,
   computeSolarReturnUtc,
+  formatUtcInTimeZone,
 } from '../engine';
 import { PLANET_COLORS, PLANET_GLYPHS } from '../data/interpretations';
 
@@ -266,6 +268,13 @@ const BIRTHDAY_PANEL_STYLES = `
   color: var(--ink-muted);
 }
 
+.mys-bday-instant__hint {
+  margin: 0;
+  font-size: 11.2px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
 .mys-bday-overlay-btn {
   width: 100%;
   justify-content: center;
@@ -386,6 +395,59 @@ const BIRTHDAY_PANEL_STYLES = `
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+
+.mys-bday-city__clock {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 10px;
+  border-radius: var(--radius-xs);
+  border: 0.5px solid var(--border-brass-hairline);
+  background: var(--bg-panel-solid);
+}
+
+.mys-bday-city__clock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mys-bday-city__clock-dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.2px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.mys-bday-city__day-shift {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  border: 0.5px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--ink-muted);
+  font-size: 10.2px;
+  line-height: 1.35;
+}
+
+.mys-bday-city__day-shift--cross {
+  border-color: var(--border-brass-strong);
+  background: var(--tone-medium-bg);
+  color: var(--tone-medium);
+  font-weight: 600;
+}
+
+.mys-bday-city__clock-tz {
+  font-size: 10.8px;
+  line-height: 1.35;
+  color: var(--ink-muted);
+  word-break: break-word;
 }
 
 .mys-bday-badge {
@@ -647,6 +709,11 @@ export function BirthdayMapPanel({
                 : 'Computing exact solar degree…'}
             </div>
 
+            <p className="mys-bday-instant__hint">
+              Each city card converts this same UTC instant into its local IANA time zone (24-hour
+              clock) and flags any calendar-day shift vs. UTC.
+            </p>
+
             <button
               type="button"
               className={`btn btn--sm mys-bday-overlay-btn ${
@@ -677,6 +744,9 @@ export function BirthdayMapPanel({
               const dom = item.dominantLine;
               const palette = dom ? PLANET_COLORS[dom.planet] : null;
               const lifestyle = formatCityLifestyleBrief(item.city);
+              const localReturn = effectiveSolarReturn
+                ? formatUtcInTimeZone(effectiveSolarReturn.returnUtc, item.city.tz)
+                : null;
               return (
                 <button
                   key={item.city.id}
@@ -699,6 +769,38 @@ export function BirthdayMapPanel({
                       <span className="mys-bday-city__score-lbl mono">Solar Score</span>
                     </div>
                   </div>
+
+                  {localReturn && (
+                    <div className="mys-bday-city__clock">
+                      <div className="mys-bday-city__clock-row">
+                        <span className="mys-bday-city__clock-dt mono tabular">
+                          <Clock size={11} aria-hidden="true" />
+                          <span>
+                            {localReturn.hasValidTimeZone
+                              ? localReturn.localDateTime
+                              : localReturn.utcDateTime}
+                          </span>
+                        </span>
+                        <span
+                          className={`mys-bday-city__day-shift mono ${
+                            localReturn.hasValidTimeZone && localReturn.dayOffsetFromUtc !== 0
+                              ? 'mys-bday-city__day-shift--cross'
+                              : ''
+                          }`}
+                        >
+                          {localReturn.hasValidTimeZone
+                            ? localReturn.dayShiftLabel
+                            : 'UTC only'}
+                        </span>
+                      </div>
+                      {localReturn.hasValidTimeZone && (
+                        <div className="mys-bday-city__clock-tz mono tabular">
+                          {localReturn.timeZone}{' '}
+                          <span style={{ whiteSpace: 'nowrap' }}>({localReturn.offsetLabel})</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <div className="mys-bday-city__badges">
                     <span className="mys-bday-badge">
@@ -755,8 +857,9 @@ export function BirthdayMapPanel({
             </button>
           )}
           <p className="mys-bday-foot__note">
-            Computed privately in your browser using 40-step VSOP87 solar ecliptic longitude
-            convergence (&lt; 0.001°) across all 48 Solar Return planetary lines.
+            Computed and formatted privately in your browser using 40-step VSOP87 solar ecliptic
+            longitude convergence (&lt; 0.001°) and each city’s IANA time zone. For symbolic
+            self-reflection only.
           </p>
         </footer>
       </aside>

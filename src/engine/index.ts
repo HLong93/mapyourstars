@@ -3,6 +3,7 @@ export {
   localToUtc,
   parseLocalDateTime,
   formatUtcOffset,
+  formatUtcInTimeZone,
   isValidTimeZone,
 } from './timezone';
 export {

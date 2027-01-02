@@ -14,6 +14,7 @@ import {
   computeChartFromBirthInput,
   computeRelocatedDiff,
   computeSolarReturnUtc,
+  formatUtcInTimeZone,
   scoreCities,
   scoreCouples,
 } from '../engine';
@@ -311,6 +312,80 @@ const TOOL_EXTRA_CSS = `
     font-weight: 600;
   }
 
+  .mys-bday-controls-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 18px;
+    margin: 14px 0 12px;
+  }
+
+  .mys-bday-controls-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .mys-bday-controls-label {
+    font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    color: var(--ed-muted);
+  }
+
+  .mys-bday-local-cell {
+    min-width: 184px;
+  }
+
+  .mys-bday-line-cell {
+    white-space: nowrap;
+  }
+
+  .mys-bday-local-dt {
+    font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
+    font-size: 0.86rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--ed-ink);
+    white-space: nowrap;
+  }
+
+  .mys-bday-local-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 8px;
+    margin-top: 4px;
+    font-size: 0.76rem;
+    line-height: 1.35;
+  }
+
+  .mys-bday-local-tz {
+    font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
+    color: var(--ed-muted);
+    word-break: break-word;
+  }
+
+  .mys-bday-day-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--ed-rule);
+    color: var(--ed-muted);
+    font-family: var(--font-mono, 'Azeret Mono', ui-monospace, monospace);
+    font-size: 0.7rem;
+    white-space: nowrap;
+  }
+
+  .mys-bday-day-pill--shift {
+    border-color: var(--ed-rule-strong);
+    background-color: var(--ed-surface-subtle);
+    color: var(--ed-accent);
+    font-weight: 600;
+  }
+
   .mys-faq-item {
     border-top: 1px solid var(--ed-rule);
     padding: 18px 0;
@@ -318,6 +393,90 @@ const TOOL_EXTRA_CSS = `
 
   .mys-faq-item:last-child {
     border-bottom: 1px solid var(--ed-rule);
+  }
+
+  @media (max-width: 700px) {
+    .mys-tool-preview-box {
+      padding: 18px 16px;
+    }
+
+    .mys-bday-table-wrap {
+      overflow-x: visible;
+    }
+
+    .mys-bday-table,
+    .mys-bday-table tbody,
+    .mys-bday-table tr,
+    .mys-bday-table td {
+      display: block;
+      width: 100%;
+    }
+
+    .mys-bday-table thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .mys-bday-table tr {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--ed-rule);
+    }
+
+    .mys-bday-table tr:first-child {
+      border-top: 1px solid var(--ed-rule);
+    }
+
+    .mys-bday-table td {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 5px 0;
+      border-bottom: none;
+      text-align: right;
+    }
+
+    .mys-bday-table td.num {
+      padding: 5px 0;
+      text-align: right;
+    }
+
+    .mys-bday-table td::before {
+      content: attr(data-label);
+      flex: 0 0 auto;
+      text-align: left;
+      font-size: 0.76rem;
+      color: var(--ed-accent);
+      font-family: var(--font-sans, 'Hanken Grotesk', system-ui, sans-serif);
+      font-weight: 500;
+    }
+
+    .mys-bday-local-cell {
+      min-width: 0;
+    }
+
+    .mys-bday-line-cell {
+      white-space: normal;
+    }
+
+    .mys-bday-local-value {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      text-align: right;
+      min-width: 0;
+    }
+
+    .mys-bday-local-meta {
+      justify-content: flex-end;
+    }
   }
 `;
 
@@ -327,6 +486,7 @@ export function ToolLandingPage(props: ToolLandingPageProps = {}) {
   const config = TOOL_CONFIGS[toolSlug];
   const faqs = TOOL_FAQS[toolSlug];
 
+  const [birthdayYear, setBirthdayYear] = useState<2026 | 2027 | 2028>(2026);
   const [birthdayFocus, setBirthdayFocus] = useState<
     'overall' | 'love' | 'career' | 'abundance' | 'peace'
   >('overall');
@@ -356,9 +516,9 @@ export function ToolLandingPage(props: ToolLandingPageProps = {}) {
     }
 
     if (toolSlug === 'birthday-solar-return-map') {
-      const sr2026 = computeSolarReturnUtc(chart.timezone.utcDate, 2026);
-      const topCities = computeBirthdayCities(sr2026, CURATED_CITIES, birthdayFocus).slice(0, 5);
-      return { kind: 'birthday' as const, sr: sr2026, topCities };
+      const sr = computeSolarReturnUtc(chart.timezone.utcDate, birthdayYear);
+      const topCities = computeBirthdayCities(sr, CURATED_CITIES, birthdayFocus).slice(0, 5);
+      return { kind: 'birthday' as const, sr, topCities };
     }
 
     if (toolSlug === 'astrocartography-for-love') {
@@ -397,7 +557,7 @@ export function ToolLandingPage(props: ToolLandingPageProps = {}) {
       dimLeaders,
       leadCity: scored[0],
     };
-  }, [toolSlug, sampleInput, partnerInput, birthdayFocus]);
+  }, [toolSlug, sampleInput, partnerInput, birthdayYear, birthdayFocus]);
 
   const ToolIcon =
     toolSlug === 'birthday-solar-return-map'
@@ -539,9 +699,9 @@ export function ToolLandingPage(props: ToolLandingPageProps = {}) {
               {previewData.kind === 'birthday' && (
                 <>
                   <h3 style={{ marginTop: 0, marginBottom: '8px' }}>
-                    2026 Relocated Solar Return Specimen ({SAMPLE_PRESET.name})
+                    {previewData.sr.returnYear} Relocated Solar Return Specimen ({SAMPLE_PRESET.name})
                   </h3>
-                  <p className="mys-mono-muted" style={{ fontSize: '0.9rem', marginBottom: '12px' }}>
+                  <p className="mys-mono-muted" style={{ fontSize: '0.9rem', marginBottom: '6px' }}>
                     Exact VSOP87 Solar Return UTC:{' '}
                     <code className="mys-mono-code">
                       {previewData.sr.returnUtcIso.replace('.000Z', 'Z')}
@@ -549,51 +709,135 @@ export function ToolLandingPage(props: ToolLandingPageProps = {}) {
                     · Sun longitude locked at{' '}
                     <code className="mys-mono-code">{previewData.sr.returnSunLon.toFixed(4)}°</code>
                   </p>
-                  <div className="mys-tool-pill-bar" role="group" aria-label="Birthday focus filter">
-                    {(['overall', 'love', 'career', 'abundance', 'peace'] as const).map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        className={`mys-tool-pill ${
-                          birthdayFocus === f ? 'mys-tool-pill--active' : ''
-                        }`}
-                        aria-pressed={birthdayFocus === f}
-                        onClick={() => setBirthdayFocus(f)}
-                      >
-                        {f.charAt(0).toUpperCase() + f.slice(1)}
-                      </button>
-                    ))}
+                  <p className="mys-mono-muted" style={{ fontSize: '0.84rem', marginBottom: '12px' }}>
+                    Each local date and 24-hour clock time formats this same UTC instant in the
+                    city’s IANA time zone directly in your browser, with any calendar-day shift vs.
+                    UTC flagged clearly. For symbolic self-reflection only.
+                  </p>
+                  <div className="mys-bday-controls-row">
+                    <div
+                      className="mys-bday-controls-group"
+                      role="group"
+                      aria-label="Birthday return year"
+                    >
+                      <span className="mys-bday-controls-label">Year</span>
+                      {([2026, 2027, 2028] as const).map((yr) => (
+                        <button
+                          key={yr}
+                          type="button"
+                          className={`mys-tool-pill ${
+                            birthdayYear === yr ? 'mys-tool-pill--active' : ''
+                          }`}
+                          aria-pressed={birthdayYear === yr}
+                          onClick={() => setBirthdayYear(yr)}
+                        >
+                          {yr}
+                        </button>
+                      ))}
+                    </div>
+                    <div
+                      className="mys-bday-controls-group"
+                      role="group"
+                      aria-label="Birthday focus filter"
+                    >
+                      <span className="mys-bday-controls-label">Focus</span>
+                      {(['overall', 'love', 'career', 'abundance', 'peace'] as const).map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          className={`mys-tool-pill ${
+                            birthdayFocus === f ? 'mys-tool-pill--active' : ''
+                          }`}
+                          aria-pressed={birthdayFocus === f}
+                          onClick={() => setBirthdayFocus(f)}
+                        >
+                          {f.charAt(0).toUpperCase() + f.slice(1)}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="mys-mono-table-wrap">
-                    <table className="mys-mono-table">
+                  <div className="mys-mono-table-wrap mys-bday-table-wrap">
+                    <table className="mys-mono-table mys-bday-table">
                       <thead>
                         <tr>
                           <th>Birthday Destination</th>
+                          <th>Local Return Time</th>
                           <th>Solar Return Rising</th>
                           <th>Lead Solar Return Line</th>
                           <th className="num">Birthday Score</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {previewData.topCities.map((row) => (
-                          <tr key={row.city.id}>
-                            <td style={{ fontWeight: 500 }}>
-                              {row.city.name},{' '}
-                              <span className="mys-mono-muted">{row.city.country}</span>
-                            </td>
-                            <td>
-                              {ZODIAC_GLYPHS[row.relocatedAscSign]} {row.relocatedAscSign}
-                            </td>
-                            <td className="mys-mono-muted">
-                              {row.dominantLine
-                                ? `${PLANET_GLYPHS[row.dominantLine.planet]} ${PLANET_COLORS[row.dominantLine.planet].label} ${row.dominantLine.angle} (${Math.round(row.dominantLine.distanceKm)} km)`
-                                : 'Open Solar Return Horizon'}
-                            </td>
-                            <td className="num" style={{ color: 'var(--ed-accent)', fontWeight: 600 }}>
-                              {row.birthdayScore}
-                            </td>
-                          </tr>
-                        ))}
+                        {previewData.topCities.map((row) => {
+                          const localReturn = formatUtcInTimeZone(
+                            previewData.sr.returnUtc,
+                            row.city.tz,
+                          );
+                          return (
+                            <tr key={row.city.id}>
+                              <td data-label="Destination" style={{ fontWeight: 500 }}>
+                                <span>
+                                  {row.city.name},{' '}
+                                  <span className="mys-mono-muted">{row.city.country}</span>
+                                </span>
+                              </td>
+                              <td data-label="Local Return Time" className="mys-bday-local-cell">
+                                {localReturn.hasValidTimeZone ? (
+                                  <div className="mys-bday-local-value">
+                                    <div className="mys-bday-local-dt">
+                                      {localReturn.localDateTime}
+                                    </div>
+                                    <div className="mys-bday-local-meta">
+                                      <span className="mys-bday-local-tz">
+                                        {localReturn.timeZone}{' '}
+                                        <span style={{ whiteSpace: 'nowrap' }}>
+                                          ({localReturn.offsetLabel})
+                                        </span>
+                                      </span>
+                                      <span
+                                        className={`mys-bday-day-pill ${
+                                          localReturn.dayOffsetFromUtc !== 0
+                                            ? 'mys-bday-day-pill--shift'
+                                            : ''
+                                        }`}
+                                      >
+                                        {localReturn.dayShiftLabel}
+                                      </span>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="mys-bday-local-value">
+                                    <div className="mys-bday-local-dt">
+                                      {localReturn.utcDateTime}
+                                    </div>
+                                    <div className="mys-bday-local-meta">
+                                      <span className="mys-bday-day-pill">UTC only</span>
+                                    </div>
+                                  </div>
+                                )}
+                              </td>
+                              <td data-label="Solar Return Rising">
+                                <span>
+                                  {ZODIAC_GLYPHS[row.relocatedAscSign]} {row.relocatedAscSign}
+                                </span>
+                              </td>
+                              <td data-label="Lead Line" className="mys-mono-muted mys-bday-line-cell">
+                                <span>
+                                  {row.dominantLine
+                                    ? `${PLANET_GLYPHS[row.dominantLine.planet]} ${PLANET_COLORS[row.dominantLine.planet].label} ${row.dominantLine.angle} (${Math.round(row.dominantLine.distanceKm)} km)`
+                                    : 'Open Solar Return Horizon'}
+                                </span>
+                              </td>
+                              <td
+                                data-label="Score"
+                                className="num"
+                                style={{ color: 'var(--ed-accent)', fontWeight: 600 }}
+                              >
+                                {row.birthdayScore}
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
