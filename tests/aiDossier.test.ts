@@ -593,8 +593,11 @@ describe('Zero-PII AI Relocation Dossier sanitizer & engine bridge', () => {
     }
   });
 
-  it('keeps the KV-Cache system prompt static with monographBridgeTeaser and anti-slop rules', () => {
+  it('keeps the KV-Cache system prompt static with monographBridgeTeaser, concise word budget, and anti-slop rules', () => {
     const sys = buildAiDossierSystemPrompt();
+    const sysAgain = buildAiDossierSystemPrompt();
+    expect(sys).toBe(sysAgain);
+    expect(sys).toContain('CONCISE WORD BUDGET');
     expect(sys).toContain('monographBridgeTeaser');
     expect(sys).toContain('city4To20Hook');
     expect(sys).toContain('timingCliffhanger');
@@ -605,20 +608,20 @@ describe('Zero-PII AI Relocation Dossier sanitizer & engine bridge', () => {
 });
 
 describe('POST /api/ai-dossier Cloudflare Pages Function', () => {
-  it('calibrates upstream timeout budget for Workers AI dual-model failover (17s single, 14.5s+10.5s <= 25s total)', () => {
-    expect(SINGLE_MODEL_TIMEOUT_MS).toBeGreaterThanOrEqual(16_000);
-    expect(SINGLE_MODEL_TIMEOUT_MS).toBeLessThanOrEqual(18_000);
-    expect(PRIMARY_ATTEMPT_TIMEOUT_MS).toBe(14_500);
-    expect(FALLBACK_ATTEMPT_TIMEOUT_MS).toBe(10_500);
-    expect(UPSTREAM_TIMEOUT_MS).toBeLessThanOrEqual(25_000);
+  it('calibrates upstream timeout budget for Workers AI dual-model failover (22s single, 21s+14s <= 35s total)', () => {
+    expect(SINGLE_MODEL_TIMEOUT_MS).toBe(22_000);
+    expect(PRIMARY_ATTEMPT_TIMEOUT_MS).toBe(21_000);
+    expect(FALLBACK_ATTEMPT_TIMEOUT_MS).toBe(14_000);
+    expect(UPSTREAM_TIMEOUT_MS).toBe(35_000);
     expect(PRIMARY_ATTEMPT_TIMEOUT_MS + FALLBACK_ATTEMPT_TIMEOUT_MS).toBeLessThanOrEqual(
       UPSTREAM_TIMEOUT_MS,
     );
     expect(PRIMARY_ATTEMPT_TIMEOUT_MS + MIN_FALLBACK_TIMEOUT_MS).toBeLessThanOrEqual(
       UPSTREAM_TIMEOUT_MS,
     );
-    expect(resolveDossierMaxTokens(3)).toBe(1450);
-    expect(resolveDossierMaxTokens(1)).toBe(1150);
+    expect(resolveDossierMaxTokens(1)).toBe(950);
+    expect(resolveDossierMaxTokens(2)).toBe(1150);
+    expect(resolveDossierMaxTokens(3)).toBe(1350);
   });
 
   it('returns 405 with no-store and noindex headers on non-POST requests', () => {
@@ -747,7 +750,7 @@ describe('POST /api/ai-dossier Cloudflare Pages Function', () => {
     expect(String(init?.body)).not.toContain('1989-12-13');
     expect(String(init?.body)).not.toContain('05:17');
     const parsedReq = JSON.parse(String(init?.body)) as { max_tokens: number; temperature: number };
-    expect(parsedReq.max_tokens).toBe(1450);
+    expect(parsedReq.max_tokens).toBe(1350);
     expect(parsedReq.temperature).toBe(0.65);
 
     const json = (await res.json()) as {
@@ -759,6 +762,25 @@ describe('POST /api/ai-dossier Cloudflare Pages Function', () => {
     expect(json.fallbackUsed).toBe(false);
     expect(json.dossier.mode).toBe('live-ai');
     expect(json.dossier.title).toBe('Lisbon, Kyoto & Montreal: A Quiet Return to Yourself');
+
+    // Verify 1-city and 2-city requests use tightened <=950 and <=1150 max_tokens caps
+    for (const [cityCount, expectedTokens] of [
+      [1, 950],
+      [2, 1150],
+    ] as const) {
+      fetchMock.mockClear();
+      const subset = { ...sample, topCities: sample.topCities.slice(0, cityCount) };
+      const subsetRes = await onRequestPost({
+        request: makePostRequest(subset, `198.51.100.${50 + cityCount}`),
+        env: { OPENAI_API_KEY: 'sk-mock-key' },
+      });
+      expect(subsetRes.status).toBe(200);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const subsetReq = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body ?? '{}')) as {
+        max_tokens: number;
+      };
+      expect(subsetReq.max_tokens).toBe(expectedTokens);
+    }
   });
 
   it('allows natural Kinfolk/Monocle travel prose in LLM output while strictly rejecting real PII and banned terms', async () => {
