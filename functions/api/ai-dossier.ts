@@ -11,7 +11,9 @@ import {
 export interface AiDossierEnv {
   AI_API_KEY?: string;
   AI_API_BASE_URL?: string;
+  AI_BASE_URL?: string;
   AI_MODEL?: string;
+  AI_FALLBACK_MODEL?: string;
   OPENAI_API_KEY?: string;
   DEEPSEEK_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
@@ -23,7 +25,22 @@ export interface AiDossierContext {
 }
 
 const MAX_BODY_BYTES = 16384;
-export const UPSTREAM_TIMEOUT_MS = 11_500;
+// Cloudflare Pages Functions fetch() I/O does not count toward CPU time.
+// Calibrated from live Workers AI telemetry (HLO-1241 / HLO-1323):
+// single-model ceiling 17s; dual-model failover 14.5s primary + up to 10.5s backup (<= 25s total).
+export const UPSTREAM_TIMEOUT_MS = 25_000;
+export const SINGLE_MODEL_TIMEOUT_MS = 17_000;
+export const PRIMARY_ATTEMPT_TIMEOUT_MS = 14_500;
+export const FALLBACK_ATTEMPT_TIMEOUT_MS = 10_500;
+export const MIN_FALLBACK_TIMEOUT_MS = 2_500;
+
+export const WORKERS_AI_LLAMA_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+export const WORKERS_AI_MISTRAL_MODEL = '@cf/mistralai/mistral-small-3.1-24b-instruct';
+
+const WORKERS_AI_SHORT_ALIASES: Record<string, string> = {
+  'llama-3.3-70b-instruct-fp8-fast': WORKERS_AI_LLAMA_MODEL,
+  'mistral-small-3.1-24b-instruct': WORKERS_AI_MISTRAL_MODEL,
+};
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store',
@@ -52,7 +69,12 @@ function isRateLimited(request: Request): boolean {
 }
 
 function isSameOriginAllowed(request: Request): boolean {
-  const expectedOrigin = new URL(request.url).origin;
+  let expectedOrigin: string;
+  try {
+    expectedOrigin = new URL(request.url).origin;
+  } catch {
+    return false;
+  }
   const origin = request.headers.get('origin');
   if (origin) {
     return origin === expectedOrigin;
@@ -105,11 +127,39 @@ export interface ResolvedProviderConfig {
   apiKey: string;
   endpointUrl: string;
   model: string;
+  fallbackModel?: string;
   displayLabel: string;
 }
 
+function isCloudflareWorkersAiUrl(url: string): boolean {
+  return /api\.cloudflare\.com\/client\/v4\/accounts\/[^/]+\/ai\b/i.test(url);
+}
+
+function normalizeModelForEndpoint(rawModel: string, endpointUrl: string): string {
+  const trimmed = rawModel.trim();
+  if (!trimmed) return trimmed;
+  if (isCloudflareWorkersAiUrl(endpointUrl)) {
+    const alias = WORKERS_AI_SHORT_ALIASES[trimmed.toLowerCase()];
+    if (alias) return alias;
+  }
+  return trimmed;
+}
+
+function inferAutoFallbackModel(primaryModel: string, endpointUrl: string): string | undefined {
+  const lower = primaryModel.toLowerCase();
+  const useWorkersPrefix = isCloudflareWorkersAiUrl(endpointUrl) || lower.startsWith('@cf/');
+  if (lower.includes('llama-3.3-70b-instruct-fp8-fast')) {
+    return useWorkersPrefix ? WORKERS_AI_MISTRAL_MODEL : 'mistral-small-3.1-24b-instruct';
+  }
+  if (lower.includes('mistral-small-3.1-24b-instruct')) {
+    return useWorkersPrefix ? WORKERS_AI_LLAMA_MODEL : 'llama-3.3-70b-instruct-fp8-fast';
+  }
+  return undefined;
+}
+
 /**
- * Resolves a pluggable OpenAI-compatible provider from Cloudflare Pages Secrets.
+ * Resolves a pluggable OpenAI-compatible provider from Cloudflare Pages Secrets,
+ * including dual-model failover (AI_MODEL + AI_FALLBACK_MODEL) for Cloudflare Workers AI.
  * Never modifies wrangler.toml; gracefully returns null when no key is configured.
  */
 export function resolveAiProvider(env: AiDossierEnv): ResolvedProviderConfig | null {
@@ -121,7 +171,7 @@ export function resolveAiProvider(env: AiDossierEnv): ResolvedProviderConfig | n
   const apiKey = explicitKey || openaiKey || deepseekKey || openrouterKey;
   if (!apiKey) return null;
 
-  let baseUrl = env.AI_API_BASE_URL?.trim();
+  let baseUrl = env.AI_API_BASE_URL?.trim() || env.AI_BASE_URL?.trim();
   let defaultModel = 'gpt-4o-mini';
 
   if (!baseUrl) {
@@ -135,6 +185,8 @@ export function resolveAiProvider(env: AiDossierEnv): ResolvedProviderConfig | n
       baseUrl = 'https://openrouter.ai/api/v1';
       defaultModel = 'openai/gpt-4o-mini';
     }
+  } else if (isCloudflareWorkersAiUrl(baseUrl)) {
+    defaultModel = WORKERS_AI_LLAMA_MODEL;
   } else if (baseUrl.includes('deepseek.com')) {
     defaultModel = 'deepseek-chat';
   }
@@ -147,59 +199,253 @@ export function resolveAiProvider(env: AiDossierEnv): ResolvedProviderConfig | n
   const endpointUrl = normalizedBase.endsWith('/chat/completions')
     ? normalizedBase
     : `${normalizedBase}/chat/completions`;
-  const model = env.AI_MODEL?.trim() || defaultModel;
+  const model = normalizeModelForEndpoint(env.AI_MODEL?.trim() || defaultModel, endpointUrl);
+
+  const explicitFallbackRaw = env.AI_FALLBACK_MODEL?.trim() ?? '';
+  const disableAutoFallback = /^(?:none|off|false|disabled)$/i.test(explicitFallbackRaw);
+  const explicitFallback =
+    explicitFallbackRaw && !disableAutoFallback
+      ? normalizeModelForEndpoint(explicitFallbackRaw, endpointUrl)
+      : undefined;
+  const resolvedFallback = disableAutoFallback
+    ? undefined
+    : explicitFallback || inferAutoFallbackModel(model, endpointUrl);
+  const fallbackModel = resolvedFallback && resolvedFallback !== model ? resolvedFallback : undefined;
 
   return {
     apiKey,
     endpointUrl,
     model,
+    ...(fallbackModel ? { fallbackModel } : {}),
     displayLabel: 'Editorial AI Synthesis',
   };
 }
 
-function extractJsonObject(rawText: string): unknown {
+function escapeUnescapedControlCharsInStrings(text: string): string {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (escaped) {
+      out += ch;
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\') {
+      out += ch;
+      if (inString) escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      out += ch;
+      continue;
+    }
+    if (inString) {
+      if (ch === '\n') {
+        out += '\\n';
+        continue;
+      }
+      if (ch === '\r') {
+        out += '\\r';
+        continue;
+      }
+      if (ch === '\t') {
+        out += '\\t';
+        continue;
+      }
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function tryParseJsonLenient(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    // Recover from unescaped control characters inside strings or trailing commas emitted by smaller models.
+    const sanitized = escapeUnescapedControlCharsInStrings(text).replace(/,\s*([}\]])/g, '$1');
+    try {
+      return JSON.parse(sanitized);
+    } catch {
+      return null;
+    }
+  }
+}
+
+/**
+ * Strips markdown code fences (closed or unclosed), ignores surrounding preamble/postamble,
+ * tolerates trailing commas, unwraps single-element root arrays, and never throws.
+ */
+export function extractJsonObject(rawText: string): unknown {
+  if (typeof rawText !== 'string') return null;
   const trimmed = rawText.trim();
+  if (!trimmed) return null;
+
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
+  const candidate = fenced
+    ? fenced[1].trim()
+    : trimmed.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+
+  const direct = tryParseJsonLenient(candidate);
+  if (direct !== null) {
+    if (Array.isArray(direct) && direct.length === 1 && direct[0] && typeof direct[0] === 'object') {
+      return direct[0];
+    }
+    return direct;
+  }
+
   const firstBrace = candidate.indexOf('{');
   const lastBrace = candidate.lastIndexOf('}');
-  if (firstBrace < 0 || lastBrace <= firstBrace) return null;
-  return JSON.parse(candidate.slice(firstBrace, lastBrace + 1));
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    return tryParseJsonLenient(candidate.slice(firstBrace, lastBrace + 1));
+  }
+
+  const firstBracket = candidate.indexOf('[');
+  const lastBracket = candidate.lastIndexOf(']');
+  if (firstBracket >= 0 && lastBracket > firstBracket) {
+    const parsedArr = tryParseJsonLenient(candidate.slice(firstBracket, lastBracket + 1));
+    if (
+      Array.isArray(parsedArr) &&
+      parsedArr.length === 1 &&
+      parsedArr[0] &&
+      typeof parsedArr[0] === 'object'
+    ) {
+      return parsedArr[0];
+    }
+  }
+
+  return null;
+}
+
+function extractTextFromContentParts(content: unknown): string | null {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    const parts: string[] = [];
+    for (const part of content) {
+      if (typeof part === 'string') {
+        parts.push(part);
+      } else if (part && typeof part === 'object') {
+        const record = part as Record<string, unknown>;
+        if (typeof record.text === 'string') parts.push(record.text);
+        else if (typeof record.content === 'string') parts.push(record.content);
+      }
+    }
+    return parts.length > 0 ? parts.join('\n') : null;
+  }
+  return null;
+}
+
+function extractUpstreamCandidate(payload: unknown): unknown {
+  if (!payload || typeof payload !== 'object') return null;
+  const record = payload as {
+    choices?: Array<{ message?: { content?: unknown } }>;
+    result?: { response?: unknown };
+  };
+
+  const choiceContent = record.choices?.[0]?.message?.content;
+  if (choiceContent !== undefined && choiceContent !== null) {
+    if (typeof choiceContent === 'object' && !Array.isArray(choiceContent)) {
+      return choiceContent;
+    }
+    const text = extractTextFromContentParts(choiceContent);
+    if (text && text.trim()) {
+      return extractJsonObject(text);
+    }
+  }
+
+  // Fallback for Cloudflare Workers AI native { result: { response } } envelope
+  const nativeResponse = record.result?.response;
+  if (nativeResponse !== undefined && nativeResponse !== null) {
+    if (typeof nativeResponse === 'object' && !Array.isArray(nativeResponse)) {
+      return nativeResponse;
+    }
+    if (typeof nativeResponse === 'string' && nativeResponse.trim()) {
+      return extractJsonObject(nativeResponse);
+    }
+  }
+
+  return null;
+}
+
+interface ProviderSynthesisResult {
+  dossier: AiRelocationDossier;
+  modelUsed: string;
+  fallbackModelUsed: boolean;
+}
+
+export function resolveDossierMaxTokens(cityCount: number): number {
+  return cityCount <= 1 ? 1150 : 1450;
 }
 
 async function synthesizeWithProvider(
   input: SanitizedAiDossierInput,
   provider: ResolvedProviderConfig,
-): Promise<AiRelocationDossier | null> {
-  const response = await fetch(provider.endpointUrl, {
-    method: 'POST',
-    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-    headers: {
-      Authorization: `Bearer ${provider.apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: provider.model,
-      temperature: 0.65,
-      max_tokens: 1950,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: buildAiDossierSystemPrompt() },
-        { role: 'user', content: buildAiDossierUserPrompt(input) },
-      ],
-    }),
-  });
+): Promise<ProviderSynthesisResult | null> {
+  const models = provider.fallbackModel
+    ? [provider.model, provider.fallbackModel]
+    : [provider.model];
+  const systemPrompt = buildAiDossierSystemPrompt();
+  const userPrompt = buildAiDossierUserPrompt(input);
+  const maxTokens = resolveDossierMaxTokens(input.topCities.length);
+  const totalBudgetMs = models.length > 1 ? UPSTREAM_TIMEOUT_MS : SINGLE_MODEL_TIMEOUT_MS;
+  const deadline = Date.now() + totalBudgetMs;
 
-  if (!response.ok) return null;
+  for (let idx = 0; idx < models.length; idx++) {
+    const remainingMs = deadline - Date.now();
+    if (idx > 0 && remainingMs < MIN_FALLBACK_TIMEOUT_MS) {
+      break;
+    }
+    const attemptTimeoutMs =
+      idx === 0 && models.length > 1
+        ? Math.min(PRIMARY_ATTEMPT_TIMEOUT_MS, remainingMs)
+        : idx > 0
+          ? Math.min(SINGLE_MODEL_TIMEOUT_MS, remainingMs)
+          : Math.max(1, remainingMs);
+    if (attemptTimeoutMs <= 0) break;
 
-  const payload = (await response.json()) as {
-    choices?: Array<{ message?: { content?: string | null } }>;
-  };
-  const content = payload?.choices?.[0]?.message?.content;
-  if (typeof content !== 'string' || !content.trim()) return null;
+    const currentModel = models[idx];
+    try {
+      const response = await fetch(provider.endpointUrl, {
+        method: 'POST',
+        signal: AbortSignal.timeout(attemptTimeoutMs),
+        headers: {
+          Authorization: `Bearer ${provider.apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: currentModel,
+          temperature: 0.65,
+          max_tokens: maxTokens,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+        }),
+      });
 
-  const parsed = extractJsonObject(content);
-  return validateAiDossierOutput(parsed, input, provider.displayLabel);
+      if (!response.ok) continue;
+
+      const payload: unknown = await response.json();
+      const parsed = extractUpstreamCandidate(payload);
+      const validated = validateAiDossierOutput(parsed, input, provider.displayLabel);
+      if (validated) {
+        return {
+          dossier: validated,
+          modelUsed: currentModel,
+          fallbackModelUsed: idx > 0,
+        };
+      }
+    } catch {
+      // Timeout, rate-limit abort, network failure, or malformed JSON: fail over cleanly.
+      continue;
+    }
+  }
+
+  return null;
 }
 
 export function onRequest(): Response {
@@ -251,10 +497,17 @@ export async function onRequestPost({ request, env }: AiDossierContext): Promise
   const provider = resolveAiProvider(env ?? {});
   let dossier: AiRelocationDossier | null = null;
   let fallbackUsed = false;
+  let modelUsed: string | undefined;
+  let fallbackModelUsed = false;
 
   if (provider) {
     try {
-      dossier = await synthesizeWithProvider(sanitized, provider);
+      const result = await synthesizeWithProvider(sanitized, provider);
+      if (result) {
+        dossier = result.dossier;
+        modelUsed = result.modelUsed;
+        fallbackModelUsed = result.fallbackModelUsed;
+      }
     } catch {
       dossier = null;
     }
@@ -272,6 +525,7 @@ export async function onRequestPost({ request, env }: AiDossierContext): Promise
       ok: true,
       zeroPiiEnforced: true,
       fallbackUsed,
+      ...(modelUsed ? { modelUsed, fallbackModelUsed } : {}),
       dossier,
     },
     { status: 200, headers: NO_STORE_HEADERS },

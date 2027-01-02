@@ -4,10 +4,18 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  FALLBACK_ATTEMPT_TIMEOUT_MS,
+  MIN_FALLBACK_TIMEOUT_MS,
+  PRIMARY_ATTEMPT_TIMEOUT_MS,
+  SINGLE_MODEL_TIMEOUT_MS,
   UPSTREAM_TIMEOUT_MS,
+  WORKERS_AI_LLAMA_MODEL,
+  WORKERS_AI_MISTRAL_MODEL,
+  extractJsonObject,
   onRequest,
   onRequestPost,
   resolveAiProvider,
+  resolveDossierMaxTokens,
 } from '../functions/api/ai-dossier';
 import {
   ALLOWED_DOSSIER_CITIES,
@@ -20,6 +28,7 @@ import {
   buildAiDossierUserPrompt,
   buildDeterministicDossier,
   buildSafeDossierPayload,
+  coerceToNarrativeString,
   sanitizeAiDossierInput,
   validateAiDossierOutput,
   type SanitizedAiDossierInput,
@@ -596,9 +605,20 @@ describe('Zero-PII AI Relocation Dossier sanitizer & engine bridge', () => {
 });
 
 describe('POST /api/ai-dossier Cloudflare Pages Function', () => {
-  it('enforces UPSTREAM_TIMEOUT_MS <= 12000ms (11.5s)', () => {
-    expect(UPSTREAM_TIMEOUT_MS).toBe(11_500);
-    expect(UPSTREAM_TIMEOUT_MS).toBeLessThanOrEqual(12_000);
+  it('calibrates upstream timeout budget for Workers AI dual-model failover (17s single, 14.5s+10.5s <= 25s total)', () => {
+    expect(SINGLE_MODEL_TIMEOUT_MS).toBeGreaterThanOrEqual(16_000);
+    expect(SINGLE_MODEL_TIMEOUT_MS).toBeLessThanOrEqual(18_000);
+    expect(PRIMARY_ATTEMPT_TIMEOUT_MS).toBe(14_500);
+    expect(FALLBACK_ATTEMPT_TIMEOUT_MS).toBe(10_500);
+    expect(UPSTREAM_TIMEOUT_MS).toBeLessThanOrEqual(25_000);
+    expect(PRIMARY_ATTEMPT_TIMEOUT_MS + FALLBACK_ATTEMPT_TIMEOUT_MS).toBeLessThanOrEqual(
+      UPSTREAM_TIMEOUT_MS,
+    );
+    expect(PRIMARY_ATTEMPT_TIMEOUT_MS + MIN_FALLBACK_TIMEOUT_MS).toBeLessThanOrEqual(
+      UPSTREAM_TIMEOUT_MS,
+    );
+    expect(resolveDossierMaxTokens(3)).toBe(1450);
+    expect(resolveDossierMaxTokens(1)).toBe(1150);
   });
 
   it('returns 405 with no-store and noindex headers on non-POST requests', () => {
@@ -727,7 +747,7 @@ describe('POST /api/ai-dossier Cloudflare Pages Function', () => {
     expect(String(init?.body)).not.toContain('1989-12-13');
     expect(String(init?.body)).not.toContain('05:17');
     const parsedReq = JSON.parse(String(init?.body)) as { max_tokens: number; temperature: number };
-    expect(parsedReq.max_tokens).toBe(1950);
+    expect(parsedReq.max_tokens).toBe(1450);
     expect(parsedReq.temperature).toBe(0.65);
 
     const json = (await res.json()) as {
@@ -872,6 +892,292 @@ describe('POST /api/ai-dossier Cloudflare Pages Function', () => {
     expect(json.ok).toBe(true);
     expect(json.fallbackUsed).toBe(true);
     expect(json.dossier.mode).toBe('deterministic-editorial');
+  });
+
+  it('normalizes Mistral 3.1 24B single/multi-element string arrays, markdown fences, trailing commas, and missing fields safely', () => {
+    const sample = makeSamplePayload();
+    expect(coerceToNarrativeString(['Lisbon, Kyoto & Montreal'])).toBe('Lisbon, Kyoto & Montreal');
+    expect(coerceToNarrativeString(['Morning light lands early.', 'Evening walks stay unhurried.'])).toBe(
+      'Morning light lands early. Evening walks stay unhurried.',
+    );
+
+    const rawMistral = [
+      'Here is your personalized relocation dossier JSON:',
+      '```json',
+      JSON.stringify(
+        [
+          {
+            title: ['Lisbon, Kyoto & Montreal: Quiet Gravity for Real Weeks'],
+            // subtitle intentionally omitted -> falls back cleanly
+            emotionalOpening: [
+              'Some cities look impressive on a spreadsheet yet leave your shoulders tense by Wednesday afternoon.',
+              'Your Venus DSC corridor in Lisbon flips that daily weight into unhurried daylight.',
+            ],
+            threeCityArc: [
+              'Lisbon leads on warm everyday ease while Kyoto trades coastal openness for quiet focus and Montreal sharpens career authorship.',
+            ],
+            cityChapters: [
+              {
+                rank: 1,
+                cityName: ['Lisbon'],
+                archetypeTitle: ['The Atlantic Exhale'],
+                emotionalAtmosphere: [
+                  'Stepping out at 9 a.m. along sloped streets under Venus DSC (42 km), ordinary tasks stop feeling uphill.',
+                  'With Libra Rising, local conversations warm naturally by week three.',
+                ],
+                careerNarrative: [
+                  'Career (82/100): Cancer Midheaven turns client conversations into durable referrals without stiff corporate theater.',
+                ],
+                // loveNarrative, watchOut, firstStepRitual intentionally omitted -> deterministic backfill
+                wealthNarrative: [
+                  'Wealth (80/100): Moderate coastal living costs protect a calmer monthly runway while building steady momentum.',
+                ],
+              },
+              {
+                rank: 3,
+                cityName: ['Montreal'],
+                emotionalAtmosphere: [
+                  'Crisp Sun MC mornings in Montreal reward direct authorship and brisk weekday studio sessions.',
+                ],
+              },
+              // Kyoto chapter intentionally omitted -> deterministic backfill without stealing Montreal
+            ],
+            // warningLinesBrief & twelveMonthTimeline intentionally omitted -> deterministic backfill
+            monographBridgeTeaser: {
+              city4To20Hook: [
+                'Your top three leave 17 ranked backups (#04-#20) and 17 clock-sensitive cities waiting in the full 20-city PDF monograph.',
+              ],
+              timingCliffhanger: [
+                'Sep 2026 Saturn trine Relocated MC separates an exploratory scout trip from signing an annual lease.',
+              ],
+            },
+            // closingNote intentionally omitted -> deterministic backfill
+          },
+        ],
+        null,
+        2,
+      ).replace(/}\s*\]$/, '},\n]'),
+      '```',
+    ].join('\n');
+
+    const extracted = extractJsonObject(rawMistral);
+    expect(extracted).not.toBeNull();
+
+    const validated = validateAiDossierOutput(
+      extracted,
+      sample,
+      'Editorial AI Synthesis',
+      '2027-01-02T00:00:00.000Z',
+    );
+    expect(validated).not.toBeNull();
+    expect(validated?.mode).toBe('live-ai');
+    expect(validated?.title).toBe('Lisbon, Kyoto & Montreal: Quiet Gravity for Real Weeks');
+    expect(validated?.emotionalOpening).toContain('Wednesday afternoon');
+    expect(validated?.subtitle.length).toBeGreaterThan(20);
+    expect(validated?.cityChapters).toHaveLength(3);
+    expect(validated?.cityChapters[0].archetypeTitle).toBe('The Atlantic Exhale');
+    expect(validated?.cityChapters[0].loveNarrative).toContain('Love');
+    expect(validated?.cityChapters[1].cityName).toBe('Kyoto');
+    expect(validated?.cityChapters[1].emotionalAtmosphere).toContain('Kyoto');
+    expect(validated?.cityChapters[2].cityName).toBe('Montreal');
+    expect(validated?.cityChapters[2].emotionalAtmosphere).toContain('Crisp Sun MC mornings in Montreal');
+    expect(validated?.warningLinesBrief.zones).toHaveLength(1);
+    expect(validated?.twelveMonthTimeline).toHaveLength(4);
+    expect(validated?.monographBridgeTeaser.city4To20Hook).toContain('17 clock-sensitive cities');
+    expect(validated?.closingNote).toContain('MapYourStars');
+
+    // Empty shell object must still be rejected so fallback engages
+    expect(validateAiDossierOutput({}, sample, 'Editorial AI Synthesis')).toBeNull();
+
+    // PII or banned AI clichés hidden inside Mistral-style arrays (including curly apostrophes) MUST still reject
+    const arraySlop = {
+      title: ['Delve into Lisbon'],
+      emotionalOpening: ['Grounded opening copy for Lisbon under Venus DSC at 42 km.'],
+      cityChapters: [{ cityName: 'Lisbon', emotionalAtmosphere: ['Calm streets at dawn.'] }],
+    };
+    expect(validateAiDossierOutput(arraySlop, sample, 'Editorial AI Synthesis')).toBeNull();
+
+    const curlyApostropheSlop = {
+      title: ['Lisbon Horizon'],
+      emotionalOpening: ['In today’s fast-paced world, Lisbon softens your commute under Venus DSC.'],
+      cityChapters: [{ cityName: 'Lisbon', emotionalAtmosphere: ['Calm streets at dawn.'] }],
+    };
+    expect(validateAiDossierOutput(curlyApostropheSlop, sample, 'Editorial AI Synthesis')).toBeNull();
+
+    const arrayPii = {
+      title: ['Lisbon Horizon'],
+      emotionalOpening: ['Grounded opening copy for Lisbon under Venus DSC at 42 km.'],
+      cityChapters: [
+        { cityName: 'Lisbon', emotionalAtmosphere: ['Reach Jordan at 202-555-0199 today.'] },
+      ],
+    };
+    expect(validateAiDossierOutput(arrayPii, sample, 'Editorial AI Synthesis')).toBeNull();
+
+    // Unwrapped nested array objects + raw literal newline inside JSON string literal
+    const rawNewlineAndNestedArrays = `{"title":["Lisbon Horizon"],"emotionalOpening":["Ordinary Tuesdays feel lighter along Venus DSC.\nYour pace steadies by week three."],"cityChapters":[{"cityName":"Lisbon","emotionalAtmosphere":["Morning walks near the river calm a rushed week."]}],"warningLinesBrief":[{"headline":["Watch Zurich"],"summary":["Saturn MC rewards clear stay limits."],"zones":[{"cityName":"Zurich","whatFeelsHeavy":["High accountability under Saturn MC."],"boundaryRule":["Book a 30-day furnished trial first."]}]}],"monographBridgeTeaser":[{"city4To20Hook":["17 more cities and 17 clock-sensitive checks sit in your full PDF monograph."],"timingCliffhanger":["Sep 2026 Saturn trine Relocated MC separates a scout trip from signing a lease."]}]}`;
+    const parsedNested = extractJsonObject(rawNewlineAndNestedArrays);
+    expect(parsedNested).not.toBeNull();
+    const mergedNested = validateAiDossierOutput(
+      parsedNested,
+      sample,
+      'Editorial AI Synthesis',
+      '2027-01-02T00:00:00.000Z',
+    );
+    expect(mergedNested).not.toBeNull();
+    expect(mergedNested?.warningLinesBrief.headline).toBe('Watch Zurich');
+    expect(mergedNested?.monographBridgeTeaser.city4To20Hook).toContain('17 clock-sensitive');
+  });
+
+  it('resolves Cloudflare Workers AI dual-model failover (Llama 3.3 70B <-> Mistral 3.1 24B), opt-out, and AI_BASE_URL alias', () => {
+    const cfBase = 'https://api.cloudflare.com/client/v4/accounts/acct-test/ai/v1';
+
+    const defaultCf = resolveAiProvider({
+      AI_API_KEY: 'cf-test-token',
+      AI_BASE_URL: cfBase,
+    });
+    expect(defaultCf?.endpointUrl).toBe(`${cfBase}/chat/completions`);
+    expect(defaultCf?.model).toBe(WORKERS_AI_LLAMA_MODEL);
+    expect(defaultCf?.fallbackModel).toBe(WORKERS_AI_MISTRAL_MODEL);
+
+    const mistralFirst = resolveAiProvider({
+      AI_API_KEY: 'cf-test-token',
+      AI_API_BASE_URL: cfBase,
+      AI_MODEL: 'mistral-small-3.1-24b-instruct',
+    });
+    expect(mistralFirst?.model).toBe(WORKERS_AI_MISTRAL_MODEL);
+    expect(mistralFirst?.fallbackModel).toBe(WORKERS_AI_LLAMA_MODEL);
+
+    const optOut = resolveAiProvider({
+      AI_API_KEY: 'cf-test-token',
+      AI_API_BASE_URL: cfBase,
+      AI_MODEL: WORKERS_AI_LLAMA_MODEL,
+      AI_FALLBACK_MODEL: 'none',
+    });
+    expect(optOut?.fallbackModel).toBeUndefined();
+
+    const explicitFallback = resolveAiProvider({
+      AI_API_KEY: 'sk-custom',
+      AI_API_BASE_URL: 'https://gateway.example.com/v1',
+      AI_MODEL: 'llama-3.3-70b-instruct-fp8-fast',
+      AI_FALLBACK_MODEL: 'mistral-small-3.1-24b-instruct',
+    });
+    expect(explicitFallback?.model).toBe('llama-3.3-70b-instruct-fp8-fast');
+    expect(explicitFallback?.fallbackModel).toBe('mistral-small-3.1-24b-instruct');
+    expect(PRIMARY_ATTEMPT_TIMEOUT_MS).toBeLessThan(UPSTREAM_TIMEOUT_MS);
+  });
+
+  it('fails over automatically from rate-limited primary to AI_FALLBACK_MODEL (Mistral 3.1 24B) and never returns 500', async () => {
+    const sample = makeSamplePayload();
+    const mistralFallbackBody = {
+      title: ['Lisbon, Kyoto & Montreal: Built for Ordinary Tuesdays'],
+      emotionalOpening: [
+        'You can feel within forty-eight hours when a city stops fighting your nervous system.',
+        'Across 291 destinations, Lisbon leads under Venus DSC while Kyoto and Montreal balance pace and career.',
+      ],
+      cityChapters: [
+        {
+          cityName: 'Lisbon',
+          emotionalAtmosphere: [
+            'Venus DSC at 42 km softens weekday mornings along walkable hills and bright neighborhood tables.',
+          ],
+          careerNarrative: [
+            'Career (82/100): Relocated Cancer MC rewards warm authorship and steady word-of-mouth referrals.',
+          ],
+          loveNarrative: [
+            'Love (88/100): Walkable evenings make unforced dinners easier to sustain past month two.',
+          ],
+          wealthNarrative: [
+            'Wealth (80/100): Moderate living costs stretch your runway without trimming daily quality.',
+          ],
+          watchOut: ['Hold gently: Keep one concrete Friday shipping target so comfort stays creative.'],
+          firstStepRitual: ['Book a 72-hour coastal scout and work two ordinary mornings from a local cafe.'],
+        },
+      ],
+    };
+
+    const calledModels: string[] = [];
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+      async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { model?: string };
+        calledModels.push(String(body.model ?? ''));
+        if (calledModels.length === 1) {
+          return new Response('rate limit exceeded', { status: 429 });
+        }
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: `\`\`\`json\n${JSON.stringify(mistralFallbackBody)}\n\`\`\``,
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      },
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await onRequestPost({
+      request: makePostRequest(sample, '198.51.100.41'),
+      env: {
+        AI_API_KEY: 'cf-test-token',
+        AI_API_BASE_URL: 'https://api.cloudflare.com/client/v4/accounts/acct-test/ai/v1',
+        AI_MODEL: WORKERS_AI_LLAMA_MODEL,
+        AI_FALLBACK_MODEL: WORKERS_AI_MISTRAL_MODEL,
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(calledModels).toEqual([WORKERS_AI_LLAMA_MODEL, WORKERS_AI_MISTRAL_MODEL]);
+    const json = (await res.json()) as {
+      ok: boolean;
+      fallbackUsed: boolean;
+      modelUsed?: string;
+      fallbackModelUsed?: boolean;
+      dossier: ReturnType<typeof buildDeterministicDossier>;
+    };
+    expect(json.ok).toBe(true);
+    expect(json.fallbackUsed).toBe(false);
+    expect(json.modelUsed).toBe(WORKERS_AI_MISTRAL_MODEL);
+    expect(json.fallbackModelUsed).toBe(true);
+    expect(json.dossier.mode).toBe('live-ai');
+    expect(json.dossier.title).toBe('Lisbon, Kyoto & Montreal: Built for Ordinary Tuesdays');
+
+    // When BOTH primary (timeout) and fallback (503) fail, return HTTP 200 deterministic dossier (never 500/empty)
+    const doubleFailCalls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { model?: string };
+        doubleFailCalls.push(String(body.model ?? ''));
+        if (doubleFailCalls.length === 1) {
+          throw new DOMException('The operation timed out', 'TimeoutError');
+        }
+        return new Response('service unavailable', { status: 503 });
+      }),
+    );
+
+    const resFallback = await onRequestPost({
+      request: makePostRequest(sample, '198.51.100.42'),
+      env: {
+        AI_API_KEY: 'cf-test-token',
+        AI_API_BASE_URL: 'https://api.cloudflare.com/client/v4/accounts/acct-test/ai/v1',
+        AI_MODEL: WORKERS_AI_MISTRAL_MODEL,
+        AI_FALLBACK_MODEL: WORKERS_AI_LLAMA_MODEL,
+      },
+    });
+    expect(resFallback.status).toBe(200);
+    expect(doubleFailCalls).toEqual([WORKERS_AI_MISTRAL_MODEL, WORKERS_AI_LLAMA_MODEL]);
+    const fallbackJson = (await resFallback.json()) as {
+      ok: boolean;
+      fallbackUsed: boolean;
+      dossier: ReturnType<typeof buildDeterministicDossier>;
+    };
+    expect(fallbackJson.ok).toBe(true);
+    expect(fallbackJson.fallbackUsed).toBe(true);
+    expect(fallbackJson.dossier.mode).toBe('deterministic-editorial');
+    expect(fallbackJson.dossier.cityChapters).toHaveLength(3);
   });
 });
 
