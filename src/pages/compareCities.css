@@ -942,6 +942,87 @@
   text-underline-offset: 3px;
 }
 
+/* Explore 10 City Relocation Guides (between city pairs and Personal offer) */
+.cc-city-guides {
+  margin: 0 0 28px;
+  padding: 22px 26px;
+  border: 1px solid var(--border-brass);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+
+.cc-city-guides__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-hairline);
+  margin-bottom: 16px;
+}
+
+.cc-city-guides__head h2 {
+  font-size: clamp(21px, 2.2vw, 26px);
+}
+
+.cc-city-guides__head p {
+  font-size: 13.5px;
+  color: var(--ink-muted);
+  max-width: 60ch;
+}
+
+.cc-city-guides__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cc-city-guides__list li {
+  min-width: 0;
+}
+
+.cc-city-guide-link {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: 54px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-xs);
+  background: var(--bg-panel);
+  color: var(--ink-primary);
+  text-decoration: none;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.cc-city-guide-link:hover {
+  border-color: var(--brass);
+  background: var(--bg-hover);
+}
+
+.cc-city-guide-link__name {
+  font-family: var(--font-serif);
+  font-size: 16.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--ink-primary);
+}
+
+.cc-city-guide-link:hover .cc-city-guide-link__name {
+  color: var(--brass);
+}
+
+.cc-city-guide-link__country {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--ink-muted);
+}
+
 /* Disclaimer & Editorial Offer Plate */
 .cc .cc-disclaimer {
   margin: 22px auto 34px;
@@ -1060,6 +1141,8 @@
   .cc-grid { grid-template-columns: minmax(0, 1fr); }
   .cc-pairs { padding: 18px 20px; }
   .cc-pairs__list { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .cc-city-guides { padding: 18px 20px; }
+  .cc-city-guides__list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .cc-intro { padding: 24px 0 20px; }
   .cc-lead { font-size: 17px; }
   .cc-offer { display: block; padding: 24px; }
@@ -1107,6 +1190,7 @@
 
 @media (max-width: 374px) {
   .cc .field-row { grid-template-columns: minmax(0, 1fr); }
+  .cc-city-guides__list { grid-template-columns: minmax(0, 1fr); }
   .cc-sky { grid-template-columns: 1fr; }
   .cc-city--b { text-align: left; align-items: flex-start; }
   .cc-city--b .cc-city-marker { flex-direction: row; }

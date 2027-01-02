@@ -27,6 +27,7 @@ import {
   getRelocatedRisingShiftNarrative,
 } from '../data/interpretations';
 import { CELEBRITY_PRESETS, PRESET_DISCLAIMER } from '../data/celebrityPresets';
+import { CITY_GUIDES } from '../data/cityGuides';
 import rawCities from '../data/relocationCities.json';
 import {
   TOOL_FAQS,
@@ -396,7 +397,44 @@ const TOOL_EXTRA_CSS = `
     border-bottom: 1px solid var(--ed-rule);
   }
 
+  .mys-city-guides-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+    margin-top: 20px;
+  }
+
+  .mys-city-guide-chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 46px;
+    padding: 10px 16px;
+    background-color: var(--ed-plate);
+    border: 1px solid var(--ed-rule);
+    color: var(--ed-ink);
+    text-decoration: none;
+    font-size: 0.94rem;
+    font-weight: 500;
+    transition: border-color 0.16s ease, color 0.16s ease;
+  }
+
+  .mys-city-guide-chip:hover {
+    border-color: var(--ed-accent);
+    color: var(--ed-accent);
+  }
+
+  .mys-city-guide-chip:focus-visible {
+    outline: 2px solid var(--ed-accent);
+    outline-offset: 2px;
+  }
+
   @media (max-width: 700px) {
+    .mys-city-guides-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
     .mys-tool-preview-box {
       padding: 18px 16px;
     }
@@ -1025,6 +1063,26 @@ export function ToolLandingPage(props: ToolLandingPageProps = {}) {
               ))}
             </div>
           </section>
+
+          {toolSlug === 'best-places-to-live-astrology' && (
+            <section className="mys-mono-section" aria-labelledby="best-places-cities-heading">
+              <div className="mys-mono-prose">
+                <h2 id="best-places-cities-heading">Explore 10 city relocation guides</h2>
+                <p className="mys-mono-muted" style={{ fontSize: '0.94rem' }}>
+                  Check three nearest planetary lines in a sample UTC window and practical
+                  neighborhood commute tradeoffs across ten major cities before ranking all 291
+                  destinations.
+                </p>
+              </div>
+              <div className="mys-city-guides-grid">
+                {CITY_GUIDES.map(({ city, path }) => (
+                  <a key={path} href={`${path}/`} className="mys-city-guide-chip">
+                    {city.name} astrocartography guide →
+                  </a>
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* Related Tools & Guides */}
           <section className="mys-mono-section" aria-labelledby="tool-related-heading">

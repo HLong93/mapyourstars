@@ -351,7 +351,7 @@ async function run() {
     assert.doesNotMatch(html, /id="root"|\/assets\/index-.*\.js/i, `${path}: SPA fallback`);
     if (!path.startsWith('/assets/')) assert.match(attr(one(parse(html), 'meta', 'name', 'robots'), 'content'), /\bnoindex\b/i);
   }
-  const key = await (await get('/indexnow-key.txt', 200, 'text/plain')).text();
+  const key = await (await get('/2f6c8a0e4b9d1735a8e2c4f0b6d9317a.txt', 200, 'text/plain')).text();
   assert.ok(/^[a-zA-Z0-9-]{8,128}$/.test(key.trim()), 'IndexNow key format');
   for (const [route, status] of Object.entries({ plan: 200, status: 200, checkout: 405, webhook: 405, use: 405 })) {
     const response = await get(`/api/pay/${route}`, status, 'application/json');

@@ -794,7 +794,7 @@ export function AnglesExplainedPage({ theme = 'nocturne' }: SeoPageProps) {
                           href={item.guideHref}
                           style={{ color: 'var(--ed-accent)', display: 'block' }}
                         >
-                          Case study
+                          Read {item.planet} {item.angle} guide
                         </a>
                         <a
                           href={`/?planet=${item.planet}&angle=${item.angle}`}

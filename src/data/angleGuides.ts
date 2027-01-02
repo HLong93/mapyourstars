@@ -2,6 +2,7 @@ import type { AngleRoute } from './angleRoutes';
 
 interface GuideCopy {
   headline: string;
+  seoTitle?: string;
   description: string;
   lead: string;
   geometry: string;
@@ -14,7 +15,8 @@ interface GuideCopy {
 export const ANGLE_GUIDES: Record<AngleRoute['path'], GuideCopy> = {
   '/lines/venus-dsc': {
     headline: 'Venus DSC Line: Where Venus Sets',
-    description: 'Trace the Venus Descendant line from Stockholm to Port Louis, compare two chart times and explore the relationship symbolism on a 3D map.',
+    seoTitle: 'Venus DSC (DC) Line: Where Venus Sets | MapYourStars',
+    description: 'Trace the Venus DSC (DC) setting line between Stockholm and Port Louis, compare two UTC times, and isolate it on a free 3D globe. For reflection only.',
     lead: 'The Venus Descendant line marks places where Venus was setting at the instant of your chart. You may see it written as Venus DC or DS. Both mean DSC, the western horizon.',
     geometry: 'Follow the curve from Sweden toward Mauritius. Venus has a southerly declination in this example. At Stockholm’s northern latitude it spends less time above the horizon than at Port Louis, so the two places can see it set at nearly the same instant despite their different longitudes.',
     cities: ['stockholm', 'port-louis'],
@@ -24,7 +26,8 @@ export const ANGLE_GUIDES: Record<AngleRoute['path'], GuideCopy> = {
   },
   '/lines/jupiter-asc': {
     headline: 'Jupiter ASC Line: Where Jupiter Rises',
-    description: 'See why the Jupiter Ascendant line curves between Namibia and France. Check its distance from Windhoek and Marseille, then isolate it on the globe.',
+    seoTitle: 'Jupiter ASC (AC) Line: Where Jupiter Rises | MapYourStars',
+    description: 'See why the Jupiter ASC (AC) rising line bends from Windhoek to Marseille, test a 15-minute time shift, and isolate it free in 3D. For reflection only.',
     lead: 'Jupiter ASC, also called Jupiter AC, is the rising line. Stand on it at the chart instant and Jupiter’s center is crossing the eastern horizon, even if daylight makes it invisible.',
     geometry: 'Jupiter lies north of the celestial equator in this example. At Marseille it rises more than six sidereal hours before upper transit; at Windhoek it rises less than six hours before transit. That difference bends the rising line westward as you travel north between these cities.',
     cities: ['windhoek', 'marseille'],
@@ -34,7 +37,8 @@ export const ANGLE_GUIDES: Record<AngleRoute['path'], GuideCopy> = {
   },
   '/lines/sun-mc': {
     headline: 'Sun MC Line: Finding the Solar Midheaven',
-    description: 'Find the Sun MC line at local solar noon, compare London with Paris and see how a small change in chart time shifts the meridian on a 3D map.',
+    seoTitle: 'Sun MC Line: Solar Midheaven Explained | MapYourStars',
+    description: 'Locate your Sun MC line at local solar noon, compare London and Paris across a 15-minute shift, and open it free on a 3D globe. For reflection only.',
     lead: 'A Sun MC line joins places experiencing local apparent solar noon at the same moment. The Sun is at its upper passage across the local meridian. It need not be directly overhead, and the clocks need not read noon.',
     geometry: 'London and Paris use different civil clocks, but their longitudes differ by only a few degrees. At this January instant the Sun is south of the celestial equator. An observer in London sees the Sun low in the southern sky at culmination, not at the zenith.',
     cities: ['london', 'paris'],
@@ -44,7 +48,8 @@ export const ANGLE_GUIDES: Record<AngleRoute['path'], GuideCopy> = {
   },
   '/lines/saturn-ic': {
     headline: 'Saturn IC Line: The Lower Meridian and Home',
-    description: 'Locate Saturn at lower transit, compare Halifax and Córdoba at two UTC times and learn how the IC differs from Saturn rising or setting.',
+    seoTitle: 'Saturn IC Line: Lower Meridian & Home | MapYourStars',
+    description: 'Understand the Saturn IC lower meridian, compare Halifax and Córdoba 15 minutes apart, and view it free on a 3D globe. For reflection only.',
     lead: 'Saturn IC marks lower transit. The initials stand for Imum Coeli, the end of the meridian opposite the Midheaven. This is a crossing of the meridian, not the moment Saturn disappears below the horizon.',
     geometry: 'Start at the longitude where Saturn is on the upper meridian and turn the globe halfway around. The resulting IC longitude is the same in Canada and Argentina. Latitude still affects how far below the horizon Saturn appears; lower transit does not mean directly underfoot.',
     cities: ['halifax', 'cordoba'],
@@ -54,7 +59,8 @@ export const ANGLE_GUIDES: Record<AngleRoute['path'], GuideCopy> = {
   },
   '/lines/pluto-mc': {
     headline: 'Pluto MC Line: Reading Pluto at Upper Transit',
-    description: 'Compare Pluto’s Midheaven distance from Reykjavík and Recife, distinguish the MC from the IC and open a 3D map filtered to Pluto MC.',
+    seoTitle: 'Pluto MC Line: Upper Transit Explained | MapYourStars',
+    description: 'Distinguish Pluto MC from Pluto IC with Reykjavík and Recife distance checks, 15-minute drift notes and a free 3D globe. For reflection only.',
     lead: 'A Pluto line can mean four different things. Pluto MC selects only the places where Pluto crosses the upper meridian. Its opposite line, Pluto IC, describes lower transit at the same instant.',
     geometry: 'Pluto moves slowly against the stars, yet its Midheaven line can cross several degrees of longitude in minutes because Earth rotates. The example meridian runs through the Atlantic. A degree of longitude spans less ground near Reykjavík than near Recife, so compare kilometers rather than counting grid squares.',
     cities: ['reykjavik', 'recife'],
