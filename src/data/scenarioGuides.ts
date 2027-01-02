@@ -36,6 +36,7 @@ export const SCENARIO_GUIDES: Record<ScenarioRoute['path'], Guide> = {
     ],
     practice: 'Check door-to-door travel times before booking. If a late arrival costs you a museum visit, move the visit rather than sorting the trip by Venus ASC distance. The kilometers below measure the gap to a line, not the journey between stops.',
     links: [
+      ['/group-astrocartography-trip-planner/', 'Plan a group or team trip for 2–6 travelers'],
       ['/honeymoon-astrocartography/', 'Plan a honeymoon by Venus, Jupiter and Sun lines'],
       ['/lines/venus-line/', 'Read the Venus line guide'],
       ['/for-digital-nomads/', 'Plan a longer remote stay'],

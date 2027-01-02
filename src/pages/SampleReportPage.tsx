@@ -1066,6 +1066,7 @@ export function SampleReportPage(props: SampleReportPageProps) {
             </a>
             <a href="/astrocartography-angles-explained/">Angles Explained</a>
             <a href="/honeymoon-astrocartography/">Honeymoon Guide</a>
+            <a href="/group-astrocartography-trip-planner/">Group Trip Planner</a>
             <a href="/methodology/" onClick={(e) => handleEditorialRoute('/methodology', props, e)}>
               Methodology
             </a>

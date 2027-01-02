@@ -22,6 +22,14 @@ import {
   HONEYMOON_PATH,
   HONEYMOON_TITLE,
 } from '../data/honeymoonGuide';
+import {
+  GROUP_TRIP_DESCRIPTION,
+  GROUP_TRIP_FAQS,
+  GROUP_TRIP_HEADLINE,
+  GROUP_TRIP_LASTMOD,
+  GROUP_TRIP_PATH,
+  GROUP_TRIP_TITLE,
+} from '../data/groupTripPlanner';
 import { CELEBRITY_PRESETS } from '../data/celebrityPresets';
 import { CITY_PAIRS, type CityPairSlug } from '../data/cityPairs';
 import { PLANET_COLORS } from '../data/interpretations';
@@ -79,6 +87,7 @@ export type RouteKind =
   | 'how-to-read'
   | 'angles-explained'
   | 'honeymoon-guide'
+  | 'group-trip-planner'
   | 'comparison'
   | 'astro-seek-comparison'
   | 'sample-report'
@@ -1320,6 +1329,31 @@ const EVERGREEN_ROUTES: RouteMeta[] = [
         HONEYMOON_LASTMOD,
       ),
       buildFaqSchema(HONEYMOON_FAQS),
+    ],
+  },
+  {
+    path: GROUP_TRIP_PATH,
+    kind: 'group-trip-planner',
+    title: GROUP_TRIP_TITLE,
+    description: GROUP_TRIP_DESCRIPTION,
+    canonical: pageUrl(GROUP_TRIP_PATH),
+    ogType: 'article',
+    changefreq: 'monthly',
+    priority: '0.85',
+    lastmod: GROUP_TRIP_LASTMOD,
+    jsonLd: [
+      buildBreadcrumb([
+        { name: 'Home', path: '/' },
+        { name: 'Planetary lines', path: '/lines/' },
+        { name: 'Group astrocartography trip planner', path: `${GROUP_TRIP_PATH}/` },
+      ]),
+      buildArticleSchema(
+        GROUP_TRIP_HEADLINE,
+        GROUP_TRIP_DESCRIPTION,
+        `${GROUP_TRIP_PATH}/`,
+        GROUP_TRIP_LASTMOD,
+      ),
+      buildFaqSchema(GROUP_TRIP_FAQS),
     ],
   },
   {
