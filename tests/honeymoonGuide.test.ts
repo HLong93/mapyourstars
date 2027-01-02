@@ -5,8 +5,10 @@ import {
   HONEYMOON_DESTINATIONS,
   HONEYMOON_FAQS,
   HONEYMOON_HEADLINE,
+  HONEYMOON_LINE_ARCHETYPES,
   HONEYMOON_PATH,
 } from '../src/data/honeymoonGuide';
+import { SAMPLE_HASH_TARGETS } from '../src/pages/SampleReportPage';
 import cities from '../src/data/relocationCities.json';
 import { SITE_ORIGIN, getRouteMeta } from '../src/seo/routesManifest';
 
@@ -107,6 +109,19 @@ describe('Honeymoon astrocartography guide', () => {
     ]) {
       const { html } = renderRoute(source);
       expect(html, `${source} missing link to ${servedPath}`).toContain(`href="${servedPath}"`);
+    }
+  });
+
+  it('registers #sample-ai-dossier-title as a sample-report deep-link scroll target with sticky-bar offset and consistent archetype angles', () => {
+    expect(SAMPLE_HASH_TARGETS.has('#sample-ai-dossier-title')).toBe(true);
+
+    const { html } = renderRoute('/sample-report/');
+    expect(html).toMatch(
+      /<h2[^>]*id="sample-ai-dossier-title"[^>]*style="[^"]*scroll-margin-top:\s*90px/i,
+    );
+
+    for (const archetype of HONEYMOON_LINE_ARCHETYPES) {
+      expect(archetype.primaryAngles).toEqual(archetype.angleNuance.map((n) => n.angle));
     }
   });
 });

@@ -212,7 +212,7 @@ export const HONEYMOON_LINE_ARCHETYPES: readonly HoneymoonLineArchetype[] = [
   },
   {
     planet: 'Jupiter',
-    primaryAngles: ['ASC', 'DSC', 'IC'],
+    primaryAngles: ['ASC', 'DSC', 'MC'],
     headline: 'Jupiter Lines — Grand Horizons, Serendipity & Generous Adventure',
     vibeTag: 'Expansive abundance',
     atmosphere:
