@@ -134,6 +134,18 @@ const COMMON_TIMEZONES = [
   'Africa/Johannesburg',
 ];
 
+export interface BirthplaceSearchStrings {
+  enterCoordinates?: string;
+  searchPlaces?: string;
+  placeLabel?: string;
+  latitudeLabel?: string;
+  longitudeLabel?: string;
+  timezoneLabel?: string;
+  applyCoordinates?: string;
+  searchingPlaces?: string;
+  clearLabel?: string;
+}
+
 interface BirthplaceSearchProps {
   idPrefix: string;
   value: SelectedBirthplace;
@@ -147,6 +159,7 @@ interface BirthplaceSearchProps {
   placeholder?: string;
   inputRef?: React.RefObject<HTMLInputElement | null>;
   invalid?: boolean;
+  strings?: BirthplaceSearchStrings;
 }
 
 function formatPlaceInputValue(value: SelectedBirthplace): string {
@@ -169,6 +182,7 @@ export function BirthplaceSearch({
   placeholder = 'Type your birth city…',
   inputRef,
   invalid = false,
+  strings,
 }: BirthplaceSearchProps) {
   const [query, setQuery] = useState(() => formatPlaceInputValue(value));
   const [isOpen, setIsOpen] = useState(false);
@@ -365,7 +379,9 @@ export function BirthplaceSearch({
             setIsOpen(false);
           }}
         >
-          {showManual ? 'Search 22,926 places' : 'Enter coordinates'}
+          {showManual
+            ? (strings?.searchPlaces ?? 'Search 22,926 places')
+            : (strings?.enterCoordinates ?? 'Enter coordinates')}
         </button>
       </div>
 
@@ -429,7 +445,10 @@ export function BirthplaceSearch({
               <button
                 type="button"
                 className="search-input-box__clear"
-                aria-label={destination ? `Clear ${label}` : 'Clear birthplace search'}
+                aria-label={
+                  strings?.clearLabel ??
+                  (destination ? `Clear ${label}` : 'Clear birthplace search')
+                }
                 onClick={() => {
                   onTyping?.();
                   setQuery('');
@@ -501,7 +520,7 @@ export function BirthplaceSearch({
                       flexShrink: 0,
                     }}
                   />
-                  <span>Searching all 22,926 places…</span>
+                  <span>{strings?.searchingPlaces ?? 'Searching all 22,926 places…'}</span>
                 </div>
               )}
               {loadFailed && !index && (
@@ -525,7 +544,7 @@ export function BirthplaceSearch({
         <div className="manual-coords-box">
           <div className="field">
             <label className="field__label" htmlFor={`${idPrefix}-m-name`}>
-              Place label
+              {strings?.placeLabel ?? 'Place label'}
             </label>
             <input
               id={`${idPrefix}-m-name`}
@@ -538,7 +557,7 @@ export function BirthplaceSearch({
           <div className="field-row">
             <div className="field">
               <label className="field__label" htmlFor={`${idPrefix}-m-lat`}>
-                Latitude
+                {strings?.latitudeLabel ?? 'Latitude'}
               </label>
               <input
                 id={`${idPrefix}-m-lat`}
@@ -550,7 +569,7 @@ export function BirthplaceSearch({
             </div>
             <div className="field">
               <label className="field__label" htmlFor={`${idPrefix}-m-lon`}>
-                Longitude
+                {strings?.longitudeLabel ?? 'Longitude'}
               </label>
               <input
                 id={`${idPrefix}-m-lon`}
@@ -563,7 +582,7 @@ export function BirthplaceSearch({
           </div>
           {!destination && <div className="field">
             <label className="field__label" htmlFor={`${idPrefix}-m-tz`}>
-              IANA timezone
+              {strings?.timezoneLabel ?? 'IANA timezone'}
             </label>
             <input
               id={`${idPrefix}-m-tz`}
@@ -581,7 +600,7 @@ export function BirthplaceSearch({
           </div>}
           {manualError && <div className="manual-coords-error" role="alert">{manualError}</div>}
           <button type="button" className="btn btn--brass btn--sm" onClick={applyManual}>
-            Apply coordinates
+            {strings?.applyCoordinates ?? 'Apply coordinates'}
           </button>
         </div>
       )}

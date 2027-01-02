@@ -7,6 +7,7 @@
     <xhtml:link rel="alternate" hreflang="de" href="https://mapyourstars.com/de/" />
     <xhtml:link rel="alternate" hreflang="fr" href="https://mapyourstars.com/fr/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://mapyourstars.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://mapyourstars.com/pt/" />
     <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/" />
     <lastmod>2026-12-30</lastmod>
@@ -20,9 +21,10 @@
     <xhtml:link rel="alternate" hreflang="de" href="https://mapyourstars.com/de/" />
     <xhtml:link rel="alternate" hreflang="fr" href="https://mapyourstars.com/fr/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://mapyourstars.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://mapyourstars.com/pt/" />
     <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/" />
-    <lastmod>2026-12-30</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
@@ -33,6 +35,7 @@
     <xhtml:link rel="alternate" hreflang="de" href="https://mapyourstars.com/de/" />
     <xhtml:link rel="alternate" hreflang="fr" href="https://mapyourstars.com/fr/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://mapyourstars.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://mapyourstars.com/pt/" />
     <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/" />
     <lastmod>2026-12-30</lastmod>
@@ -46,6 +49,7 @@
     <xhtml:link rel="alternate" hreflang="de" href="https://mapyourstars.com/de/" />
     <xhtml:link rel="alternate" hreflang="fr" href="https://mapyourstars.com/fr/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://mapyourstars.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://mapyourstars.com/pt/" />
     <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/" />
     <lastmod>2026-12-30</lastmod>
@@ -59,6 +63,7 @@
     <xhtml:link rel="alternate" hreflang="de" href="https://mapyourstars.com/de/" />
     <xhtml:link rel="alternate" hreflang="fr" href="https://mapyourstars.com/fr/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://mapyourstars.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://mapyourstars.com/pt/" />
     <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/" />
     <lastmod>2026-12-30</lastmod>
@@ -72,11 +77,78 @@
     <xhtml:link rel="alternate" hreflang="de" href="https://mapyourstars.com/de/" />
     <xhtml:link rel="alternate" hreflang="fr" href="https://mapyourstars.com/fr/" />
     <xhtml:link rel="alternate" hreflang="ja" href="https://mapyourstars.com/ja/" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://mapyourstars.com/pt/" />
     <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/" />
-    <lastmod>2026-12-30</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/es/donde-vivir-astrologia/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/best-places-to-live-astrology/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/donde-vivir-astrologia/" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://mapyourstars.com/pt/melhores-cidades-astrologia/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/melhores-cidades-astrologia/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/best-places-to-live-astrology/" />
+    <lastmod>2027-01-02</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/pt/melhores-cidades-astrologia/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/best-places-to-live-astrology/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/donde-vivir-astrologia/" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://mapyourstars.com/pt/melhores-cidades-astrologia/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/melhores-cidades-astrologia/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/best-places-to-live-astrology/" />
+    <lastmod>2027-01-02</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/es/astrocartografia-amor/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/astrocartography-for-love/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/astrocartografia-amor/" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://mapyourstars.com/pt/astrocartografia-amor/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/astrocartografia-amor/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/astrocartography-for-love/" />
+    <lastmod>2027-01-02</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/pt/astrocartografia-amor/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/astrocartography-for-love/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/astrocartografia-amor/" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://mapyourstars.com/pt/astrocartografia-amor/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/astrocartografia-amor/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/astrocartography-for-love/" />
+    <lastmod>2027-01-02</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/es/comparar-ciudades/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/compare-cities/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/comparar-ciudades/" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://mapyourstars.com/pt/comparar-cidades/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/comparar-cidades/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/compare-cities/" />
+    <lastmod>2027-01-02</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://mapyourstars.com/pt/comparar-cidades/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/compare-cities/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/comparar-ciudades/" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://mapyourstars.com/pt/comparar-cidades/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/comparar-cidades/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/compare-cities/" />
+    <lastmod>2027-01-02</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://mapyourstars.com/lines/</loc>
@@ -290,6 +362,11 @@
   </url>
   <url>
     <loc>https://mapyourstars.com/astrocartography-for-love/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/astrocartography-for-love/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/astrocartografia-amor/" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://mapyourstars.com/pt/astrocartografia-amor/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/astrocartografia-amor/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/astrocartography-for-love/" />
     <lastmod>2026-04-15</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
@@ -302,12 +379,22 @@
   </url>
   <url>
     <loc>https://mapyourstars.com/best-places-to-live-astrology/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/best-places-to-live-astrology/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/donde-vivir-astrologia/" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://mapyourstars.com/pt/melhores-cidades-astrologia/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/melhores-cidades-astrologia/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/best-places-to-live-astrology/" />
     <lastmod>2027-01-02</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
     <loc>https://mapyourstars.com/compare-cities/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapyourstars.com/compare-cities/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapyourstars.com/es/comparar-ciudades/" />
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://mapyourstars.com/pt/comparar-cidades/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapyourstars.com/pt/comparar-cidades/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapyourstars.com/compare-cities/" />
     <lastmod>2027-01-02</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>

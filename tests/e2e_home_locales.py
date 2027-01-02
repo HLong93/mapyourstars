@@ -13,13 +13,63 @@ from playwright.sync_api import expect, sync_playwright
 
 SITE = 'https://mapyourstars.com'
 HOMES = {'en': '/', 'es': '/es/', 'de': '/de/', 'fr': '/fr/', 'ja': '/ja/', 'pt': '/pt/'}
-ALTERNATES = {lang: SITE + path for lang, path in {**HOMES, 'x-default': '/'}.items()}
+ALTERNATES = {
+    'en': SITE + '/',
+    'es': SITE + '/es/',
+    'de': SITE + '/de/',
+    'fr': SITE + '/fr/',
+    'ja': SITE + '/ja/',
+    'pt-BR': SITE + '/pt/',
+    'pt': SITE + '/pt/',
+    'x-default': SITE + '/',
+}
+SUBPAGE_CLUSTERS = [
+    {
+        'en': SITE + '/best-places-to-live-astrology/',
+        'es': SITE + '/es/donde-vivir-astrologia/',
+        'pt-BR': SITE + '/pt/melhores-cidades-astrologia/',
+        'pt': SITE + '/pt/melhores-cidades-astrologia/',
+        'x-default': SITE + '/best-places-to-live-astrology/',
+    },
+    {
+        'en': SITE + '/astrocartography-for-love/',
+        'es': SITE + '/es/astrocartografia-amor/',
+        'pt-BR': SITE + '/pt/astrocartografia-amor/',
+        'pt': SITE + '/pt/astrocartografia-amor/',
+        'x-default': SITE + '/astrocartography-for-love/',
+    },
+    {
+        'en': SITE + '/compare-cities/',
+        'es': SITE + '/es/comparar-ciudades/',
+        'pt-BR': SITE + '/pt/comparar-cidades/',
+        'pt': SITE + '/pt/comparar-cidades/',
+        'x-default': SITE + '/compare-cities/',
+    },
+]
+EXPECTED_ALTERNATES = {
+    **{path: ALTERNATES for path in HOMES.values()},
+    **{
+        urlsplit(url).path: cluster
+        for cluster in SUBPAGE_CLUSTERS
+        for url in set(cluster.values())
+    },
+}
+
+
+def expected_html_lang(path):
+    if path == '/es/' or path.startswith('/es/'):
+        return 'es'
+    if path == '/pt/' or path.startswith('/pt/'):
+        return 'pt-BR'
+    if path in ('/de/', '/fr/', '/ja/'):
+        return path.strip('/')
+    return 'en'
 
 
 def assert_head(page, path):
     expect(page.locator('link[rel=canonical]')).to_have_attribute('href', SITE + path)
     alternates = page.locator('link[rel=alternate][hreflang]')
-    expected = ALTERNATES if path in HOMES.values() else {}
+    expected = EXPECTED_ALTERNATES.get(path, {})
     expect(alternates).to_have_count(len(expected))
     for lang, url in expected.items():
         expect(page.locator(f'link[hreflang="{lang}"]')).to_have_attribute('href', url)
@@ -31,9 +81,9 @@ def check_static(browser, origin):
     page = ctx.new_page()
     tree = ElementTree.fromstring(ctx.request.get(origin + '/sitemap.xml').body())
     paths = {urlsplit(loc.text).path for loc in tree.findall('{*}url/{*}loc')}
-    assert len(paths) == 62 and set(HOMES.values()) <= paths
+    assert len(paths) == 68 and set(HOMES.values()) <= paths
     for row in tree.findall('{*}url'):
-        expected = ALTERNATES if urlsplit(row.findtext('{*}loc')).path in HOMES.values() else {}
+        expected = EXPECTED_ALTERNATES.get(urlsplit(row.findtext('{*}loc')).path, {})
         links = row.findall('{http://www.w3.org/1999/xhtml}link')
         assert len(links) == len(expected) and {a.get('hreflang'): a.get('href') for a in links} == expected
     links = set()
@@ -44,15 +94,15 @@ def check_static(browser, origin):
         expect(page.locator('h1')).to_have_count(1)
         links.update(page.locator('a[href^="/"]').evaluate_all('(a) => a.map(x => x.getAttribute("href"))'))
         translated = path != '/' and path in HOMES.values()
-        expect(page.locator('html')).to_have_attribute('lang', path.strip('/') if translated else 'en')
+        expect(page.locator('html')).to_have_attribute('lang', expected_html_lang(path))
         if translated:
             schemas = [json.loads(t) for t in page.locator('script[type="application/ld+json"]').all_text_contents()]
             app, faq = schemas
             assert app['@type'] == 'SoftwareApplication' and app['url'] == SITE + path
             assert app['description'] == page.locator('meta[name=description]').get_attribute('content')
             assert faq['@type'] == 'FAQPage' and len(faq['mainEntity']) == 8
-            assert [q['name'] for q in faq['mainEntity']] == page.locator('details summary').all_text_contents()
-            assert [q['acceptedAnswer']['text'] for q in faq['mainEntity']] == page.locator('details p').all_text_contents()
+            assert [q['name'] for q in faq['mainEntity']] == page.locator('.localized-faq details summary').all_text_contents()
+            assert [q['acceptedAnswer']['text'] for q in faq['mainEntity']] == page.locator('.localized-faq details p').all_text_contents()
     for target in links:
         url = urlsplit(target)
         assert not url.netloc and url.path in paths | {'/privacy/', '/terms/', '/embed/line-glossary/', '/widgets/line-glossary/'}, target
@@ -236,7 +286,7 @@ def check_navigation(browser, origin, width, height, shots, live_fonts):
             expect(page.locator('.language-hint a')).to_have_attribute('href', '/ja/')
         path = HOMES[lang]
         assert_head(page, path)
-        expect(page.locator('html')).to_have_attribute('lang', lang)
+        expect(page.locator('html')).to_have_attribute('lang', expected_html_lang(path))
         expect(page.locator('header [aria-current]')).to_have_attribute('href', path)
         expect(page.locator('.localized-hero .atlas-link')).to_be_in_viewport()
         assert page.evaluate('document.documentElement.scrollWidth === innerWidth')

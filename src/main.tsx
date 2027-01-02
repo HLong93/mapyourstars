@@ -8,7 +8,7 @@ import './styles/localized-home.css';
 import { installSiteEvents, pageView } from './lib/siteEvents';
 import { installErrorTelemetry } from './lib/telemetry';
 import { parseRoute } from './lib/appRoutes';
-import { translatedHome } from './seo/homeLocales';
+import { translatedHome, translatedSubpage } from './seo/homeLocales';
 
 installSiteEvents();
 installErrorTelemetry();
@@ -43,6 +43,20 @@ async function mount() {
       createRoot(rootEl).render(page);
     }
     pageView(home.path);
+    return;
+  }
+  const subpage = translatedSubpage(location.pathname);
+  if (subpage) {
+    const { LocalizedSubpage } = await import('./pages/LocalizedSubpage');
+    const page = <LocalizedSubpage subpage={subpage} />;
+    if (rootEl.hasChildNodes()) {
+      hydrateRoot(rootEl, page);
+    } else {
+      const { updatePageMeta } = await import('./seo/updatePageMeta');
+      updatePageMeta(subpage.path);
+      createRoot(rootEl).render(page);
+    }
+    pageView(subpage.path);
     return;
   }
   const route = parseRoute(location.pathname);

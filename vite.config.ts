@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { parseRoute } from './src/lib/appRoutes';
-import { translatedHome } from './src/seo/homeLocales';
+import { isLocalizedDocument } from './src/seo/homeLocales';
 import { injectSiteVersionAttr, resolveSiteVersionId } from './scripts/siteVersion.mjs';
 import places from './src/data/birthplaces.json';
 import destinations from './src/data/relocationCities.json';
@@ -30,7 +30,7 @@ export default defineConfig(({ isSsrBuild }) => ({
       server.middlewares.use((req, res, next) => {
         const url = req.url ?? '';
         const path = url.split('?')[0];
-        if (!path.endsWith('/') && (parseRoute(path) || translatedHome(path) || path === '/privacy' || path === '/terms' || path === '/embed/line-glossary' || path === '/widgets/line-glossary')) {
+        if (!path.endsWith('/') && (parseRoute(path) || isLocalizedDocument(path) || path === '/privacy' || path === '/terms' || path === '/embed/line-glossary' || path === '/widgets/line-glossary')) {
           res.writeHead(308, { Location: `${path}/${url.slice(path.length)}` });
           res.end();
           return;
@@ -41,7 +41,7 @@ export default defineConfig(({ isSsrBuild }) => ({
     configureServer(server) {
       server.middlewares.use((req, _res, next) => {
         const path = req.url?.split('?')[0];
-        if (path && (parseRoute(path) || translatedHome(path))) req.url = '/index.html';
+        if (path && (parseRoute(path) || isLocalizedDocument(path))) req.url = '/index.html';
         if (path === '/privacy/' || path === '/terms/' || path === '/embed/line-glossary/' || path === '/widgets/line-glossary/') req.url = path + 'index.html';
         next();
       });

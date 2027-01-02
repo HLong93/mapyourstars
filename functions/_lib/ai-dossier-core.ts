@@ -3,6 +3,25 @@ import {
   ALLOWED_DOSSIER_CLIMATES,
   ALLOWED_DOSSIER_COUNTRIES,
 } from './ai-dossier-atlas';
+import {
+  ES_SYSTEM_PROMPT,
+  PT_BR_SYSTEM_PROMPT,
+  buildLocalizedDeterministicDossier,
+  getProviderDisplayLabel,
+  hasLocaleSafetyViolation,
+  normalizeAiLocale,
+  normalizeLocalizedWatchOut,
+  type AiDossierLocale,
+} from './ai-dossier-i18n';
+
+export {
+  getProviderDisplayLabel,
+  hasEnglishLeakage,
+  hasLocaleSafetyViolation,
+  normalizeAiLocale,
+  WATCH_OUT_PREFIX_BY_LOCALE,
+  type AiDossierLocale,
+} from './ai-dossier-i18n';
 
 export type Planet =
   | 'Sun'
@@ -102,6 +121,7 @@ export interface SafeStabilitySummaryInput {
 }
 
 export interface SanitizedAiDossierInput {
+  locale?: AiDossierLocale;
   focus: DossierFocus;
   intent?: DossierIntent;
   subjectStyle: 'personal' | 'sample';
@@ -156,6 +176,7 @@ export interface AiMonographBridgeTeaser {
 
 export interface AiRelocationDossier {
   mode: 'live-ai' | 'deterministic-editorial';
+  locale: AiDossierLocale;
   modelLabel: string;
   generatedAtIso: string;
   focus: DossierFocus;
@@ -480,6 +501,8 @@ function sanitizeLineRef(raw: unknown): SafeLineRef | undefined {
 export function sanitizeAiDossierInput(raw: unknown): SanitizedAiDossierInput | null {
   if (!isRecord(raw)) return null;
 
+  const locale = normalizeAiLocale(raw.locale);
+
   const focus: DossierFocus =
     typeof raw.focus === 'string' && VALID_FOCUSES.has(raw.focus as DossierFocus)
       ? (raw.focus as DossierFocus)
@@ -640,6 +663,7 @@ export function sanitizeAiDossierInput(raw: unknown): SanitizedAiDossierInput | 
   }
 
   return {
+    locale,
     focus,
     intent,
     subjectStyle,
@@ -889,6 +913,10 @@ export function buildDeterministicDossier(
   input: SanitizedAiDossierInput,
   nowIso = new Date().toISOString(),
 ): AiRelocationDossier {
+  const locale = normalizeAiLocale(input.locale);
+  if (locale !== 'en') {
+    return buildLocalizedDeterministicDossier(input, locale, nowIso);
+  }
   const cities = input.topCities.slice(0, 3);
   const lead = cities[0];
   const second = cities[1];
@@ -1072,6 +1100,7 @@ export function buildDeterministicDossier(
 
   return {
     mode: 'deterministic-editorial',
+    locale: 'en',
     modelLabel: 'Deterministic Observatory Edition',
     generatedAtIso: nowIso,
     focus: input.focus,
@@ -1092,36 +1121,46 @@ export function buildDeterministicDossier(
    KV-Cache static-prefix layout: immutable system rules first, compact JSON last.
    ============================================================================ */
 
-export function buildAiDossierSystemPrompt(): string {
-  return [
-    'You are the Senior Relocation Editor at MapYourStars, writing bespoke editorial astrocartography dossiers in the voice of a perceptive Kinfolk / Monocle travel essayist paired with a pragmatic relocation advisor.',
-    '',
-    'SCENE RESONANCE & EMOTIONAL HOOK CRAFT:',
-    '- Ground EVERY paragraph in the exact planets, angles (MC/IC/ASC/DSC), kilometer distances, orb percentages, relocated Rising/MC signs, scores, costTier, terrain, warningCities, and transitWindows provided in the user JSON. Never invent a city, planet line, distance, or transit date not present in the input.',
-    '- Replace vague astrology filler ("embrace your journey", "positive energy", "cosmic potential") with lived, sensory weekday scenes: 9 a.m. deep-work clarity, how tired your shoulders feel walking home at 6 p.m., neighborhood café warmth after week three, and real rent runway.',
-    '- Lead emotionalOpening with unmistakable recognition: contrast the quiet drain of living in a city that looks smart on paper yet resists ordinary Tuesdays against why this shortlist shifts the daily gravity.',
-    '- Zero repetition: never reuse the same metaphor or phrase between emotionalOpening and cityChapters[0].emotionalAtmosphere.',
-    '- Readability: crisp, magazine-grade prose (14-20 words average per sentence; max 28 words).',
-    '- Contrast cities decisively: explain WHY City #01 beats City #02 on one concrete life priority, and what exact cost, climate, or pace trade-off makes City #02 or #03 a smarter backup.',
-    '- Natural free-to-paid PDF dossier bridge: make monographBridgeTeaser feel like a calm advisor pointing to the next page of their own map—cite their exact stabilitySummary clock-sensitive count, the #04-#20 hidden backups, and the exact Q2-Q4 transit that distinguishes a 72-hour scout from signing a lease. Never use pushy sales hype or invent prices.',
-    '',
-    'HARD COMPLIANCE & ANTI-CLICHE RULES:',
-    '- Epistemic honesty: symbolic self-reflection and travel exploration ONLY. Never promise guaranteed income, soulmates, visa approval, medical healing, or legal/financial/immigration advice.',
-    '- Zero PII: NEVER include or invent birth dates, birth times, birthplaces, coordinates, emails, phone numbers, or personal names.',
-    '- FORBIDDEN BRANDS & WORDS (strictly rejected if output contains any): Paddle, Lemon Squeezy, AstroClick, ASTRO*CARTO*GRAPHY, Swiss Ephemeris, psychic, fortune-telling, guaranteed results, 100% accurate, delve, tapestry, vibrant, embark, elevate, seamless, seamlessly, unlock the power, unlock your full potential, revolutionize, game-changer, testament, symphony, unleash, navigate the complexities, cosmic dance.',
-    '',
-    'STRICT JSON OUTPUT CONTRACT & CONCISE WORD BUDGET:',
-    '- Return ONE valid minified JSON object with NO markdown fences and NO commentary before or after the braces.',
-    '- Every text field MUST be a single plain JSON string — NEVER wrap a text value in a JSON array like ["..."] or markdown bullet list.',
-    '- CONCISE WORD BUDGET (TARGET <=620 WORDS TOTAL FOR 3 CITIES, <=460 WORDS FOR 1 CITY): keep every field crisp so the full JSON completes cleanly in one fast pass with zero padding.',
-    '- Keep output tight for the Free Preview layout: write FULL narratives for City #01 (rank 1), write ONLY concise contrast cards (rank, cityName, country, archetypeTitle, 1-2 sentence emotionalAtmosphere; OMIT careerNarrative, loveNarrative, wealthNarrative, watchOut, and firstStepRitual on ranks 2-3) for Cities #02 and #03 when present, include ONLY the top 1 primary warning zone in warningLinesBrief.zones, and write guidance for Months 1-3 (Q1) ONLY while keeping Months 4-12 (Q2-Q4) concise (quarterLabel, windowTitle, activeTransit, recommendedCity; OMIT guidance on Q2-Q4).',
-    '{"title":"<=80 chars evocative headline naming the top cities","subtitle":"1 crisp sentence anchoring lead planet/angle and focus (<=140 chars)","emotionalOpening":"2-3 grounded sentences directly addressing \'you\' with lived daily-contrast resonance (45-65 words, zero phrase overlap with cityChapters)","threeCityArc":"2 sentences contrasting City #01 vs #02 vs #03 lived trade-offs (35-55 words)","cityChapters":[{"rank":1,"cityName":"exact","country":"exact","archetypeTitle":"3-4 words","score":88,"leadLineLabel":"exact","emotionalAtmosphere":"2-3 sensory lived-day sentences grounded in lead line + relocated Ascendant (42-60 words)","careerNarrative":"2 specific sentences citing exact Career score, line, and relocated MC (30-45 words)","loveNarrative":"2 specific sentences citing exact Love score and lived social rhythm (30-45 words)","wealthNarrative":"2 specific sentences citing exact Wealth score, costTier, and practical runway (30-45 words)","watchOut":"Starts with \'Hold gently:\' (<=26 words)","firstStepRitual":"Concrete 72-hour or 5-day scouting test in this city (<=28 words)"},{"rank":2,"cityName":"exact (if supplied)","country":"exact","archetypeTitle":"3-4 words","emotionalAtmosphere":"1-2 crisp sentences contrasting its daily feel and trade-off against City #01 (20-32 words)"}],"warningLinesBrief":{"headline":"<=75 chars","summary":"1-2 calm pacing sentences naming how friction lines feel in ordinary weeks (<=32 words)","zones":[{"cityName":"exact top warning city","country":"exact","lineLabel":"exact","distanceKm":29,"whatFeelsHeavy":"1-2 honest, recognizable sentences (<=30 words)","boundaryRule":"1 concrete lease/stay guardrail (<=26 words)"}]},"twelveMonthTimeline":[{"quarterLabel":"Months 1-3","windowTitle":"<=4 words","activeTransit":"exact transit from input or seasonal label","recommendedCity":"exact city from input","guidance":"2 practical scouting sentences (<=32 words)"},{"quarterLabel":"Months 4-6","windowTitle":"<=4 words","activeTransit":"exact transit or seasonal label","recommendedCity":"exact city from input"}],"monographBridgeTeaser":{"city4To20Hook":"1 specific editorial sentence bridging naturally from top 3 to the full 20-city print-ready PDF monograph using the user\'s exact stabilitySummary count (<=32 words)","timingCliffhanger":"1 specific sentence naming the Q2-Q4 transit in the input that separates a scout trip from signing a lease (<=30 words)"},"closingNote":"2 calm sentences affirming personal agency + symbolic reflection disclaimer (<=42 words)"}',
-  ].join('\n');
+const EN_SYSTEM_PROMPT = [
+  'You are the Senior Relocation Editor at MapYourStars, writing bespoke editorial astrocartography dossiers in the voice of a perceptive Kinfolk / Monocle travel essayist paired with a pragmatic relocation advisor.',
+  '',
+  'SCENE RESONANCE & EMOTIONAL HOOK CRAFT:',
+  '- Ground EVERY paragraph in the exact planets, angles (MC/IC/ASC/DSC), kilometer distances, orb percentages, relocated Rising/MC signs, scores, costTier, terrain, warningCities, and transitWindows provided in the user JSON. Never invent a city, planet line, distance, or transit date not present in the input.',
+  '- Replace vague astrology filler ("embrace your journey", "positive energy", "cosmic potential") with lived, sensory weekday scenes: 9 a.m. deep-work clarity, how tired your shoulders feel walking home at 6 p.m., neighborhood café warmth after week three, and real rent runway.',
+  '- Lead emotionalOpening with unmistakable recognition: contrast the quiet drain of living in a city that looks smart on paper yet resists ordinary Tuesdays against why this shortlist shifts the daily gravity.',
+  '- Zero repetition: never reuse the same metaphor or phrase between emotionalOpening and cityChapters[0].emotionalAtmosphere.',
+  '- Readability: crisp, magazine-grade prose (14-20 words average per sentence; max 28 words).',
+  '- Contrast cities decisively: explain WHY City #01 beats City #02 on one concrete life priority, and what exact cost, climate, or pace trade-off makes City #02 or #03 a smarter backup.',
+  '- Natural free-to-paid PDF dossier bridge: make monographBridgeTeaser feel like a calm advisor pointing to the next page of their own map—cite their exact stabilitySummary clock-sensitive count, the #04-#20 hidden backups, and the exact Q2-Q4 transit that distinguishes a 72-hour scout from signing a lease. Never use pushy sales hype or invent prices.',
+  '',
+  'HARD COMPLIANCE & ANTI-CLICHE RULES:',
+  '- Epistemic honesty: symbolic self-reflection and travel exploration ONLY. Never promise guaranteed income, soulmates, visa approval, medical healing, or legal/financial/immigration advice.',
+  '- Zero PII: NEVER include or invent birth dates, birth times, birthplaces, coordinates, emails, phone numbers, or personal names.',
+  '- FORBIDDEN BRANDS & WORDS (strictly rejected if output contains any): Paddle, Lemon Squeezy, AstroClick, ASTRO*CARTO*GRAPHY, Swiss Ephemeris, psychic, fortune-telling, guaranteed results, 100% accurate, delve, tapestry, vibrant, embark, elevate, seamless, seamlessly, unlock the power, unlock your full potential, revolutionize, game-changer, testament, symphony, unleash, navigate the complexities, cosmic dance.',
+  '',
+  'STRICT JSON OUTPUT CONTRACT & CONCISE WORD BUDGET:',
+  '- Return ONE valid minified JSON object with NO markdown fences and NO commentary before or after the braces.',
+  '- Every text field MUST be a single plain JSON string — NEVER wrap a text value in a JSON array like ["..."] or markdown bullet list.',
+  '- CONCISE WORD BUDGET (TARGET <=620 WORDS TOTAL FOR 3 CITIES, <=460 WORDS FOR 1 CITY): keep every field crisp so the full JSON completes cleanly in one fast pass with zero padding.',
+  '- Keep output tight for the Free Preview layout: write FULL narratives for City #01 (rank 1), write ONLY concise contrast cards (rank, cityName, country, archetypeTitle, 1-2 sentence emotionalAtmosphere; OMIT careerNarrative, loveNarrative, wealthNarrative, watchOut, and firstStepRitual on ranks 2-3) for Cities #02 and #03 when present, include ONLY the top 1 primary warning zone in warningLinesBrief.zones, and write guidance for Months 1-3 (Q1) ONLY while keeping Months 4-12 (Q2-Q4) concise (quarterLabel, windowTitle, activeTransit, recommendedCity; OMIT guidance on Q2-Q4).',
+  '{"title":"<=80 chars evocative headline naming the top cities","subtitle":"1 crisp sentence anchoring lead planet/angle and focus (<=140 chars)","emotionalOpening":"2-3 grounded sentences directly addressing \'you\' with lived daily-contrast resonance (45-65 words, zero phrase overlap with cityChapters)","threeCityArc":"2 sentences contrasting City #01 vs #02 vs #03 lived trade-offs (35-55 words)","cityChapters":[{"rank":1,"cityName":"exact","country":"exact","archetypeTitle":"3-4 words","score":88,"leadLineLabel":"exact","emotionalAtmosphere":"2-3 sensory lived-day sentences grounded in lead line + relocated Ascendant (42-60 words)","careerNarrative":"2 specific sentences citing exact Career score, line, and relocated MC (30-45 words)","loveNarrative":"2 specific sentences citing exact Love score and lived social rhythm (30-45 words)","wealthNarrative":"2 specific sentences citing exact Wealth score, costTier, and practical runway (30-45 words)","watchOut":"Starts with \'Hold gently:\' (<=26 words)","firstStepRitual":"Concrete 72-hour or 5-day scouting test in this city (<=28 words)"},{"rank":2,"cityName":"exact (if supplied)","country":"exact","archetypeTitle":"3-4 words","emotionalAtmosphere":"1-2 crisp sentences contrasting its daily feel and trade-off against City #01 (20-32 words)"}],"warningLinesBrief":{"headline":"<=75 chars","summary":"1-2 calm pacing sentences naming how friction lines feel in ordinary weeks (<=32 words)","zones":[{"cityName":"exact top warning city","country":"exact","lineLabel":"exact","distanceKm":29,"whatFeelsHeavy":"1-2 honest, recognizable sentences (<=30 words)","boundaryRule":"1 concrete lease/stay guardrail (<=26 words)"}]},"twelveMonthTimeline":[{"quarterLabel":"Months 1-3","windowTitle":"<=4 words","activeTransit":"exact transit from input or seasonal label","recommendedCity":"exact city from input","guidance":"2 practical scouting sentences (<=32 words)"},{"quarterLabel":"Months 4-6","windowTitle":"<=4 words","activeTransit":"exact transit or seasonal label","recommendedCity":"exact city from input"}],"monographBridgeTeaser":{"city4To20Hook":"1 specific editorial sentence bridging naturally from top 3 to the full 20-city print-ready PDF monograph using the user\'s exact stabilitySummary count (<=32 words)","timingCliffhanger":"1 specific sentence naming the Q2-Q4 transit in the input that separates a scout trip from signing a lease (<=30 words)"},"closingNote":"2 calm sentences affirming personal agency + symbolic reflection disclaimer (<=42 words)"}',
+].join('\n');
+
+export const SYSTEM_PROMPT_BY_LOCALE: Record<AiDossierLocale, string> = {
+  en: EN_SYSTEM_PROMPT,
+  es: ES_SYSTEM_PROMPT,
+  'pt-BR': PT_BR_SYSTEM_PROMPT,
+};
+
+export function buildAiDossierSystemPrompt(locale: AiDossierLocale = 'en'): string {
+  return SYSTEM_PROMPT_BY_LOCALE[normalizeAiLocale(locale)];
 }
 
 export function buildAiDossierUserPrompt(input: SanitizedAiDossierInput): string {
+  const locale = normalizeAiLocale(input.locale);
   // Emit a compact telemetry object omitting any optional untrusted free-text fields.
   const compactPayload = {
+    ...(locale !== 'en' ? { locale } : {}),
     focus: input.focus,
     ...(input.intent ? { intent: input.intent } : {}),
     subjectStyle: input.subjectStyle,
@@ -1155,6 +1194,12 @@ export function buildAiDossierUserPrompt(input: SanitizedAiDossierInput): string
     ...(input.stabilitySummary ? { stabilitySummary: input.stabilitySummary } : {}),
   };
 
+  if (locale === 'es') {
+    return `Redacta el JSON del dosier personalizado de MapYourStars en español latinoamericano neutro (usando "tú", cero inglés en los valores, claves JSON en inglés exacto; narrativa completa para Ciudad #01, tarjetas breves para #02/#03 si existen, top 1 zona de cautela y 4 trimestres concisos con guía solo en Q1) a partir de esta telemetría cero PII:\n${JSON.stringify(compactPayload)}`;
+  }
+  if (locale === 'pt-BR') {
+    return `Redija o JSON do dossiê personalizado MapYourStars em português do Brasil (usando "você", zero inglês nos valores, chaves JSON em inglês exato; narrativa completa para Cidade #01, cartões breves para #02/#03 se existirem, top 1 zona de cautela e 4 trimestres concisos com orientação apenas no Q1) a partir desta telemetria zero PII:\n${JSON.stringify(compactPayload)}`;
+  }
   return `Compose the MapYourStars personalized relocation dossier JSON strictly from this zero-PII telemetry (full narrative for City #01, concise contrast cards for Cities #02/#03 if supplied, top 1 primary warning zone, and 4 concise quarters with full guidance on Q1 only):\n${JSON.stringify(compactPayload)}`;
 }
 
@@ -1196,7 +1241,13 @@ type FieldInspection =
   | { status: 'missing' }
   | { status: 'rejected' };
 
-function inspectNarrativeField(value: unknown, maxLen: number): FieldInspection {
+function inspectNarrativeField(
+  value: unknown,
+  maxLen: number,
+  locale: AiDossierLocale = 'en',
+  allowedProperNouns: readonly string[] = [],
+  checkLanguage = true,
+): FieldInspection {
   const coerced = coerceToNarrativeString(value);
   if (!coerced) return { status: 'missing' };
   const cleaned = coerced.replace(/\bNorthNode\b/g, 'North Node').replace(/\s+/g, ' ').trim();
@@ -1205,6 +1256,9 @@ function inspectNarrativeField(value: unknown, maxLen: number): FieldInspection 
   const lower = cleaned.toLowerCase().replace(/[\u2018\u2019]/g, "'");
   for (const term of BANNED_DOSSIER_TERMS) {
     if (lower.includes(term)) return { status: 'rejected' };
+  }
+  if (checkLanguage && hasLocaleSafetyViolation(cleaned, locale, allowedProperNouns)) {
+    return { status: 'rejected' };
   }
   return { status: 'ok', value: cleaned.slice(0, maxLen) };
 }
@@ -1280,13 +1334,20 @@ export function validateAiDossierOutput(
 ): AiRelocationDossier | null {
   const root = unwrapCandidateObject(candidate);
   if (!root) return null;
+  const locale = normalizeAiLocale(input.locale);
+  const allowedProperNouns = [
+    ...input.topCities.flatMap((c) => [c.name, c.country]),
+    ...input.warningCities.flatMap((w) => [w.name, w.country]),
+  ];
+  const inspect = (value: unknown, maxLen: number, checkLanguage = true) =>
+    inspectNarrativeField(value, maxLen, locale, allowedProperNouns, checkLanguage);
   const fallback = buildDeterministicDossier(input, nowIso);
 
-  const titleCheck = inspectNarrativeField(root.title, 140);
-  const subtitleCheck = inspectNarrativeField(root.subtitle, 240);
-  const openingCheck = inspectNarrativeField(root.emotionalOpening, 600);
-  const arcCheck = inspectNarrativeField(root.threeCityArc, 500);
-  const closingCheck = inspectNarrativeField(root.closingNote, 480);
+  const titleCheck = inspect(root.title, 140);
+  const subtitleCheck = inspect(root.subtitle, 240);
+  const openingCheck = inspect(root.emotionalOpening, 600);
+  const arcCheck = inspect(root.threeCityArc, 500);
+  const closingCheck = inspect(root.closingNote, 480);
 
   if (
     titleCheck.status === 'rejected' ||
@@ -1330,13 +1391,13 @@ export function validateAiDossierOutput(
       continue;
     }
 
-    const archetypeCheck = inspectNarrativeField(rawCh.archetypeTitle, 80);
-    const atmosphereCheck = inspectNarrativeField(rawCh.emotionalAtmosphere, 520);
-    const careerCheck = inspectNarrativeField(rawCh.careerNarrative, 460);
-    const loveCheck = inspectNarrativeField(rawCh.loveNarrative, 460);
-    const wealthCheck = inspectNarrativeField(rawCh.wealthNarrative, 460);
-    const watchCheck = inspectNarrativeField(rawCh.watchOut, 320);
-    const ritualCheck = inspectNarrativeField(rawCh.firstStepRitual, 320);
+    const archetypeCheck = inspect(rawCh.archetypeTitle, 80);
+    const atmosphereCheck = inspect(rawCh.emotionalAtmosphere, 520);
+    const careerCheck = inspect(rawCh.careerNarrative, 460);
+    const loveCheck = inspect(rawCh.loveNarrative, 460);
+    const wealthCheck = inspect(rawCh.wealthNarrative, 460);
+    const watchCheck = inspect(rawCh.watchOut, 320);
+    const ritualCheck = inspect(rawCh.firstStepRitual, 320);
 
     if (
       archetypeCheck.status === 'rejected' ||
@@ -1366,7 +1427,10 @@ export function validateAiDossierOutput(
       careerNarrative: careerCheck.status === 'ok' ? careerCheck.value : fbCh.careerNarrative,
       loveNarrative: loveCheck.status === 'ok' ? loveCheck.value : fbCh.loveNarrative,
       wealthNarrative: wealthCheck.status === 'ok' ? wealthCheck.value : fbCh.wealthNarrative,
-      watchOut: watchCheck.status === 'ok' ? watchCheck.value : fbCh.watchOut,
+      watchOut:
+        watchCheck.status === 'ok'
+          ? normalizeLocalizedWatchOut(watchCheck.value, locale)
+          : fbCh.watchOut,
       firstStepRitual: ritualCheck.status === 'ok' ? ritualCheck.value : fbCh.firstStepRitual,
     });
   }
@@ -1378,10 +1442,10 @@ export function validateAiDossierOutput(
 
   const rawWarn = unwrapCandidateObject(root.warningLinesBrief);
   const warnHeadlineCheck = rawWarn
-    ? inspectNarrativeField(rawWarn.headline, 120)
+    ? inspect(rawWarn.headline, 120)
     : ({ status: 'missing' } as const);
   const warnSummaryCheck = rawWarn
-    ? inspectNarrativeField(rawWarn.summary, 380)
+    ? inspect(rawWarn.summary, 380)
     : ({ status: 'missing' } as const);
 
   if (warnHeadlineCheck.status === 'rejected' || warnSummaryCheck.status === 'rejected') {
@@ -1414,15 +1478,15 @@ export function validateAiDossierOutput(
         warningZones.push(fbZ);
         continue;
       }
-      const heavyCheck = inspectNarrativeField(rawZ.whatFeelsHeavy, 360);
-      const boundaryCheck = inspectNarrativeField(rawZ.boundaryRule, 320);
+      const heavyCheck = inspect(rawZ.whatFeelsHeavy, 360);
+      const boundaryCheck = inspect(rawZ.boundaryRule, 320);
       if (heavyCheck.status === 'rejected' || boundaryCheck.status === 'rejected') {
         return null;
       }
       warningZones.push({
         cityName: srcW.name,
         country: srcW.country,
-        lineLabel: `${PLANET_DISPLAY[srcW.planet]} ${srcW.angle}`,
+        lineLabel: fbZ.lineLabel,
         distanceKm: srcW.distanceKm,
         whatFeelsHeavy: heavyCheck.status === 'ok' ? heavyCheck.value : fbZ.whatFeelsHeavy,
         boundaryRule: boundaryCheck.status === 'ok' ? boundaryCheck.value : fbZ.boundaryRule,
@@ -1441,10 +1505,10 @@ export function validateAiDossierOutput(
       twelveMonthTimeline.push(fbQ);
       continue;
     }
-    const windowCheck = inspectNarrativeField(rawQ.windowTitle, 64);
-    const transitCheck = inspectNarrativeField(rawQ.activeTransit, 96);
-    const recCityCheck = inspectNarrativeField(rawQ.recommendedCity, 64);
-    const guidanceCheck = inspectNarrativeField(rawQ.guidance, 360);
+    const windowCheck = inspect(rawQ.windowTitle, 64);
+    const transitCheck = inspect(rawQ.activeTransit, 96, false);
+    const recCityCheck = inspect(rawQ.recommendedCity, 64, false);
+    const guidanceCheck = inspect(rawQ.guidance, 360);
     if (
       windowCheck.status === 'rejected' ||
       transitCheck.status === 'rejected' ||
@@ -1464,10 +1528,10 @@ export function validateAiDossierOutput(
 
   const rawTeaser = unwrapCandidateObject(root.monographBridgeTeaser);
   const hookCheck = rawTeaser
-    ? inspectNarrativeField(rawTeaser.city4To20Hook, 260)
+    ? inspect(rawTeaser.city4To20Hook, 260)
     : ({ status: 'missing' } as const);
   const cliffCheck = rawTeaser
-    ? inspectNarrativeField(rawTeaser.timingCliffhanger, 240)
+    ? inspect(rawTeaser.timingCliffhanger, 240)
     : ({ status: 'missing' } as const);
   if (hookCheck.status === 'rejected' || cliffCheck.status === 'rejected') {
     return null;
@@ -1484,7 +1548,8 @@ export function validateAiDossierOutput(
 
   return {
     mode: 'live-ai',
-    modelLabel,
+    locale,
+    modelLabel: modelLabel || getProviderDisplayLabel(locale),
     generatedAtIso: nowIso,
     focus: input.focus,
     title,

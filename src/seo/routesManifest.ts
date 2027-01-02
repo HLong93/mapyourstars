@@ -35,7 +35,18 @@ import { CITY_PAIRS, type CityPairSlug } from '../data/cityPairs';
 import { PLANET_COLORS } from '../data/interpretations';
 import { HELP_ARTICLES, NOMAD_FAQS } from '../data/readingFaqs';
 import { localizedHomes } from '../data/localizedHomes';
-import { HOMES, TRANSLATIONS, type HomeLanguage } from './homeLocales';
+import { LOCALIZED_SUBPAGE_COPY } from '../data/localizedSubpages';
+import {
+  HOMES,
+  LOCALIZED_SUBPAGES,
+  LOCALIZED_SUBPAGE_CLUSTERS,
+  TRANSLATIONS,
+  htmlLangFor,
+  ogLocaleAlternateFor,
+  ogLocaleFor,
+  type HomeLanguage,
+  type LocalizedSubpageEntry,
+} from './homeLocales';
 
 export const SITE_ORIGIN = 'https://mapyourstars.com';
 export const SITE_NAME = 'MapYourStars';
@@ -85,6 +96,7 @@ export type CelebritySlug =
 
 export type RouteKind =
   | 'home'
+  | 'localized-subpage'
   | 'lines-hub'
   | 'planet-line'
   | 'city-guide'
@@ -114,6 +126,8 @@ export interface RouteMeta {
   path: string;
   kind: RouteKind;
   lang?: HomeLanguage;
+  htmlLang?: string;
+  localizedSubpage?: LocalizedSubpageEntry;
   alternates?: readonly { hreflang: string; href: string }[];
   title: string;
   description: string;
@@ -137,15 +151,18 @@ export function socialMeta(meta: RouteMeta) {
   const report =
     meta.kind === 'sample-report' ||
     meta.kind === 'tool-landing' ||
+    meta.kind === 'localized-subpage' ||
     meta.kind === 'city-pair';
   const image = `${SITE_ORIGIN}/mapyourstars-${report ? 'tool' : 'home'}-og-v1.png`;
   const alt = report
     ? 'A sample report opens at Chapter I beside a planetary line diagram.'
     : 'A gold planetary line crosses a gridded globe in a sample atlas.';
+  const localeAlternate = ogLocaleAlternateFor(meta.lang);
   return {
     'og:type': meta.ogType,
     'og:site_name': SITE_NAME,
-    'og:locale': 'en_US',
+    'og:locale': ogLocaleFor(meta.lang),
+    ...(localeAlternate ? { 'og:locale:alternate': localeAlternate } : {}),
     'og:url': meta.canonical,
     'og:title': meta.title,
     'og:description': meta.description,
@@ -894,15 +911,51 @@ const TOOL_SEO_COPY: Record<
    Static manifest: the original atlas and editorial routes, plus translated homes
    ============================================================================ */
 
+const WAVE1_I18N_LASTMOD = '2027-01-02';
+
 const HOME_ALTERNATES = [
-  ...HOMES.map(({ lang, path }) => ({ hreflang: lang, href: pageUrl(path) })),
+  ...HOMES.flatMap(({ lang, path }) =>
+    lang === 'pt'
+      ? [
+          { hreflang: 'pt-BR', href: pageUrl(path) },
+          { hreflang: 'pt', href: pageUrl(path) },
+        ]
+      : [{ hreflang: lang, href: pageUrl(path) }],
+  ),
   { hreflang: 'x-default', href: pageUrl('/') },
 ];
+
+function buildWave1ClusterAlternates(cluster: {
+  readonly en: string;
+  readonly es: string;
+  readonly pt: string;
+}) {
+  return [
+    { hreflang: 'en', href: pageUrl(cluster.en) },
+    { hreflang: 'es', href: pageUrl(cluster.es) },
+    { hreflang: 'pt-BR', href: pageUrl(cluster.pt) },
+    { hreflang: 'pt', href: pageUrl(cluster.pt) },
+    { hreflang: 'x-default', href: pageUrl(cluster.en) },
+  ] as const;
+}
+
+const SUBPAGE_ALTERNATES_BY_KIND = {
+  'best-places': buildWave1ClusterAlternates(LOCALIZED_SUBPAGE_CLUSTERS['best-places']),
+  love: buildWave1ClusterAlternates(LOCALIZED_SUBPAGE_CLUSTERS.love),
+  compare: buildWave1ClusterAlternates(LOCALIZED_SUBPAGE_CLUSTERS.compare),
+} as const;
+
+const TOOL_SLUG_TO_CLUSTER: Partial<Record<ToolSlug, keyof typeof SUBPAGE_ALTERNATES_BY_KIND>> = {
+  'best-places-to-live-astrology': 'best-places',
+  'astrocartography-for-love': 'love',
+  'compare-cities': 'compare',
+};
 
 const HOME_ROUTE: RouteMeta = {
   path: '/',
   kind: 'home',
   lang: 'en',
+  htmlLang: 'en',
   alternates: HOME_ALTERNATES,
   title: 'MapYourStars — Photorealistic 3D Celestial Astrocartography Atlas',
   description:
@@ -951,13 +1004,16 @@ const HOME_ROUTE: RouteMeta = {
 const LOCALIZED_HOME_ROUTES = TRANSLATIONS.map(({ lang, path }): RouteMeta => {
   const { title, description, faqs } = localizedHomes[lang];
   const canonical = pageUrl(path);
+  const htmlLang = htmlLangFor(lang);
   return {
     ...HOME_ROUTE,
     lang,
+    htmlLang,
     path: normalizePathname(path),
     title,
     description,
     canonical,
+    lastmod: lang === 'es' || lang === 'pt' ? WAVE1_I18N_LASTMOD : HOME_ROUTE.lastmod,
     jsonLd: [
       {
         '@context': 'https://schema.org',
@@ -965,7 +1021,7 @@ const LOCALIZED_HOME_ROUTES = TRANSLATIONS.map(({ lang, path }): RouteMeta => {
         name: SITE_NAME,
         url: canonical,
         description,
-        inLanguage: lang,
+        inLanguage: htmlLang,
         applicationCategory: 'LifestyleApplication',
         operatingSystem: 'Web',
         offers: [
@@ -973,7 +1029,50 @@ const LOCALIZED_HOME_ROUTES = TRANSLATIONS.map(({ lang, path }): RouteMeta => {
           { '@type': 'Offer', name: 'Personal', price: '19', priceCurrency: 'USD', url: pageUrl('/sample-report') },
         ],
       },
-      { ...buildFaqSchema(faqs), inLanguage: lang, url: canonical },
+      { ...buildFaqSchema(faqs), inLanguage: htmlLang, url: canonical },
+    ],
+  };
+});
+
+const LOCALIZED_SUBPAGE_ROUTES: RouteMeta[] = LOCALIZED_SUBPAGES.map((subpage): RouteMeta => {
+  const copy = LOCALIZED_SUBPAGE_COPY[subpage.id];
+  const canonical = pageUrl(subpage.path);
+  const homePath = subpage.lang === 'es' ? '/es/' : '/pt/';
+  return {
+    path: normalizePathname(subpage.path),
+    kind: 'localized-subpage',
+    lang: subpage.lang,
+    htmlLang: subpage.htmlLang,
+    localizedSubpage: subpage,
+    alternates: SUBPAGE_ALTERNATES_BY_KIND[subpage.kind],
+    title: copy.title,
+    description: copy.description,
+    canonical,
+    ogType: 'website',
+    changefreq: 'monthly',
+    priority: '0.9',
+    lastmod: WAVE1_I18N_LASTMOD,
+    jsonLd: [
+      buildBreadcrumb([
+        { name: SITE_NAME, path: '/' },
+        { name: copy.breadcrumbHome, path: homePath },
+        { name: copy.breadcrumbCurrent, path: subpage.path },
+      ]),
+      {
+        '@context': 'https://schema.org',
+        '@type': 'SoftwareApplication',
+        name: `${copy.breadcrumbCurrent} — ${SITE_NAME}`,
+        url: canonical,
+        description: copy.description,
+        inLanguage: subpage.htmlLang,
+        applicationCategory: 'LifestyleApplication',
+        operatingSystem: 'Web',
+        offers: [
+          { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+          { '@type': 'Offer', name: 'Personal', price: '19', priceCurrency: 'USD', url: pageUrl('/sample-report') },
+        ],
+      },
+      { ...buildFaqSchema(copy.faqs), inLanguage: subpage.htmlLang, url: canonical },
     ],
   };
 });
@@ -1110,9 +1209,11 @@ const TOOL_ROUTES: RouteMeta[] = TOOL_SLUGS.map((toolSlug) => {
     toolSlug === 'compare-cities' || toolSlug === 'best-places-to-live-astrology'
       ? SEO_REFRESH_LASTMOD
       : SITE_LASTMOD;
+  const clusterKey = TOOL_SLUG_TO_CLUSTER[toolSlug];
   return {
     path,
     kind: 'tool-landing',
+    ...(clusterKey ? { alternates: SUBPAGE_ALTERNATES_BY_KIND[clusterKey] } : {}),
     title: seo.title,
     description: seo.description,
     canonical: pageUrl(path),
@@ -1428,6 +1529,7 @@ const EVERGREEN_ROUTES: RouteMeta[] = [
 export const ROUTES_MANIFEST: readonly RouteMeta[] = [
   HOME_ROUTE,
   ...LOCALIZED_HOME_ROUTES,
+  ...LOCALIZED_SUBPAGE_ROUTES,
   LINES_HUB_ROUTE,
   ...PLANET_ROUTES,
   ...ANGLE_GUIDE_ROUTES,

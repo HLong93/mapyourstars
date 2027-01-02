@@ -1,7 +1,10 @@
 import type { AppRoute } from '../components/TopBar';
-import type { HOMES } from '../seo/homeLocales';
+import type { HOMES, LOCALIZED_SUBPAGES } from '../seo/homeLocales';
 
-type PagePath = AppRoute | (typeof HOMES)[number]['path'];
+type PagePath =
+  | AppRoute
+  | (typeof HOMES)[number]['path']
+  | (typeof LOCALIZED_SUBPAGES)[number]['path'];
 
 const analyticsTags = {
   plausible: {

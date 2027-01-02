@@ -28,9 +28,65 @@ const angleGuides = new Map([
   ['/lines/sun-mc/', 'Sun&angle=MC'], ['/lines/saturn-ic/', 'Saturn&angle=IC'],
   ['/lines/pluto-mc/', 'Pluto&angle=MC'],
 ]);
+const localizedSubpages = new Set([
+  '/es/donde-vivir-astrologia/',
+  '/pt/melhores-cidades-astrologia/',
+  '/es/astrocartografia-amor/',
+  '/pt/astrocartografia-amor/',
+  '/es/comparar-ciudades/',
+  '/pt/comparar-cidades/',
+]);
+const homeClusterAlternates = {
+  en: `${site}/`,
+  es: `${site}/es/`,
+  de: `${site}/de/`,
+  fr: `${site}/fr/`,
+  ja: `${site}/ja/`,
+  'pt-BR': `${site}/pt/`,
+  pt: `${site}/pt/`,
+  'x-default': `${site}/`,
+};
+const subpageClusters = [
+  {
+    en: `${site}/best-places-to-live-astrology/`,
+    es: `${site}/es/donde-vivir-astrologia/`,
+    'pt-BR': `${site}/pt/melhores-cidades-astrologia/`,
+    pt: `${site}/pt/melhores-cidades-astrologia/`,
+    'x-default': `${site}/best-places-to-live-astrology/`,
+  },
+  {
+    en: `${site}/astrocartography-for-love/`,
+    es: `${site}/es/astrocartografia-amor/`,
+    'pt-BR': `${site}/pt/astrocartografia-amor/`,
+    pt: `${site}/pt/astrocartografia-amor/`,
+    'x-default': `${site}/astrocartography-for-love/`,
+  },
+  {
+    en: `${site}/compare-cities/`,
+    es: `${site}/es/comparar-ciudades/`,
+    'pt-BR': `${site}/pt/comparar-cidades/`,
+    pt: `${site}/pt/comparar-cidades/`,
+    'x-default': `${site}/compare-cities/`,
+  },
+];
+const expectedAlternatesByPath = new Map([
+  ...['/', '/es/', '/de/', '/fr/', '/ja/', '/pt/'].map(p => [p, homeClusterAlternates]),
+  ...subpageClusters.flatMap(cluster =>
+    [...new Set(Object.values(cluster))].map(url => [new URL(url).pathname, cluster]),
+  ),
+]);
+function expectedLangAndOgLocale(pathname) {
+  if (pathname === '/es/' || pathname.startsWith('/es/')) return { htmlLang: 'es', ogLocale: 'es_419' };
+  if (pathname === '/pt/' || pathname.startsWith('/pt/')) return { htmlLang: 'pt-BR', ogLocale: 'pt_BR' };
+  if (pathname === '/de/') return { htmlLang: 'de', ogLocale: 'de_DE' };
+  if (pathname === '/fr/') return { htmlLang: 'fr', ogLocale: 'fr_FR' };
+  if (pathname === '/ja/') return { htmlLang: 'ja', ogLocale: 'ja_JP' };
+  return { htmlLang: 'en', ogLocale: 'en_US' };
+}
 // Independent of the generator: deleting a route and its sitemap entry together must fail.
 const required = [
   '/', '/es/', '/de/', '/fr/', '/ja/', '/pt/',
+  ...localizedSubpages,
   '/lines/', '/celebrities/', '/how-to-read-astrocartography-map/', '/sample-report/',
   '/methodology/', '/help/', '/for-digital-nomads/', '/compare-cities/',
   '/compare-cities/lisbon-vs-tokyo/', '/compare-cities/tokyo-vs-new-york/',
@@ -126,6 +182,8 @@ function checkPage(html, path, paths) {
   const doc = parse(html);
   const htmlEl = one(doc, 'html');
   assert.match(attr(htmlEl, 'data-shipsite-version-id') || '', /^ver_[a-zA-Z0-9_.-]{1,76}$/, 'missing valid data-shipsite-version-id');
+  const { htmlLang, ogLocale } = expectedLangAndOgLocale(path);
+  assert.equal(attr(htmlEl, 'lang'), htmlLang, `expected <html lang="${htmlLang}">`);
   if (path === '/de/') {
     assert.doesNotMatch(html, /fonts\.(?:googleapis|gstatic)\.com/i, 'external Google Fonts leaked on /de/');
   }
@@ -155,8 +213,28 @@ function checkPage(html, path, paths) {
     }
   }
   assert.equal(meta('og:url'), site + path);
+  assert.equal(meta('og:locale'), ogLocale, `expected og:locale=${ogLocale}`);
   assert.equal(meta('og:title'), title);
   assert.equal(meta('og:description'), description);
+
+  const expectedAlts = expectedAlternatesByPath.get(path) ?? {};
+  const altLinks = find(head, 'link', 'rel', 'alternate').filter(n => attr(n, 'hreflang'));
+  assert.equal(altLinks.length, Object.keys(expectedAlts).length, `hreflang count mismatch on ${path}`);
+  const actualAlts = Object.fromEntries(altLinks.map(n => [attr(n, 'hreflang'), attr(n, 'href')]));
+  assert.deepEqual(actualAlts, expectedAlts, `hreflang mismatch on ${path}`);
+
+  if (path === '/es/' || path.startsWith('/es/')) {
+    const bodyText = text(main);
+    assert.doesNotMatch(bodyText, /están en inglés/i, 'English dissuasion copy must not appear on /es/');
+    assert.doesNotMatch(bodyText, /\b(?:vosotros|comparad|hablad|recorred|elegid|conectad|vais)\b/i, 'Spain-only vosotros on /es/');
+    assert.match(bodyText, /reflexión simbólica/i, 'missing Spanish reflection disclaimer');
+  }
+  if (path === '/pt/' || path.startsWith('/pt/')) {
+    const bodyText = text(main);
+    assert.doesNotMatch(bodyText, /estão em inglês/i, 'English dissuasion copy must not appear on /pt/');
+    assert.doesNotMatch(bodyText, /\bo seu mapa\b/i, 'European Portuguese "o seu mapa" on /pt/');
+    assert.match(bodyText, /reflexão simbólica/i, 'missing pt-BR reflection disclaimer');
+  }
 
   if (path === '/') {
     // The home stylesheet is preload-only until JS runs. Check the actual SSR response.

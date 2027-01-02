@@ -50,6 +50,17 @@ Each guide compares three lines around 12:00 UTC on 1 January 2000 and links to 
 - [Barcelona](https://mapyourstars.com/cities/barcelona/)
 - [Dubai](https://mapyourstars.com/cities/dubai/)
 
+## Localized editions (Spanish & Brazilian Portuguese)
+
+- [Mapa de astrocartografía en español](https://mapyourstars.com/es/): Free 3D astrocartography overview, inline comparator and Spanish AI dossier preview.
+- [Dónde vivir según tu carta natal](https://mapyourstars.com/es/donde-vivir-astrologia/): Score 291 global cities across five life lenses in Spanish.
+- [Astrocartografía para el amor](https://mapyourstars.com/es/astrocartografia-amor/): Venus, Moon and Descendant love corridors in Spanish.
+- [Comparar dos ciudades](https://mapyourstars.com/es/comparar-ciudades/): Side-by-side two-city astrocartography comparison in Spanish.
+- [Astrocartografia em português (Brasil)](https://mapyourstars.com/pt/): Free 3D astrocartography overview, inline comparator and Brazilian Portuguese AI dossier preview.
+- [Melhores cidades para morar pelo mapa astral](https://mapyourstars.com/pt/melhores-cidades-astrologia/): Score 291 global cities across five life lenses in Brazilian Portuguese.
+- [Astrocartografia do amor e linha de Vênus](https://mapyourstars.com/pt/astrocartografia-amor/): Venus, Moon and Descendant love corridors in Brazilian Portuguese.
+- [Comparar duas cidades](https://mapyourstars.com/pt/comparar-cidades/): Side-by-side two-city astrocartography comparison in Brazilian Portuguese.
+
 ## Reports and personal information
 
 - [Sample report](https://mapyourstars.com/sample-report/): Preview a public example. Chapter I is free.

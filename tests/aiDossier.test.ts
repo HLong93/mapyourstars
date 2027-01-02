@@ -24,13 +24,18 @@ import {
 } from '../functions/_lib/ai-dossier-atlas';
 import {
   BANNED_DOSSIER_TERMS,
+  SYSTEM_PROMPT_BY_LOCALE,
+  WATCH_OUT_PREFIX_BY_LOCALE,
   buildAiDossierSystemPrompt,
   buildAiDossierUserPrompt,
   buildDeterministicDossier,
   buildSafeDossierPayload,
   coerceToNarrativeString,
+  hasEnglishLeakage,
+  normalizeAiLocale,
   sanitizeAiDossierInput,
   validateAiDossierOutput,
+  type AiDossierLocale,
   type SanitizedAiDossierInput,
 } from '../src/lib/aiDossier';
 import { AiRelocationDossierPanel } from '../src/components/AiRelocationDossier';
@@ -1329,5 +1334,265 @@ describe('Cloudflare Pages Functions deployment artifact isolation', () => {
       const content = readFileSync(file, 'utf8');
       expect(content, `${file} must not import from src/`).not.toMatch(forbiddenSrcImport);
     }
+  });
+});
+
+describe('Wave 1 Multilingual /api/ai-dossier (es & pt-BR)', () => {
+  it('normalizes supported locale codes cleanly and falls back invalid values to en', () => {
+    expect(normalizeAiLocale('es')).toBe('es');
+    expect(normalizeAiLocale('es-MX')).toBe('es');
+    expect(normalizeAiLocale('es_419')).toBe('es');
+    expect(normalizeAiLocale('pt')).toBe('pt-BR');
+    expect(normalizeAiLocale('pt-BR')).toBe('pt-BR');
+    expect(normalizeAiLocale('pt_PT')).toBe('pt-BR');
+    expect(normalizeAiLocale('en')).toBe('en');
+    expect(normalizeAiLocale('de')).toBe('en');
+    expect(normalizeAiLocale(undefined)).toBe('en');
+    expect(normalizeAiLocale(123)).toBe('en');
+
+    expect(sanitizeAiDossierInput({ ...makeSamplePayload(), locale: 'pt' })?.locale).toBe('pt-BR');
+    expect(sanitizeAiDossierInput({ ...makeSamplePayload(), locale: 'es-419' })?.locale).toBe('es');
+    expect(sanitizeAiDossierInput({ ...makeSamplePayload(), locale: 'invalid' })?.locale).toBe('en');
+  });
+
+  it('keeps 3 static KV-Cache system prompts (en / es / pt-BR) with native voice rules and English JSON keys', () => {
+    expect(SYSTEM_PROMPT_BY_LOCALE.en).toBe(buildAiDossierSystemPrompt('en'));
+    expect(SYSTEM_PROMPT_BY_LOCALE.es).toBe(buildAiDossierSystemPrompt('es'));
+    expect(SYSTEM_PROMPT_BY_LOCALE['pt-BR']).toBe(buildAiDossierSystemPrompt('pt-BR'));
+
+    expect(SYSTEM_PROMPT_BY_LOCALE.es).toContain('CONCISE WORD BUDGET');
+    expect(SYSTEM_PROMPT_BY_LOCALE.es).toContain('Ten presente:');
+    expect(SYSTEM_PROMPT_BY_LOCALE.es).toContain('monographBridgeTeaser');
+    expect(SYSTEM_PROMPT_BY_LOCALE.es).toContain('NEVER Spain-only "vosotros"');
+    expect(SYSTEM_PROMPT_BY_LOCALE.es).not.toContain('Lisbon');
+
+    expect(SYSTEM_PROMPT_BY_LOCALE['pt-BR']).toContain('CONCISE WORD BUDGET');
+    expect(SYSTEM_PROMPT_BY_LOCALE['pt-BR']).toContain('Fique atento(a):');
+    expect(SYSTEM_PROMPT_BY_LOCALE['pt-BR']).toContain('monographBridgeTeaser');
+    expect(SYSTEM_PROMPT_BY_LOCALE['pt-BR']).toContain('mapa astral');
+    expect(SYSTEM_PROMPT_BY_LOCALE['pt-BR']).not.toContain('Lisbon');
+  });
+
+  it.each(['es', 'pt-BR'] as const)(
+    'generates complete, zero-English-leakage deterministic dossiers across all 12 planets for %s',
+    (locale: Exclude<AiDossierLocale, 'en'>) => {
+      const watchPrefix = WATCH_OUT_PREFIX_BY_LOCALE[locale];
+      for (const planet of ALL_PLANETS) {
+        const payload: SanitizedAiDossierInput = {
+          ...makeSamplePayload(),
+          locale,
+          signature: { dominantPlanet: planet, dominantAngle: 'MC', primaryCorridor: 'Western Europe' },
+        };
+        payload.topCities[0].leadLine = { planet, angle: 'MC', distanceKm: 42, orbPercent: 95 };
+
+        const d = buildDeterministicDossier(payload, '2027-01-02T00:00:00.000Z');
+        expect(d.locale).toBe(locale);
+        expect(d.mode).toBe('deterministic-editorial');
+        expect(d.cityChapters).toHaveLength(3);
+        expect(d.cityChapters[0].watchOut.startsWith(watchPrefix)).toBe(true);
+        expect(d.twelveMonthTimeline).toHaveLength(4);
+        expect(d.twelveMonthTimeline[0].quarterLabel).toBe('Meses 1–3');
+        expect(d.monographBridgeTeaser.city4To20Hook).toContain('17');
+
+        // Zero English leakage across all narrative fields
+        const properNouns = [
+          ...payload.topCities.flatMap((c) => [c.name, c.country]),
+          ...payload.warningCities.flatMap((w) => [w.name, w.country]),
+        ];
+        const fieldsToCheck = [
+          d.title,
+          d.subtitle,
+          d.emotionalOpening,
+          d.threeCityArc,
+          d.cityChapters[0].emotionalAtmosphere,
+          d.cityChapters[0].careerNarrative,
+          d.cityChapters[0].loveNarrative,
+          d.cityChapters[0].wealthNarrative,
+          d.cityChapters[0].watchOut,
+          d.cityChapters[0].firstStepRitual,
+          d.warningLinesBrief.headline,
+          d.warningLinesBrief.summary,
+          d.monographBridgeTeaser.city4To20Hook,
+          d.monographBridgeTeaser.timingCliffhanger,
+          d.closingNote,
+        ];
+        for (const field of fieldsToCheck) {
+          expect(hasEnglishLeakage(field, locale, properNouns), `${locale}/${planet}: ${field}`).toBe(false);
+        }
+
+        // Zero 6-gram overlap between emotionalOpening and cityChapters[0].emotionalAtmosphere
+        const openGrams = getWordNgrams(d.emotionalOpening, 6);
+        const cityGrams = getWordNgrams(d.cityChapters[0].emotionalAtmosphere, 6);
+        const overlaps = [...openGrams].filter((g) => cityGrams.has(g));
+        expect(overlaps, `${locale}/${planet} 6-gram overlap`).toEqual([]);
+
+        // Passes strict output validator cleanly
+        expect(
+          validateAiDossierOutput(d, payload, 'Validator Check', '2027-01-02T00:00:00.000Z'),
+          `${locale}/${planet} failed validator`,
+        ).not.toBeNull();
+      }
+    },
+  );
+
+  it('rejects English leakage, vosotros, fatalism redlines, translation-ese, and PII in es/pt-BR LLM output', () => {
+    const esSample: SanitizedAiDossierInput = { ...makeSamplePayload(), locale: 'es' };
+    const esBadCases = [
+      'Hold gently: Keep one calm afternoon each week.',
+      'Your city feels lighter across ordinary mornings without the usual tension.',
+      'Comparad vuestro mapa natal con estas ciudades hoy mismo.',
+      'Esta línea anuncia un divorcio garantizado y diagnóstico médico.',
+      'Prepárate para sumergirse en el tapiz de tu destino garantizado.',
+      'Llama a Jordan al 202-555-0199 para más datos.',
+    ];
+    for (const bad of esBadCases) {
+      const candidate = buildDeterministicDossier(esSample, '2027-01-02T00:00:00.000Z');
+      candidate.cityChapters[0].emotionalAtmosphere = bad;
+      expect(validateAiDossierOutput(candidate, esSample, 'Síntesis Editorial IA'), bad).toBeNull();
+    }
+
+    const ptSample: SanitizedAiDossierInput = { ...makeSamplePayload(), locale: 'pt-BR' };
+    const ptBadCases = [
+      'Hold gently: Protect quiet evenings after busy weekdays.',
+      'This destination feels calmer across ordinary weeks while your focus grows.',
+      'Essa linha traz divórcio garantido e consultoria financeira imediata.',
+      'Prepare-se para mergulhar na tapeçaria e desbloquear o poder da alma gêmea garantida.',
+      'Envie e-mail para private@example.com ainda hoje.',
+    ];
+    for (const bad of ptBadCases) {
+      const candidate = buildDeterministicDossier(ptSample, '2027-01-02T00:00:00.000Z');
+      candidate.cityChapters[0].emotionalAtmosphere = bad;
+      expect(validateAiDossierOutput(candidate, ptSample, 'Síntese Editorial IA'), bad).toBeNull();
+    }
+  });
+
+  it('handles POST /api/ai-dossier with locale=es and locale=pt (normalized to pt-BR), live AI failover, and zero English fallback', async () => {
+    // 1. No API key configured -> immediate native pt-BR deterministic response
+    const resDetPt = await onRequestPost({
+      request: makePostRequest({ ...makeSamplePayload(), locale: 'pt' }, '198.51.100.61'),
+      env: {},
+    });
+    expect(resDetPt.status).toBe(200);
+    const jsonDetPt = (await resDetPt.json()) as {
+      ok: boolean;
+      locale: AiDossierLocale;
+      fallbackUsed: boolean;
+      dossier: ReturnType<typeof buildDeterministicDossier>;
+    };
+    expect(jsonDetPt.ok).toBe(true);
+    expect(jsonDetPt.locale).toBe('pt-BR');
+    expect(jsonDetPt.dossier.locale).toBe('pt-BR');
+    expect(jsonDetPt.dossier.cityChapters[0].watchOut.startsWith('Fique atento(a):')).toBe(true);
+    expect(jsonDetPt.dossier.closingNote).toContain('reflexão simbólica');
+
+    // 2. Upstream primary returns English leakage for locale=es -> auto-failover to backup Mistral model returning clean Spanish
+    const esSample: SanitizedAiDossierInput = { ...makeSamplePayload(), locale: 'es' };
+    const cleanEsMistral = buildDeterministicDossier(esSample, '2027-01-02T00:00:00.000Z');
+    cleanEsMistral.title = 'Lisbon, Kyoto y Montreal: tus tres horizontes reales';
+    const leakedEnPrimary = buildDeterministicDossier(makeSamplePayload(), '2027-01-02T00:00:00.000Z');
+
+    const sentPrompts: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          messages?: Array<{ role: string; content: string }>;
+        };
+        sentPrompts.push(body.messages?.[0]?.content ?? '');
+        const candidate = sentPrompts.length === 1 ? leakedEnPrimary : cleanEsMistral;
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content: JSON.stringify(candidate) } }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }),
+    );
+
+    const resFailoverEs = await onRequestPost({
+      request: makePostRequest(esSample, '198.51.100.62'),
+      env: {
+        AI_API_KEY: 'cf-test-token',
+        AI_API_BASE_URL: 'https://api.cloudflare.com/client/v4/accounts/acct-test/ai/v1',
+        AI_MODEL: WORKERS_AI_LLAMA_MODEL,
+        AI_FALLBACK_MODEL: WORKERS_AI_MISTRAL_MODEL,
+      },
+    });
+    expect(resFailoverEs.status).toBe(200);
+    expect(sentPrompts).toHaveLength(2);
+    expect(sentPrompts[0]).toBe(SYSTEM_PROMPT_BY_LOCALE.es);
+    expect(sentPrompts[1]).toBe(SYSTEM_PROMPT_BY_LOCALE.es);
+    const jsonFailoverEs = (await resFailoverEs.json()) as {
+      ok: boolean;
+      locale: AiDossierLocale;
+      fallbackUsed: boolean;
+      fallbackModelUsed?: boolean;
+      dossier: ReturnType<typeof buildDeterministicDossier>;
+    };
+    expect(jsonFailoverEs.ok).toBe(true);
+    expect(jsonFailoverEs.locale).toBe('es');
+    expect(jsonFailoverEs.fallbackUsed).toBe(false);
+    expect(jsonFailoverEs.fallbackModelUsed).toBe(true);
+    expect(jsonFailoverEs.dossier.mode).toBe('live-ai');
+    expect(jsonFailoverEs.dossier.title).toBe('Lisbon, Kyoto y Montreal: tus tres horizontes reales');
+
+    // 3. Both models fail for locale=es -> native Spanish deterministic fallback (zero English)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('upstream error', { status: 503 })),
+    );
+    const resBothDownEs = await onRequestPost({
+      request: makePostRequest(esSample, '198.51.100.63'),
+      env: {
+        AI_API_KEY: 'cf-test-token',
+        AI_API_BASE_URL: 'https://api.cloudflare.com/client/v4/accounts/acct-test/ai/v1',
+        AI_MODEL: WORKERS_AI_MISTRAL_MODEL,
+        AI_FALLBACK_MODEL: WORKERS_AI_LLAMA_MODEL,
+      },
+    });
+    expect(resBothDownEs.status).toBe(200);
+    const jsonBothDownEs = (await resBothDownEs.json()) as {
+      ok: boolean;
+      locale: AiDossierLocale;
+      fallbackUsed: boolean;
+      dossier: ReturnType<typeof buildDeterministicDossier>;
+    };
+    expect(jsonBothDownEs.locale).toBe('es');
+    expect(jsonBothDownEs.fallbackUsed).toBe(true);
+    expect(jsonBothDownEs.dossier.mode).toBe('deterministic-editorial');
+    expect(jsonBothDownEs.dossier.cityChapters[0].watchOut.startsWith('Ten presente:')).toBe(true);
+    expect(jsonBothDownEs.dossier.closingNote).toContain('reflexión simbólica');
+  });
+
+  it('renders AiRelocationDossierPanel natively in es and pt-BR with localized controls and $19 bridge', () => {
+    const htmlEs = renderToStaticMarkup(
+      createElement(AiRelocationDossierPanel, {
+        payload: { ...makeSamplePayload(), locale: 'es' },
+        locale: 'es',
+        contextLabel: 'Muestra · Ciudad de México',
+      }),
+    );
+    expect(htmlEs).toContain('lang="es"');
+    expect(htmlEs).toContain('Síntesis cero PII');
+    expect(htmlEs).toContain('Generar lectura IA en español');
+    expect(htmlEs).toContain('Carrera y vocación pública');
+    expect(htmlEs).toContain('Pago único de US$19 antes de impuestos');
+    expect(htmlEs).toContain('Ten presente:');
+    expect(htmlEs).not.toContain('Compose live AI reading');
+    expect(htmlEs).not.toContain('Print / Save PDF');
+
+    const htmlPt = renderToStaticMarkup(
+      createElement(AiRelocationDossierPanel, {
+        payload: { ...makeSamplePayload(), locale: 'pt-BR' },
+        locale: 'pt-BR',
+        contextLabel: 'Exemplo · São Paulo',
+      }),
+    );
+    expect(htmlPt).toContain('lang="pt-BR"');
+    expect(htmlPt).toContain('Síntese zero PII');
+    expect(htmlPt).toContain('Gerar leitura IA em português');
+    expect(htmlPt).toContain('Carreira e vocação pública');
+    expect(htmlPt).toContain('Pagamento único de US$ 19 antes de impostos');
+    expect(htmlPt).toContain('Fique atento(a):');
+    expect(htmlPt).not.toContain('Compose live AI reading');
+    expect(htmlPt).not.toContain('Print / Save PDF');
   });
 });
